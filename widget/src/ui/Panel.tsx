@@ -198,20 +198,28 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                 )}
               </p>
             </div>
-            {persistence && chat.phase === "ready" && (
+            {persistence && chat.phase === "ready" && chat.canRemember && (
               <div class="w-remember">
                 <input
                   id="bc-remember"
                   type="checkbox"
                   checked={chat.remembered}
-                  disabled={chat.remembering}
-                  onChange={(event) => void chat.remember(event.currentTarget.checked)}
+                  aria-disabled={chat.remembering ? "true" : undefined}
                   aria-describedby="bc-remember-hint"
+                  onChange={(event) => {
+                    if (chat.remembering) {
+                      event.preventDefault();
+                      return;
+                    }
+                    void chat.remember(event.currentTarget.checked);
+                  }}
                 />
-                <label for="bc-remember">
-                  <b>{t.rememberConversation}</b>
+                <div class="w-remember-text">
+                  <label for="bc-remember">
+                    <b>{t.rememberConversation}</b>
+                  </label>
                   <span id="bc-remember-hint">{t.rememberHint(persistence.days)}</span>
-                </label>
+                </div>
               </div>
             )}
             <p class="msg msg-bot">

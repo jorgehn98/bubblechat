@@ -52,8 +52,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
-  const [remembered, setRemembered] = useState(() => store.isRemembered());
+  const [remembered, setRemembered] = useState(false);
   const [remembering, setRemembering] = useState(false);
+  const [canRemember, setCanRemember] = useState(() => store.canPersist());
   const rememberingRef = useRef(false);
   // A new object each time, so the same text is heard again.
   const announce = (text: string) => setNotice({ text });
@@ -91,6 +92,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     }
     tokenRef.current = session.token;
     store.write({ token: session.token, expiresAt: session.expiresAt });
+    setRemembered(false);
     return true;
   }
 
@@ -105,7 +107,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     announce(words.loading);
     try {
       const saved = store.read();
-      setRemembered(store.isRemembered());
+      setRemembered(saved ? store.isRemembered(saved.token) : false);
       if (saved) {
         try {
           const history = await api.history(saved.token);
@@ -291,10 +293,35 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
+  /** Replaces a session that ended (401 or a confirmed past expiry) with a fresh 24-hour, unremembered one. */
+  async function renewSession(epoch: number): Promise<void> {
+    if (epochRef.current !== epoch) return;
+    store.clear();
+    setRemembered(false);
+    try {
+      await newSession(epoch, languageRef.current);
+    } catch {
+      // The next turn will retry the normal expired-session recovery.
+    }
+  }
+
+  /** Applies a new public config to the store before any language choice, reconciling the opt-in state. */
+  function applyConfig(persistence?: { days: number }): void {
+    store.configure(persistence);
+    setCanRemember(store.canPersist());
+    setRemembered(store.isRemembered(tokenRef.current ?? undefined));
+  }
+
+  /** The visitor picked a language: only this conversation's stored entry gets it. */
+  function chooseLanguage(next: string | undefined): void {
+    store.choose(next, tokenRef.current ?? undefined);
+  }
+
   /**
    * Visitor's opt-in for persistent storage: asks the server for the new fixed expiry, and only moves
-   * the entry (or updates its expiry) after the server answers. Off until they tick it and lost when
-   * the entry is cleared. Unticking always retires localStorage even if the server cannot be reached.
+   * the entry of this conversation (or updates its expiry) after the server answers. Unticking removes
+   * localStorage for this token synchronously, before awaiting the server, and always retires it even
+   * if the request fails. A 401 or a confirmed past expiry ends the session and opens a fresh 24-hour one.
    */
   async function remember(on: boolean): Promise<void> {
     if (rememberingRef.current) return;
@@ -303,43 +330,64 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     rememberingRef.current = true;
     setRemembering(true);
     const epoch = epochRef.current;
+    // The gesture retires localStorage immediately: closing the page before the POST finishes must not
+    // leave a persistent identifier behind.
+    if (!on) {
+      store.unremember(token);
+      setRemembered(false);
+    }
     try {
       let expiresAt: string;
       try {
         ({ expiresAt } = await api.persistence(token, { remember: on }));
       } catch (error) {
         if (epochRef.current !== epoch) return;
+        if (isUnauthorized(error)) {
+          await renewSession(epoch);
+          if (epochRef.current === epoch) announce(on ? t.rememberFailed : t.forgotten);
+          return;
+        }
         if (on) {
-          if (isUnauthorized(error)) {
-            store.clear();
-            setRemembered(false);
-          }
           announce(t.rememberFailed);
           return;
         }
-        store.remember(false);
+        store.remember(false, token);
         setRemembered(false);
         announce(t.forgotten);
         return;
       }
       if (epochRef.current !== epoch) return;
-      if (on && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now())) {
-        announce(t.rememberFailed);
+      const parsedExpiry = Date.parse(expiresAt);
+      if (!Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
+        await renewSession(epoch);
+        if (epochRef.current === epoch) announce(on ? t.rememberFailed : t.forgotten);
         return;
       }
-      if (!store.remember(on, expiresAt)) {
-        if (on) announce(t.rememberFailed);
+      if (on) {
+        if (!store.remember(true, token, expiresAt)) {
+          // localStorage could not take it: undo the server extension so no long-lived token remains.
+          try {
+            await api.persistence(token, { remember: false });
+          } catch {
+            // The token keeps its 24-hour default or the extension, but is not stored in the browser.
+          }
+          if (epochRef.current === epoch) announce(t.rememberFailed);
+          return;
+        }
+        setRemembered(true);
+        announce(t.remembered);
         return;
       }
-      setRemembered(on);
-      announce(on ? t.remembered : t.forgotten);
+      store.remember(false, token, expiresAt);
+      setRemembered(false);
+      announce(t.forgotten);
     } finally {
       rememberingRef.current = false;
       setRemembering(false);
     }
   }
 
-  return { phase, status, items, busy, notice, failure, remembered, remembering, start, send, restart, remember, notify };
+  return { phase, status, items, busy, notice, failure, remembered, remembering, canRemember, start, send, restart, remember, notify, applyConfig, chooseLanguage };
 }
 
 export type Chat = ReturnType<typeof useChat>;

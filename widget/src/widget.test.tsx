@@ -93,7 +93,7 @@ const shadow = () => {
 };
 const launcher = () => shadow().querySelector<HTMLButtonElement>(".launcher");
 const dialog = () => shadow().querySelector("dialog");
-const field = () => shadow().querySelector<HTMLInputElement>("input");
+const field = () => shadow().querySelector<HTMLInputElement>("#bc-input");
 const log = () => shadow().querySelector("[role=log]");
 const liveRegion = () => shadow().querySelector("output");
 const announced = () => liveRegion()?.textContent ?? "";
@@ -1176,6 +1176,7 @@ const localEntry = () => JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null")
 const sessionEntry = () => JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as Record<string, unknown> | null;
 const enabledConfig = () => makeConfig({ conversationPersistence: { days: 30 } });
 const persistenceReply = (expiresAt: string) => () => json({ expiresAt });
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 describe("conversation persistence", () => {
   it("offers no control and writes no localStorage when the appearance leaves persistence off", async () => {
@@ -1220,46 +1221,49 @@ describe("conversation persistence", () => {
     expect(box?.checked).toBe(false);
     expect(box?.getAttribute("aria-describedby")).toBe("bc-remember-hint");
     expect(shadow().querySelector("#bc-remember-hint")?.textContent).toContain("30 días");
+    expect(shadow().querySelector("label[for=bc-remember] #bc-remember-hint")).toBeNull();
     expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull();
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
   });
 
-  it("waits for the server to confirm before moving the session to localStorage", async () => {
+  it("waits for the server to confirm before moving the session to localStorage, keeping the control focusable", async () => {
     routes["GET config"] = () => json(enabledConfig());
     const pending = deferred();
     routes["POST persistence"] = pending.route;
     await openWidget();
     await waitForField();
+    const extended = inDays(30);
 
+    rememberBox()?.focus();
     rememberBox()?.click();
     await vi.waitFor(() => expect(callsTo("POST persistence")).toHaveLength(1));
     expect(bodyOf(callsTo("POST persistence")[0])).toEqual({ remember: true });
     expect(authOf(callsTo("POST persistence")[0])).toBe("Bearer tok_1");
-    expect(rememberBox()?.disabled).toBe(true);
+    expect(rememberBox()?.getAttribute("aria-disabled")).toBe("true");
+    expect(rememberBox()?.disabled).toBe(false);
     expect(rememberBox()?.checked).toBe(false);
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull();
 
-    pending.resolve(json({ expiresAt: "2027-01-16T00:00:00.000Z" }));
+    pending.resolve(json({ expiresAt: extended }));
     await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
-    expect(localEntry()?.expiresAt).toBe("2027-01-16T00:00:00.000Z");
+    expect(localEntry()?.expiresAt).toBe(extended);
     expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
     expect(rememberBox()?.checked).toBe(true);
-    expect(rememberBox()?.disabled).toBe(false);
+    expect(rememberBox()?.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("moves the current session to localStorage when ticked, resumes it on another visit, and moves it back when unticked", async () => {
     routes["GET config"] = () => json(enabledConfig());
-    routes["POST persistence"] = [
-      persistenceReply("2027-01-16T00:00:00.000Z"),
-      persistenceReply("2099-01-02T00:00:00.000Z"),
-    ];
+    const extended = inDays(30);
+    const shortened = inDays(1);
+    routes["POST persistence"] = [persistenceReply(extended), persistenceReply(shortened)];
     const heard = await openWidget().then(async () => {
       await waitForField();
       const announcements = recordAnnouncements();
       rememberBox()?.click();
       await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
-      expect(localEntry()?.expiresAt).toBe("2027-01-16T00:00:00.000Z");
+      expect(localEntry()?.expiresAt).toBe(extended);
       expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
       expect(bodyOf(callsTo("POST persistence")[0])).toEqual({ remember: true });
       expect(authOf(callsTo("POST persistence")[0])).toBe("Bearer tok_1");
@@ -1285,12 +1289,13 @@ describe("conversation persistence", () => {
     expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_1");
     expect(callsTo("POST session")).toHaveLength(0);
     expect(rememberBox()?.checked).toBe(true);
+    const announcements = recordAnnouncements();
 
     rememberBox()?.click();
-    await vi.waitFor(() => expect(sessionEntry()?.token).toBe("tok_1"));
+    await vi.waitFor(() => expect(announcements).toContain("Esta conversación no se recordará en este dispositivo."));
+    await vi.waitFor(() => expect(sessionEntry()?.expiresAt).toBe(shortened));
     expect(bodyOf(callsTo("POST persistence")[0])).toEqual({ remember: false });
     expect(authOf(callsTo("POST persistence")[0])).toBe("Bearer tok_1");
-    expect(sessionEntry()?.expiresAt).toBe("2099-01-02T00:00:00.000Z");
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(rememberBox()?.checked).toBe(false);
   });
@@ -1310,9 +1315,35 @@ describe("conversation persistence", () => {
     expect(sessionEntry()?.token).toBe("tok_1");
   });
 
+  it("removes localStorage in the untick gesture itself, before the server answers, and then applies the shortened expiry", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const extended = inDays(30);
+    const shortened = inDays(1);
+    const pending = deferred();
+    routes["POST persistence"] = [persistenceReply(extended), pending.route];
+    await openWidget();
+    await waitForField();
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
+    await vi.waitFor(() => expect(rememberBox()?.checked).toBe(true));
+
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(callsTo("POST persistence")).toHaveLength(2));
+    // Already retired from localStorage while the POST is still pending.
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(sessionEntry()?.token).toBe("tok_1");
+    expect(rememberBox()?.checked).toBe(false);
+    expect(rememberBox()?.getAttribute("aria-disabled")).toBe("true");
+
+    const announcements = recordAnnouncements();
+    pending.resolve(json({ expiresAt: shortened }));
+    await vi.waitFor(() => expect(sessionEntry()?.expiresAt).toBe(shortened));
+    await vi.waitFor(() => expect(announcements).toContain("Esta conversación no se recordará en este dispositivo."));
+  });
+
   it("still retires localStorage when unticking cannot reach the server", async () => {
     routes["GET config"] = () => json(enabledConfig());
-    routes["POST persistence"] = [persistenceReply("2027-01-16T00:00:00.000Z"), () => json({ error: { code: "internal" } }, 500)];
+    routes["POST persistence"] = [persistenceReply(inDays(30)), () => json({ error: { code: "internal" } }, 500)];
     await openWidget();
     await waitForField();
     rememberBox()?.click();
@@ -1328,29 +1359,59 @@ describe("conversation persistence", () => {
     expect(rememberBox()?.checked).toBe(false);
   });
 
-  it("keeps no stored entry when unticking shortens the session into the past", async () => {
+  it.each([
+    ["401", () => json({ error: { code: "unauthorized" } }, 401)],
+    ["past expiry", persistenceReply("2000-01-01T00:00:00.000Z")],
+  ] as const)("ends the session and opens a fresh 24-hour unremembered one when marking hits %s", async (_, failure) => {
     routes["GET config"] = () => json(enabledConfig());
-    routes["POST persistence"] = [persistenceReply("2027-01-16T00:00:00.000Z"), persistenceReply("2000-01-01T00:00:00.000Z")];
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_new")];
+    routes["POST turn"] = textReply("Hola.");
+    routes["POST persistence"] = failure;
+    await openWidget();
+    await waitForField();
+
+    rememberBox()?.click();
+
+    await vi.waitFor(() => expect(sessionEntry()?.token).toBe("tok_new"));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(rememberBox()?.checked).toBe(false);
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(sessionStorage.getItem(SESSION_KEY)).not.toContain("tok_1");
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    expect(authOf(callsTo("POST turn")[0])).toBe("Bearer tok_new");
+  });
+
+  it.each([
+    ["401", () => json({ error: { code: "unauthorized" } }, 401)],
+    ["past expiry", persistenceReply("2000-01-01T00:00:00.000Z")],
+  ] as const)("ends the session and opens a fresh 24-hour unremembered one when unticking hits %s", async (_, failure) => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_new")];
+    routes["POST turn"] = textReply("Hola.");
+    routes["POST persistence"] = [persistenceReply(inDays(30)), failure];
     await openWidget();
     await waitForField();
     rememberBox()?.click();
     await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
     await vi.waitFor(() => expect(rememberBox()?.checked).toBe(true));
-    const announcements = recordAnnouncements();
 
     rememberBox()?.click();
 
-    await vi.waitFor(() => expect(announcements).toContain("Esta conversación no se recordará en este dispositivo."));
-    expect(rememberBox()?.checked).toBe(false);
+    await vi.waitFor(() => expect(sessionEntry()?.token).toBe("tok_new"));
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
-    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
-    expect(dialog()).not.toBeNull();
+    expect(rememberBox()?.checked).toBe(false);
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(sessionStorage.getItem(SESSION_KEY)).not.toContain("tok_1");
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    expect(authOf(callsTo("POST turn")[0])).toBe("Bearer tok_new");
   });
 
   it("starts a new conversation in sessionStorage with the opt-in unchecked, even after remembering", async () => {
     routes["GET config"] = () => json(enabledConfig());
     routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
-    routes["POST persistence"] = persistenceReply("2027-01-16T00:00:00.000Z");
+    routes["POST persistence"] = persistenceReply(inDays(30));
     await openWidget();
     await waitForField();
     rememberBox()?.click();
@@ -1396,9 +1457,35 @@ describe("conversation persistence", () => {
     expect(rememberBox()).toBeNull();
   });
 
-  it("keeps the opt-in off and announces the failure when localStorage cannot be written", async () => {
+  it("offers no control and requests no extension when localStorage is blocked", async () => {
     routes["GET config"] = () => json(enabledConfig());
-    routes["POST persistence"] = persistenceReply("2027-01-16T00:00:00.000Z");
+    const blocked = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+      clear: () => {},
+      key: () => null,
+      get length() {
+        return 0;
+      },
+    };
+    vi.stubGlobal("localStorage", blocked);
+    await openWidget();
+    await waitForField();
+    expect(rememberBox()).toBeNull();
+    expect(callsTo("POST persistence")).toHaveLength(0);
+    expect(sessionEntry()?.token).toBe("tok_1");
+  });
+
+  it("undoes the server extension and announces failure when localStorage rejects the confirmed entry", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST persistence"] = persistenceReply(inDays(30));
     const realLocal = localStorage;
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => realLocal.getItem(key),
@@ -1417,8 +1504,89 @@ describe("conversation persistence", () => {
     const announcements = recordAnnouncements();
     rememberBox()?.click();
     await vi.waitFor(() => expect(announcements).toContain("No se ha podido recordar esta conversación en este dispositivo."));
+    expect(callsTo("POST persistence").map((call) => bodyOf(call))).toEqual([{ remember: true }, { remember: false }]);
     expect(rememberBox()?.checked).toBe(false);
-    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_1");
+    expect(sessionEntry()?.token).toBe("tok_1");
+  });
+
+  it("does not overwrite another tab's remembered entry when a pending session opens, and remembers the hook's own token", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const pendingSession = deferred();
+    routes["POST session"] = pendingSession.route;
+    await mountWidget();
+    launcher()?.click();
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    const other = { token: "tok_other", expiresAt: inDays(25), language: "fr" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    pendingSession.resolve(session("tok_1"));
+    await waitForField();
+
+    expect(sessionEntry()?.token).toBe("tok_1");
+    expect(localEntry()).toEqual(other);
+    expect(rememberBox()?.checked).toBe(false);
+
+    // Another tab remembers tok_other while this tab has tok_1; remembering here only moves tok_1.
+    routes["POST persistence"] = persistenceReply(inDays(30));
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
+    expect(authOf(callsTo("POST persistence")[0])).toBe("Bearer tok_1");
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(localEntry()?.expiresAt).not.toBe(other.expiresAt);
+  });
+
+  it("language changes only update this conversation's entry and never rewrite another remembered token", async () => {
+    routes["GET config"] = [
+      () => json(enabledConfig()),
+      () => json(makeConfig({ language: "en", languages: ["es", "en"], conversationPersistence: { days: 30 } })),
+    ];
+    await openWidget();
+    await waitForField();
+    const other = { token: "tok_other", expiresAt: inDays(25), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+
+    await pickLanguage("English");
+
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("en"));
+    expect(sessionEntry()?.language).toBe("en");
+    expect(sessionEntry()?.token).toBe("tok_1");
+    expect(localEntry()).toEqual(other);
+  });
+
+  it("applies a config that disables persistence before changing language and reconciles the checkbox", async () => {
+    routes["GET config"] = [
+      () => json(enabledConfig()),
+      () => json(makeConfig({ language: "en", languages: ["es", "en"] })),
+    ];
+    routes["POST persistence"] = persistenceReply(inDays(30));
+    await openWidget();
+    await waitForField();
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
+
+    await pickLanguage("English");
+
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("en"));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(rememberBox()).toBeNull();
+  });
+
+  it("applies a config that enables persistence after mount and offers the control for the current session", async () => {
+    routes["GET config"] = [
+      () => json(makeConfig()),
+      () => json(makeConfig({ language: "en", languages: ["es", "en"], conversationPersistence: { days: 30 } })),
+    ];
+    routes["POST persistence"] = persistenceReply(inDays(30));
+    await openWidget();
+    await waitForField();
+    expect(rememberBox()).toBeNull();
+
+    await pickLanguage("English");
+
+    await vi.waitFor(() => expect(rememberBox()).not.toBeNull());
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
   });
 
   it.each([

@@ -86,13 +86,13 @@ const warnings = () => [...host.querySelectorAll("[role=status]")].map((node) =>
 
 describe("AppearanceScreen conversation persistence checkbox", () => {
   it("starts unchecked and keeps its ticked state after a save action", async () => {
-    const box = host.querySelector<HTMLInputElement>("input[name=conversationPersistence]");
+    const box = host.querySelector<HTMLInputElement>("input[type=checkbox][name=conversationPersistence]");
     expect(box).not.toBeNull();
     expect(box?.checked).toBe(false);
     await act(async () => box?.click());
     expect(box?.checked).toBe(true);
     await save({ notice: { tone: "success", text: "saved" } });
-    expect(host.querySelector<HTMLInputElement>("input[name=conversationPersistence]")?.checked).toBe(true);
+    expect(host.querySelector<HTMLInputElement>("input[type=checkbox][name=conversationPersistence]")?.checked).toBe(true);
   });
 
   it("is disabled for a client user", async () => {
@@ -113,7 +113,7 @@ describe("AppearanceScreen conversation persistence checkbox", () => {
         />,
       );
     });
-    const box = host.querySelector<HTMLInputElement>("input[name=conversationPersistence]");
+    const box = host.querySelector<HTMLInputElement>("input[type=checkbox][name=conversationPersistence]");
     expect(box?.closest("fieldset")?.disabled).toBe(true);
   });
 });

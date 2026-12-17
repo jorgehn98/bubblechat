@@ -468,8 +468,10 @@ export function AppearanceEditorTemplate({
                 options={(["sm", "md", "lg"] as const).map((v) => ({ value: v, label: s.radii[v] }))}
                 onChange={(v) => set("radius", v)}
               />
+              <input type="hidden" name="conversationPersistence.present" value="1" />
               <Checkbox
                 name="conversationPersistence"
+                value="on"
                 checked={values.conversationPersistence}
                 onChange={(e) => set("conversationPersistence", e.target.checked)}
                 label={s.conversationPersistence}

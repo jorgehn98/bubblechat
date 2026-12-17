@@ -3,6 +3,9 @@ export type StoredSession = { token: string; expiresAt: string | null; language?
 
 type StorageKind = "session" | "local";
 
+/** ISO 8601 timestamp as the server returns it, with optional fraction and Z or offset. */
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
 const storageFor = (kind: StorageKind): Storage | null => {
   try {
     return kind === "session" ? sessionStorage : localStorage;
@@ -11,8 +14,12 @@ const storageFor = (kind: StorageKind): Storage | null => {
   }
 };
 
-/** Structure and types only; expiry is checked by `usable`. Extra fields make the entry unusable. */
-const parse = (raw: string): StoredSession | null => {
+/**
+ * Structure and types only; expiry is checked by `usable`. Extra fields make the entry unusable.
+ * localStorage requires a future ISO expiry (never null); sessionStorage still accepts the older
+ * token without expiry (null) that the widget could leave.
+ */
+const parse = (raw: string, forLocal: boolean): StoredSession | null => {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -20,7 +27,11 @@ const parse = (raw: string): StoredSession | null => {
     if (Object.keys(record).some((name) => name !== "token" && name !== "expiresAt" && name !== "language")) return null;
     const { token, expiresAt, language } = record;
     if (typeof token !== "string" || token.trim() === "") return null;
-    if (expiresAt !== null && (typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt)))) return null;
+    if (expiresAt === null) {
+      if (forLocal) return null;
+    } else if (typeof expiresAt !== "string" || !ISO.test(expiresAt) || !Number.isFinite(Date.parse(expiresAt))) {
+      return null;
+    }
     if (language !== undefined && (typeof language !== "string" || language.length === 0)) return null;
     return { token, expiresAt: expiresAt === null ? null : expiresAt, ...(typeof language === "string" ? { language } : {}) };
   } catch {
@@ -28,8 +39,19 @@ const parse = (raw: string): StoredSession | null => {
   }
 };
 
-const isUsable = (session: StoredSession | null): session is StoredSession =>
-  session !== null && (session.expiresAt === null || Date.parse(session.expiresAt) > Date.now());
+const usable = (session: StoredSession | null, forLocal: boolean): session is StoredSession => {
+  if (session === null) return false;
+  if (session.expiresAt === null) return !forLocal;
+  return Date.parse(session.expiresAt) > Date.now();
+};
+
+const isoFuture = (value: string): boolean => ISO.test(value) && Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now();
+
+const withoutLanguage = (session: StoredSession, language: string | undefined): StoredSession => ({
+  token: session.token,
+  expiresAt: session.expiresAt,
+  ...(language ? { language } : {}),
+});
 
 /**
  * The conversation token for one appearance. It lives in sessionStorage by default and, only when the
@@ -55,6 +77,16 @@ export function createSessionStore(appearanceId: string) {
     }
   };
 
+  const rawFrom = (kind: StorageKind): string | null | "unavailable" => {
+    try {
+      const storage = storageFor(kind);
+      if (!storage) return "unavailable";
+      return storage.getItem(key);
+    } catch {
+      return "unavailable";
+    }
+  };
+
   const writeKey = (kind: StorageKind, session: StoredSession): boolean => {
     try {
       const storage = storageFor(kind);
@@ -70,71 +102,76 @@ export function createSessionStore(appearanceId: string) {
 
   const memIsValid = (): boolean => {
     if (!memoryActive || memory === null) return false;
-    if (isUsable(memory)) return true;
+    if (usable(memory, true)) return true;
     memory = null;
     memoryActive = false;
     return false;
   };
 
-  /** Reads one storage without writing or clearing; null when absent or unusable. */
-  const peekFrom = (kind: StorageKind): StoredSession | null | "unavailable" => {
-    let raw: string | null;
-    try {
-      const storage = storageFor(kind);
-      if (!storage) return "unavailable";
-      raw = storage.getItem(key);
-    } catch {
-      return "unavailable";
-    }
-    if (raw === null) return null;
-    const session = parse(raw);
-    return isUsable(session) ? session : null;
+  /** Reads one storage without writing or clearing; null when absent or not usable. */
+  const peekFrom = (kind: StorageKind): StoredSession | null => {
+    const raw = rawFrom(kind);
+    if (raw === null || raw === "unavailable") return null;
+    const session = parse(raw, kind === "local");
+    return usable(session, kind === "local") ? session : null;
   };
 
-  /** The stored session if it is valid, without writing or clearing anything (for the proactive bubble). */
+  /** The stored session without writing or clearing anything; the tab's own sessionStorage wins over localStorage. */
   function peek(): StoredSession | null {
+    const session = peekFrom("session");
+    if (session !== null) {
+      memory = null;
+      memoryActive = false;
+      return session;
+    }
     if (allowLocal()) {
       const local = peekFrom("local");
-      if (local !== null && local !== "unavailable") {
+      if (local !== null) {
         memory = null;
         memoryActive = false;
         return local;
       }
     }
-    const session = peekFrom("session");
-    if (session !== null && session !== "unavailable") {
+    if (memIsValid()) return memory;
+    return null;
+  }
+
+  /** Reads and cleans one storage: an invalid or expired entry is removed and counts as absent. */
+  const readClean = (kind: StorageKind): StoredSession | null => {
+    const raw = rawFrom(kind);
+    if (raw === null || raw === "unavailable") return null;
+    const session = parse(raw, kind === "local");
+    if (!usable(session, kind === "local")) {
+      removeKey(kind);
+      return null;
+    }
+    return session;
+  };
+
+  /** The stored session, cleaning every invalid or expired entry; called when the chat is opened. */
+  function read(): StoredSession | null {
+    const session = readClean("session");
+    const local = allowLocal() ? readClean("local") : null;
+    if (session !== null) {
       memory = null;
       memoryActive = false;
       return session;
     }
-    if (memIsValid()) return memory;
-    return null;
-  }
-
-  /** The stored session, cleaning an expired or invalid entry; called when the chat is opened. */
-  function read(): StoredSession | null {
-    const active = peek();
-    if (active !== null) return active;
-    for (const kind of allowLocal() ? (["local", "session"] as const) : (["session"] as const)) {
-      try {
-        const raw = storageFor(kind)?.getItem(key) ?? null;
-        if (raw !== null) removeKey(kind);
-      } catch {
-        // Storage blocked: leave it rather than writing before the chat opens.
-      }
+    if (local !== null) {
+      memory = null;
+      memoryActive = false;
+      return local;
     }
     if (memIsValid()) return memory;
     return null;
   }
 
+  /** New sessions always go to this tab's sessionStorage, even if another tab left a remembered one in localStorage. */
   function write({ token, expiresAt }: { token: string; expiresAt: string | null }): void {
     const session: StoredSession = chosen ? { token, expiresAt, language: chosen } : { token, expiresAt };
-    const local = configured && persistenceDays > 0 ? peekFrom("local") : null;
-    const target: StorageKind = local !== null && local !== "unavailable" ? "local" : "session";
-    if (writeKey(target, session)) {
+    if (writeKey("session", session)) {
       memory = null;
       memoryActive = false;
-      if (target === "local") removeKey("session");
     } else {
       memory = session;
       memoryActive = true;
@@ -149,68 +186,164 @@ export function createSessionStore(appearanceId: string) {
   }
 
   /**
-   * The visitor's language from now on (undefined forgets it). Saved with the conversation, if there is one
-   * yet and it holds another: on a reload, taking the language back from the entry writes nothing.
+   * The visitor's language from now on (undefined forgets it). With a token, only the entry of that
+   * conversation is updated (never another tab's remembered conversation). Saved with the session if
+   * it exists and holds another; taking the language back from the entry on reload writes nothing.
    */
-  function choose(language: string | undefined): void {
+  function choose(language: string | undefined, token?: string): void {
     chosen = language;
+    if (token !== undefined) {
+      for (const kind of ["session", "local"] as const) {
+        if (kind === "local" && !allowLocal()) continue;
+        const raw = rawFrom(kind);
+        if (raw === null || raw === "unavailable") continue;
+        const session = parse(raw, kind === "local");
+        if (!usable(session, kind === "local") || session.token !== token) continue;
+        if (session.language !== language) writeKey(kind, withoutLanguage(session, language));
+        return;
+      }
+      if (memoryActive && memory !== null && memory.token === token) {
+        memory = withoutLanguage(memory, language);
+        if (!memoryActive) writeKey("session", memory);
+      }
+      return;
+    }
     const session = peek();
-    if (session && session.language !== language) write({ token: session.token, expiresAt: session.expiresAt });
+    if (session && session.language !== language) {
+      const sessionEntry = peekFrom("session");
+      const kind: StorageKind = sessionEntry?.token === session.token ? "session" : "local";
+      if (kind === "session" || allowLocal()) writeKey(kind, withoutLanguage(session, language));
+    }
   }
 
   /**
    * Applies the appearance's public policy after the config loads. When persistence is absent, a
-   * stale localStorage entry from an earlier configuration is retired (no identifier is created).
+   * stale localStorage entry is retired; when it is present, an invalid or expired local entry is
+   * removed at mount (removing does not create an identifier, and keeps the legal text true). A valid
+   * remembered entry stays untouched until the visitor opens the chat.
    */
   function configure(persistence?: { days: number }): void {
     configured = true;
     persistenceDays = persistence && Number.isInteger(persistence.days) && persistence.days > 0 ? persistence.days : 0;
-    if (persistenceDays === 0) removeKey("local");
+    if (persistenceDays === 0) {
+      removeKey("local");
+      return;
+    }
+    const raw = rawFrom("local");
+    if (raw !== null && raw !== "unavailable") {
+      const session = parse(raw, true);
+      if (!usable(session, true)) removeKey("local");
+    }
   }
 
-  const isRemembered = (): boolean => {
+  /** True when this tab can write localStorage; read-only check, creates nothing. */
+  const canPersist = (): boolean => {
     if (!configured || persistenceDays === 0) return false;
-    const local = peekFrom("local");
-    return local !== null && local !== "unavailable";
+    const storage = storageFor("local");
+    if (!storage) return false;
+    try {
+      storage.getItem(key);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
+  const isRemembered = (token?: string): boolean => {
+    if (!configured || persistenceDays === 0 || token === undefined) return false;
+    const local = peekFrom("local");
+    return local !== null && local.token === token;
+  };
+
+  /** Removes this token's entry from localStorage immediately (used on unticking before any await). */
+  function unremember(token: string): boolean {
+    const raw = rawFrom("local");
+    if (raw === null || raw === "unavailable") return false;
+    const local = parse(raw, true);
+    if (!usable(local, true) || local.token !== token) return false;
+    removeKey("local");
+    // Keep the current conversation alive in this tab only (it disappears with the tab).
+    if (!usable(local, false)) return true;
+    if (writeKey("session", local)) {
+      memory = null;
+      memoryActive = false;
+    } else {
+      memory = local;
+      memoryActive = true;
+    }
+    return true;
+  }
+
   /**
-   * Moves the current session between sessionStorage (not remembered) and localStorage (remembered),
-   * with the expiry the server confirmed. When the new expiry is already past on unticking, no entry is
-   * kept: that session has expired. Returns false when remembering could not be written; it then
-   * stays in the previous store.
+   * Moves the session of `token` between sessionStorage (not remembered) and localStorage (remembered),
+   * with the expiry the server confirmed. Only the entry of that token is touched. When unticking
+   * yields a past expiry, no entry is kept for it. Returns false when remembering could not be written;
+   * it then stays in the previous store.
    */
-  function remember(on: boolean, expiresAt?: string): boolean {
+  function remember(on: boolean, token: string, expiresAt?: string): boolean {
     if (!configured || persistenceDays === 0) return false;
-    const session = peek();
-    if (!on) removeKey("local");
-    if (session === null) return !on;
-    const next: StoredSession =
-      expiresAt !== undefined && (expiresAt === null || Number.isFinite(Date.parse(expiresAt))) ? { ...session, expiresAt } : session;
+    const sessionEntry = peekFrom("session");
+    const localEntry = allowLocal() ? peekFrom("local") : null;
+    const matchingSession = sessionEntry?.token === token ? sessionEntry : null;
+    const matchingLocal = localEntry?.token === token ? localEntry : null;
+    const matchingMemory = memoryActive && memory !== null && memory.token === token ? memory : null;
+    const current = matchingSession ?? matchingLocal ?? matchingMemory;
+
     if (!on) {
-      if (next.expiresAt !== null && Date.parse(next.expiresAt) <= Date.now()) {
-        removeKey("session");
+      // Unticking only removes the local entry if it is this conversation's; another tab's stays.
+      if (matchingLocal !== null) removeKey("local");
+      const base = matchingSession ?? matchingLocal ?? matchingMemory;
+      if (base === null) return true;
+      if (expiresAt !== undefined) {
+        if (!isoFuture(expiresAt)) {
+          if (matchingSession !== null) removeKey("session");
+          if (matchingMemory !== null) {
+            memory = null;
+            memoryActive = false;
+          }
+          return true;
+        }
+        const next = { ...base, expiresAt };
+        if (writeKey("session", next)) {
+          memory = null;
+          memoryActive = false;
+        } else {
+          memory = next;
+          memoryActive = true;
+        }
+        return true;
+      }
+      if (matchingSession === null && base.expiresAt !== null && Date.parse(base.expiresAt) <= Date.now()) {
         memory = null;
         memoryActive = false;
         return true;
       }
-      if (!writeKey("session", next)) {
-        memory = next;
-        memoryActive = true;
-      } else {
-        memory = null;
-        memoryActive = false;
+      if (matchingSession === null) {
+        if (writeKey("session", base)) {
+          memory = null;
+          memoryActive = false;
+        } else {
+          memory = base;
+          memoryActive = true;
+        }
       }
       return true;
     }
+
+    if (current === null) return false;
+    const nextExpiry = expiresAt !== undefined ? expiresAt : current.expiresAt;
+    if (nextExpiry === null || !isoFuture(nextExpiry)) return false;
+    const next: StoredSession = { ...current, expiresAt: nextExpiry };
     if (!writeKey("local", next)) return false;
-    removeKey("session");
-    memory = null;
-    memoryActive = false;
+    if (matchingSession !== null) removeKey("session");
+    if (matchingMemory !== null) {
+      memory = null;
+      memoryActive = false;
+    }
     return true;
   }
 
-  return { read, peek, write, clear, choose, chosen: () => chosen, configure, isRemembered, remember };
+  return { read, peek, write, clear, choose, chosen: () => chosen, configure, canPersist, isRemembered, unremember, remember };
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>;

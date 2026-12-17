@@ -41,7 +41,7 @@ const en = {
   restarted: "New conversation started.",
   rememberConversation: "Remember this conversation on this device",
   rememberHint: (days: number) =>
-    `The chat stores only its identifier here for up to ${days} days so you can continue in another tab or visit. You can turn it off or start a new conversation to forget it.`,
+    `The chat stores here only its identifier and expiry (and your language if you pick one) for up to ${days} days from the start of the conversation, so you can continue in another tab or visit. You can turn it off or start a new conversation to forget it.`,
   remembered: "This conversation will be remembered on this device.",
   forgotten: "This conversation will not be remembered on this device.",
   rememberFailed: "This conversation could not be remembered on this device.",
@@ -92,7 +92,7 @@ const es: Messages = {
   restarted: "Nueva conversación iniciada.",
   rememberConversation: "Recordar esta conversación en este dispositivo",
   rememberHint: (days: number) =>
-    `El chat guarda aquí solo su identificador hasta ${days} días para que puedas continuar en otra pestaña o visita. Puedes desactivarlo o iniciar una conversación nueva para olvidarla.`,
+    `El chat guarda aquí solo su identificador y su caducidad (y tu idioma si lo eliges) hasta ${days} días desde el inicio de la conversación, para que puedas continuar en otra pestaña o visita. Puedes desactivarlo o iniciar una conversación nueva para olvidarla.`,
   remembered: "Esta conversación se recordará en este dispositivo.",
   forgotten: "Esta conversación no se recordará en este dispositivo.",
   rememberFailed: "No se ha podido recordar esta conversación en este dispositivo.",
@@ -141,7 +141,7 @@ const fr: Messages = {
   restarted: "Nouvelle conversation démarrée.",
   rememberConversation: "Se souvenir de cette conversation sur cet appareil",
   rememberHint: (days: number) =>
-    `Le chat n’enregistre ici que son identifiant pendant ${days} jours au maximum, pour que vous puissiez continuer dans un autre onglet ou lors d’une autre visite. Vous pouvez désactiver cette option ou démarrer une nouvelle conversation pour l’oublier.`,
+    `Le chat n’enregistre ici que son identifiant et sa date de fin (et votre langue si vous en choisissez une) pendant ${days} jours au maximum à partir du début de la conversation, pour que vous puissiez continuer dans un autre onglet ou lors d’une autre visite. Vous pouvez désactiver cette option ou démarrer une nouvelle conversation pour l’oublier.`,
   remembered: "Cette conversation sera mémorisée sur cet appareil.",
   forgotten: "Cette conversation ne sera pas mémorisée sur cet appareil.",
   rememberFailed: "Cette conversation n’a pas pu être mémorisée sur cet appareil.",
@@ -190,7 +190,7 @@ const pt: Messages = {
   restarted: "Nova conversa iniciada.",
   rememberConversation: "Lembrar esta conversa neste dispositivo",
   rememberHint: (days: number) =>
-    `O chat guarda aqui apenas o seu identificador durante ${days} dias, para poderes continuar noutro separador ou visita. Podes desativá-lo ou iniciar uma nova conversa para a esquecer.`,
+    `O chat guarda aqui apenas o seu identificador e a sua validade (e o teu idioma, se o escolheres) até ${days} dias desde o início da conversa, para poderes continuar noutro separador ou visita. Podes desativá-lo ou iniciar uma nova conversa para a esquecer.`,
   remembered: "Esta conversa será lembrada neste dispositivo.",
   forgotten: "Esta conversa não será lembrada neste dispositivo.",
   rememberFailed: "Não foi possível lembrar esta conversa neste dispositivo.",
@@ -239,7 +239,7 @@ const de: Messages = {
   restarted: "Neue Unterhaltung gestartet.",
   rememberConversation: "Diese Unterhaltung auf diesem Gerät merken",
   rememberHint: (days: number) =>
-    `Der Chat speichert hier nur ihre Kennung für bis zu ${days} Tage, damit du in einem anderen Tab oder bei einem späteren Besuch weitermachen kannst. Du kannst das ausschalten oder eine neue Unterhaltung starten, um sie zu vergessen.`,
+    `Der Chat speichert hier nur ihre Kennung und ihr Ablaufdatum (und deine Sprache, wenn du eine wählst) für bis zu ${days} Tage ab Beginn der Unterhaltung, damit du in einem anderen Tab oder bei einem späteren Besuch weitermachen kannst. Du kannst das ausschalten oder eine neue Unterhaltung starten, um sie zu vergessen.`,
   remembered: "Diese Unterhaltung wird auf diesem Gerät gemerkt.",
   forgotten: "Diese Unterhaltung wird auf diesem Gerät nicht gemerkt.",
   rememberFailed: "Diese Unterhaltung konnte auf diesem Gerät nicht gemerkt werden.",
@@ -288,7 +288,7 @@ const it: Messages = {
   restarted: "Nuova conversazione avviata.",
   rememberConversation: "Ricorda questa conversazione su questo dispositivo",
   rememberHint: (days: number) =>
-    `La chat salva qui solo il suo identificatore per un massimo di ${days} giorni, così puoi continuare in un’altra scheda o visita. Puoi disattivarlo o avviare una nuova conversazione per dimenticarla.`,
+    `La chat salva qui solo il suo identificatore e la sua scadenza (e la tua lingua, se la scegli) per un massimo di ${days} giorni dall’inizio della conversazione, così puoi continuare in un’altra scheda o visita. Puoi disattivarlo o avviare una nuova conversazione per dimenticarla.`,
   remembered: "Questa conversazione verrà ricordata su questo dispositivo.",
   forgotten: "Questa conversazione non verrà ricordata su questo dispositivo.",
   rememberFailed: "Non è stato possibile ricordare questa conversazione su questo dispositivo.",
