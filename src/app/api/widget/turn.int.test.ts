@@ -130,12 +130,16 @@ describe("a turn that goes well", () => {
       "cache-control": "no-store, no-transform",
       "x-accel-buffering": "no",
       "access-control-allow-origin": ORIGIN,
-      "access-control-expose-headers": "Retry-After",
+      "access-control-expose-headers": "Retry-After, X-BubbleChat-Message-Ref",
       vary: "Origin",
     });
     expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+    const messageRef = response.headers.get("x-bubblechat-message-ref");
+    expect(messageRef).toMatch(/^[A-Za-z0-9_-]{32}$/);
 
     expect(await readBody(response)).toEqual({ text: "Hello, world" });
+    const [stored] = await rows<{ ref: string }>(sql`select m.ref from cnv_messages m join cnv_conversations c on c.id = m.conversation_id where c.appearance_id = ${conversation.appearanceId} and m.role = 'assistant'`);
+    expect(stored?.ref).toBe(messageRef);
     // The visitor's message was already stored when the model was called, trimmed.
     expect(storedWhenModelWasCalled).toEqual([["user", "Good morning", true]]);
     // The stream ended only after the answer was stored: no waiting here.
@@ -323,7 +327,7 @@ describe("a turn that is not allowed", () => {
     for (const { response, status, code } of cases) {
       expect(response.status).toBe(status);
       expect(await response.json()).toEqual({ error: { code } });
-      expect(response.headers.get("access-control-expose-headers")).toBe("Retry-After");
+      expect(response.headers.get("access-control-expose-headers")).toBe("Retry-After, X-BubbleChat-Message-Ref");
     }
     const noOrigin = await turn(conversation.token, { text: "Hi", language: "en" }, { origin: null });
     expect(noOrigin.status).toBe(403);
@@ -453,7 +457,7 @@ describe("limits", () => {
     expect(second.status).toBe(429);
     expect(await second.json()).toEqual({ error: { code: "rate_limited" } });
     expect(second.headers.get("retry-after")).toBe("2");
-    expect(second.headers.get("access-control-expose-headers")).toBe("Retry-After");
+    expect(second.headers.get("access-control-expose-headers")).toBe("Retry-After, X-BubbleChat-Message-Ref");
     expect(second.headers.get("access-control-allow-origin")).toBe(ORIGIN);
     expect(fake.requests).toHaveLength(requests);
     expect(await messages(conversation.appearanceId)).toEqual([["user", "Slow one", true]]);

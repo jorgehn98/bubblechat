@@ -23,6 +23,8 @@ import { SubmitButton } from "../SubmitButton";
 import { CopyButton } from "../../controls/CopyButton";
 import { AlertsTab } from "./AlertsTab";
 import type { AlertsTabProps } from "./AlertsTab";
+import { IngestTab } from "./IngestTab";
+import type { IngestTabProps } from "./IngestTab";
 import styles from "./client.module.css";
 import { OPENROUTER_KEY_FIELD, OpenRouterCard } from "./OpenRouterCard";
 import type { OpenRouterCardProps, OpenRouterCardTexts } from "./OpenRouterCard";
@@ -55,7 +57,7 @@ export type ClientDetailTexts = {
   archived: string;
   restore: string;
   sectionsLabel: string;
-  tabs: { users: string; bots: string; openrouter: string; spend: string; alerts: string };
+  tabs: { users: string; bots: string; openrouter: string; spend: string; alerts: string; ingest: string };
   users: {
     title: string;
     columns: { name: string; email: string; status: string; actions: string };
@@ -114,9 +116,9 @@ export type OpenRouterTexts = OpenRouterCardTexts & {
 export type ClientDetailTemplateProps = {
   texts: ClientDetailTexts;
   client: { name: string; coat: string; status: "active" | "archived"; subtitle: string };
-  section: "users" | "bots" | "openrouter" | "spend" | "alerts";
-  /** Route of each tab; the OpenRouter, Gasto and Alerts ones only when the page has them. */
-  tabs: { users: string; bots: string; openrouter?: string; spend?: string; alerts?: string };
+  section: "users" | "bots" | "openrouter" | "spend" | "alerts" | "ingest";
+  /** Route of each tab; the OpenRouter, Gasto, Alerts and API ones only when the page has them. */
+  tabs: { users: string; bots: string; openrouter?: string; spend?: string; alerts?: string; ingest?: string };
   /** Meta right of each list title, preformatted (e.g. "3 usuarios"). */
   meta?: { users?: string; bots?: string };
   actions: {
@@ -153,6 +155,8 @@ export type ClientDetailTemplateProps = {
   spend?: SpendTabProps & { attempt?: number };
   /** The Alerts tab: the client's alerts key and how to connect n8n, given while it is the section. Admin only, like the page. */
   alerts?: AlertsTabProps;
+  /** The API tab: the client's ingest key, endpoints and how to connect n8n, given while it is the section. Admin only, like the page. */
+  ingest?: IngestTabProps;
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
@@ -182,6 +186,7 @@ export function ClientDetailTemplate({
   openrouter,
   spend,
   alerts,
+  ingest,
   oneTimePassword,
   notice,
 }: ClientDetailTemplateProps) {
@@ -280,6 +285,8 @@ export function ClientDetailTemplate({
     body = <SpendTab {...tab} formKey={attempt} />;
   } else if (section === "alerts" && alerts !== undefined && tabs.alerts !== undefined) {
     body = <AlertsTab {...alerts} />;
+  } else if (section === "ingest" && ingest !== undefined && tabs.ingest !== undefined) {
+    body = <IngestTab {...ingest} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
@@ -438,6 +445,7 @@ export function ClientDetailTemplate({
             : []),
           ...(tabs.spend !== undefined ? [{ href: tabs.spend, label: texts.tabs.spend, current: section === "spend" }] : []),
           ...(tabs.alerts !== undefined ? [{ href: tabs.alerts, label: texts.tabs.alerts, current: section === "alerts" }] : []),
+          ...(tabs.ingest !== undefined ? [{ href: tabs.ingest, label: texts.tabs.ingest, current: section === "ingest" }] : []),
         ]}
       />
       {body}

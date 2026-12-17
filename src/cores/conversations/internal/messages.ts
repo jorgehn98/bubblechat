@@ -6,6 +6,7 @@ import { parseRecord } from "@/platform/events/codes";
 
 import { cnvConversations, cnvMessages } from "../schema";
 import { guarded } from "./errors";
+import { MESSAGE_REF_PATTERN, type FeedbackValue } from "./rules";
 import { assistantText, visitorText } from "./text";
 
 export interface StoredMessage {
@@ -20,10 +21,18 @@ export interface HistoryMessage {
   text: string;
   at: Date;
   complete: boolean;
+  /** The opaque reference an assistant answer is rated by; null for visitor messages and rows without one. */
+  ref: string | null;
+  feedback: FeedbackValue | null;
 }
 
 const visitorSchema = z.strictObject({ conversationId: z.uuid(), text: z.unknown() });
-const assistantSchema = z.strictObject({ conversationId: z.uuid(), text: z.string(), complete: z.boolean() });
+const assistantSchema = z.strictObject({
+  conversationId: z.uuid(),
+  text: z.string(),
+  complete: z.boolean(),
+  ref: z.string().regex(MESSAGE_REF_PATTERN, "invalid").optional(),
+});
 const messagesSchema = z.strictObject({ conversationId: z.uuid(), last: z.int().min(1).optional() });
 const historySchema = z.strictObject({
   conversationId: z.uuid(),
@@ -63,12 +72,12 @@ export async function appendVisitorMessage(input: { conversationId: string; text
  * Nothing is stored for an empty answer (null). A long answer is stored whole.
  */
 export async function appendAssistantMessage(
-  input: { conversationId: string; text: string; complete: boolean },
+  input: { conversationId: string; text: string; complete: boolean; ref?: string },
   db?: Db,
 ): Promise<StoredMessage | null> {
-  const { conversationId, text, complete } = parseRecord(assistantSchema, input, "assistant message");
+  const { conversationId, text, complete, ref } = parseRecord(assistantSchema, input, "assistant message");
   const stored = assistantText(text, complete);
-  return stored ? append(db ?? getDb(), { conversationId, role: "assistant", ...stored }) : null;
+  return stored ? append(db ?? getDb(), { conversationId, role: "assistant", ...stored, ...(ref === undefined ? {} : { ref }) }) : null;
 }
 
 /**
@@ -86,7 +95,10 @@ const MAX_MODEL_CONVERSATION_CHARS = 2_000_000;
  * message always stays. No other bound: a conversation too long for the model is for OpenRouter to compress
  * (AGT-D4). An unknown conversation has no messages.
  */
-export async function conversationMessages(input: { conversationId: string; last?: number }, db?: Db): Promise<HistoryMessage[]> {
+export async function conversationMessages(
+  input: { conversationId: string; last?: number },
+  db?: Db,
+): Promise<Array<Pick<HistoryMessage, "role" | "text" | "at" | "complete">>> {
   const { conversationId, last } = parseRecord(messagesSchema, input, "conversation messages query");
   const handle = db ?? getDb();
   const newest = handle
@@ -141,6 +153,8 @@ export async function history(
       text: cnvMessages.text,
       at: cnvMessages.at,
       complete: cnvMessages.complete,
+      ref: cnvMessages.ref,
+      feedback: cnvMessages.feedback,
       chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
       rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
     })
@@ -151,7 +165,7 @@ export async function history(
     .as("recent");
   return guarded(() =>
     handle
-      .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+      .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete, ref: recent.ref, feedback: recent.feedback })
       .from(recent)
       .where(or(lte(recent.chars, maxChars), eq(recent.rank, 1)))
       .orderBy(asc(recent.id)),

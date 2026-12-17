@@ -51,6 +51,11 @@ const en = {
   noAnswer: "The reply could not be produced. Please try again.",
   startError: "The chat could not start. Please try again.",
   incomplete: "Incomplete reply",
+  feedbackGroup: "Rate this answer",
+  feedbackHelpful: "Helpful answer",
+  feedbackNotHelpful: "Not helpful answer",
+  feedbackError: "Your rating could not be saved. Please try again.",
+  feedbackUnavailable: "This answer can no longer be rated.",
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "You have sent too many messages. Please wait a moment and try again."
@@ -102,6 +107,11 @@ const es: Messages = {
   noAnswer: "No se ha podido obtener la respuesta. Inténtalo de nuevo.",
   startError: "No se ha podido iniciar el chat. Inténtalo de nuevo.",
   incomplete: "Respuesta incompleta",
+  feedbackGroup: "Valora esta respuesta",
+  feedbackHelpful: "Respuesta útil",
+  feedbackNotHelpful: "Respuesta no útil",
+  feedbackError: "No se ha podido guardar la valoración. Inténtalo de nuevo.",
+  feedbackUnavailable: "Esta respuesta ya no se puede valorar.",
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "Has enviado demasiados mensajes. Espera un momento y vuelve a intentarlo."
@@ -151,6 +161,11 @@ const fr: Messages = {
   noAnswer: "La réponse n’a pas pu être obtenue. Veuillez réessayer.",
   startError: "Le chat n’a pas pu démarrer. Veuillez réessayer.",
   incomplete: "Réponse incomplète",
+  feedbackGroup: "Évaluer cette réponse",
+  feedbackHelpful: "Réponse utile",
+  feedbackNotHelpful: "Réponse peu utile",
+  feedbackError: "Votre évaluation n’a pas pu être enregistrée. Veuillez réessayer.",
+  feedbackUnavailable: "Cette réponse ne peut plus être évaluée.",
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "Vous avez envoyé trop de messages. Patientez un instant, puis réessayez."
@@ -200,6 +215,11 @@ const pt: Messages = {
   noAnswer: "Não foi possível obter a resposta. Tenta novamente.",
   startError: "Não foi possível iniciar o chat. Tenta novamente.",
   incomplete: "Resposta incompleta",
+  feedbackGroup: "Avaliar esta resposta",
+  feedbackHelpful: "Resposta útil",
+  feedbackNotHelpful: "Resposta não útil",
+  feedbackError: "Não foi possível guardar a avaliação. Tenta novamente.",
+  feedbackUnavailable: "Esta resposta já não pode ser avaliada.",
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "Enviaste demasiadas mensagens. Espera um momento e tenta novamente."
@@ -249,6 +269,11 @@ const de: Messages = {
   noAnswer: "Die Antwort konnte nicht erstellt werden. Bitte versuche es erneut.",
   startError: "Der Chat konnte nicht gestartet werden. Bitte versuche es erneut.",
   incomplete: "Unvollständige Antwort",
+  feedbackGroup: "Diese Antwort bewerten",
+  feedbackHelpful: "Hilfreiche Antwort",
+  feedbackNotHelpful: "Nicht hilfreiche Antwort",
+  feedbackError: "Deine Bewertung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+  feedbackUnavailable: "Diese Antwort kann nicht mehr bewertet werden.",
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "Du hast zu viele Nachrichten gesendet. Warte einen Moment und versuche es dann erneut."
@@ -298,6 +323,11 @@ const it: Messages = {
   noAnswer: "Impossibile ottenere la risposta. Riprova.",
   startError: "Impossibile avviare la chat. Riprova.",
   incomplete: "Risposta incompleta",
+  feedbackGroup: "Valuta questa risposta",
+  feedbackHelpful: "Risposta utile",
+  feedbackNotHelpful: "Risposta non utile",
+  feedbackError: "Non è stato possibile salvare la valutazione. Riprova.",
+  feedbackUnavailable: "Questa risposta non può più essere valutata.",
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "Hai inviato troppi messaggi. Attendi un momento e riprova."

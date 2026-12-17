@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -22,6 +24,31 @@ const SHORT_TEXT = /^[^\p{Cc}]{1,200}$/u;
 
 export const boundedCount = (value: unknown): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= INT4_MAX ? value : null;
+
+/** A monotonic clock for measuring request durations; tests inject their own. */
+export type Clock = () => number;
+export const monotonicClock: Clock = () => performance.now();
+
+/** A measured time in whole milliseconds, or null when it is invalid or does not fit its column. */
+export function boundedDuration(value: number): number | null {
+  if (!Number.isFinite(value) || value < 0) return null;
+  const rounded = Math.round(value);
+  return rounded <= INT4_MAX ? rounded : null;
+}
+
+export interface CallTiming {
+  durationMs: number | null;
+  firstTokenMs: number | null;
+}
+
+/** Duration from `start` to `end`, and since `start` to the first text, both on the same clock. */
+export function timingSince(start: number, end: number, firstTokenAt?: number): CallTiming {
+  const durationMs = boundedDuration(end - start);
+  if (durationMs === null) return { durationMs: null, firstTokenMs: null };
+  if (firstTokenAt === undefined) return { durationMs, firstTokenMs: null };
+  const firstTokenMs = boundedDuration(firstTokenAt - start);
+  return { durationMs, firstTokenMs: firstTokenMs === null ? null : Math.min(firstTokenMs, durationMs) };
+}
 
 // JSON numbers arrive as doubles; their shortest string form is the decimal
 // OpenRouter sent, and Postgres parses it (exponent included) without float math.
@@ -87,6 +114,8 @@ export async function upsertCalls(db: Executor, rows: CallRow[]): Promise<void> 
         costUsd: keep(mdlCalls.costUsd),
         errorCode: keep(mdlCalls.errorCode),
         settledAt: keep(mdlCalls.settledAt),
+        durationMs: keep(mdlCalls.durationMs),
+        firstTokenMs: keep(mdlCalls.firstTokenMs),
       },
     });
 }

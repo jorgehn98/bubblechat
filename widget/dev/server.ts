@@ -15,7 +15,7 @@ import { MAX_TURN_CHARS } from "../src/api/types.ts";
 import { createAppearances, fitLanguage, pausedMessage, publicConfig, publicStatus } from "./appearances.ts";
 import type { Language, MockAppearance } from "./appearances.ts";
 import { parseHostQuery, renderHostPage } from "./host-page.ts";
-import { imageReply, sampleReply, xssReply } from "./replies.ts";
+import { contactReply, imageReply, sampleReply, xssReply } from "./replies.ts";
 
 // Development mock of the widget API (docs/widget-api.md), plus host pages on an
 // allowed and a denied origin for the browser walkthrough. Everything lives in
@@ -45,6 +45,8 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 16 * 1024;
 const RETRY_AFTER_SECONDS = 30;
 const CHUNK_WORDS = 3;
+/** Opens the epilogue of a reply (docs/widget-api.md, `turn`). */
+const EPILOGUE_SEPARATOR = "\u001e";
 
 const appearances = createAppearances(HOST_URL);
 const knownOrigins = new Set([...appearances.values()].flatMap((appearance) => appearance.origins));
@@ -55,6 +57,8 @@ type Session = {
   createdAt: number;
   expiresAt: number;
   messages: HistoryMessage[];
+  /** As a real lead, the contact is created once per conversation; later `/contact` turns only update it. */
+  contactCreated?: boolean;
 };
 
 const sessions = new Map<string, Session>();
@@ -91,8 +95,8 @@ function corsHeaders(origin: string): OutgoingHttpHeaders {
   return {
     "Access-Control-Allow-Origin": origin,
     Vary: "Origin",
-    // Without this a cross-origin fetch cannot read Retry-After on 429.
-    "Access-Control-Expose-Headers": "Retry-After",
+    // Without this a cross-origin fetch cannot read Retry-After on 429 or the message reference of a turn.
+    "Access-Control-Expose-Headers": "Retry-After, X-BubbleChat-Message-Ref",
   };
 }
 
@@ -143,19 +147,25 @@ function toChunks(text: string): string[] {
   return chunks;
 }
 
-/** Streams `text`; returns true only when the whole reply reached the client. */
+/**
+ * Streams `text`, then the epilogue if there is one, split in two writes so the widget gets it in pieces;
+ * returns true only when the whole reply reached the client.
+ */
 async function streamText(
   req: IncomingMessage,
   res: ServerResponse,
   headers: OutgoingHttpHeaders,
   text: string,
   cutHalfway: boolean,
+  messageRef: string,
+  epilogue?: Record<string, string>,
 ): Promise<boolean> {
   res.writeHead(200, {
     ...headers,
     "Content-Type": "text/plain; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Accel-Buffering": "no",
+    "X-BubbleChat-Message-Ref": messageRef,
   });
   const chunks = toChunks(text);
   const stopAt = cutHalfway ? Math.ceil(chunks.length / 2) : chunks.length;
@@ -168,6 +178,15 @@ async function streamText(
     // Simulates the model failing mid-answer: the chunked body never terminates.
     req.socket.destroy();
     return false;
+  }
+  if (epilogue) {
+    const tail = `${EPILOGUE_SEPARATOR}${JSON.stringify(epilogue)}`;
+    const half = Math.ceil(tail.length / 2);
+    for (const piece of [tail.slice(0, half), tail.slice(half)]) {
+      if (res.destroyed) return false;
+      res.write(piece);
+      await sleep(30);
+    }
   }
   if (res.destroyed) return false;
   res.end();
@@ -271,9 +290,40 @@ async function handleTurn(req: IncomingMessage, origin: string, res: ServerRespo
 
   // The visitor's message is stored before streaming, so a failed answer never loses it.
   session.messages.push({ role: "user", text, at: new Date().toISOString(), complete: true });
-  const reply = text === "/xss" ? xssReply : text === "/image" ? imageReply : sampleReply(text, language);
-  const completed = await streamText(req, res, headers, reply, text === "/fail");
-  if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true });
+  // A Map, not an object: a question such as "constructor" must get the sample answer, not an inherited property.
+  const replies = new Map([
+    ["/xss", xssReply],
+    ["/image", imageReply],
+    ["/contact", contactReply(language)],
+  ]);
+  const wantsEpilogue = body.epilogue === true;
+  // As the real server: with an epilogue asked for, the separator only ever opens it (an echoed question may hold one).
+  const answer = replies.get(text) ?? sampleReply(text, language);
+  const reply = wantsEpilogue ? answer.replaceAll(EPILOGUE_SEPARATOR, "") : answer;
+  // `/epilogue` carries a key the widget does not know, which it must ignore.
+  const epilogue: Record<string, string> | undefined =
+    text === "/contact" && !session.contactCreated ? { contact: "created" } : text === "/epilogue" ? { unknown: "ignored" } : undefined;
+  const messageRef = randomUUID().replaceAll("-", "");
+  const completed = await streamText(req, res, headers, reply, text === "/fail", messageRef, wantsEpilogue ? epilogue : undefined);
+  // Only once the widget heard of it: a turn that did not ask leaves the next `/contact` to say it.
+  if (completed && wantsEpilogue && text === "/contact") session.contactCreated = true;
+  if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true, ref: messageRef });
+}
+
+async function handleFeedback(req: IncomingMessage, origin: string, res: ServerResponse): Promise<void> {
+  const headers = corsHeaders(origin);
+  const auth = authenticate(req);
+  if (!auth) return sendError(res, 401, "unauthorized", headers);
+  if (!auth.session.appearance.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
+  const body = await readJson(req);
+  if (!isRecord(body) || typeof body.ref !== "string" || !(body.value === null || body.value === "positive" || body.value === "negative")) {
+    return sendError(res, 400, "invalid", headers, { message: "Expected { ref, value }." });
+  }
+  const message = auth.session.messages.find((item) => item.role === "assistant" && item.ref === body.ref);
+  if (!message) return sendError(res, 404, "not_found", headers);
+  if (body.value === null) delete message.feedback;
+  else message.feedback = body.value;
+  sendJson(res, 200, { value: body.value }, headers);
 }
 
 async function serveBundle(res: ServerResponse): Promise<void> {
@@ -317,6 +367,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<voi
       return handleHistory(req, origin, res);
     case "POST /api/widget/turn":
       return handleTurn(req, origin, res);
+    case "POST /api/widget/feedback":
+      return handleFeedback(req, origin, res);
     default:
       return sendError(res, 404, "not_found", corsHeaders(origin));
   }

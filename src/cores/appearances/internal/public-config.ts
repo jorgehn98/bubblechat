@@ -35,6 +35,8 @@ export interface AppearancePublicConfig {
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   imageHosts: string[];
+  /** Whether the bot enables response feedback; the widget hides the controls when absent (an older server). */
+  feedbackEnabled: boolean;
   poweredBy: { show: boolean; label?: string; url?: string };
   /** Present only when the appearance allows persistent conversations (and never in the panel's Try view). */
   conversationPersistence?: { days: number };
@@ -63,6 +65,8 @@ export interface PublicSource extends ActiveLanguages {
   imageVersions: Record<ImageKind, number | null>;
   /** The hosts whose pictures the widget loads in an answer, of the appearance's bot (BOT-D15). */
   imageHosts: readonly string[];
+  /** Whether the appearance's bot has response feedback enabled. */
+  feedbackEnabled: boolean;
 }
 
 /** The most candidates read from a request, and the longest one taken (the length of a BCP 47 tag in practice). */
@@ -140,6 +144,7 @@ export function toPublicConfig(
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
     imageHosts: [...source.imageHosts],
+    feedbackEnabled: source.feedbackEnabled,
     ...(source.conversationPersistence ? { conversationPersistence: { days: CONVERSATION_PERSISTENCE_DAYS } } : {}),
     proactive: {
       enabled: source.proactive.enabled,

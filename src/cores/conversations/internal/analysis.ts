@@ -6,6 +6,7 @@ import { parseInput, uuidListSchema } from "@/platform/domain";
 
 import { cnvConversations, cnvMessages } from "../schema";
 import { guarded } from "./errors";
+import type { FeedbackValue } from "./rules";
 
 // Channels of work for `analytics` (CNV-D15): they take no scope and no client, so they are job channels,
 // declared for that one consumer. They return ids, dates and counts, plus the text of one conversation
@@ -132,6 +133,7 @@ export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<Idle
 export interface AnalysisMessage {
   role: "user" | "assistant";
   text: string;
+  feedback: FeedbackValue | null;
 }
 
 export interface AnalysisInput {
@@ -166,6 +168,7 @@ export async function analysisInput(conversationId: string): Promise<AnalysisInp
             id: cnvMessages.id,
             role: cnvMessages.role,
             text: cnvMessages.text,
+            feedback: cnvMessages.feedback,
             chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
             rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
           })
@@ -174,7 +177,7 @@ export async function analysisInput(conversationId: string): Promise<AnalysisInp
           .orderBy(desc(cnvMessages.id))
           .as("recent");
         const rows = await tx
-          .select({ role: recent.role, text: recent.text })
+          .select({ role: recent.role, text: recent.text, feedback: recent.feedback })
           .from(recent)
           .where(or(lte(recent.chars, ANALYSIS_MAX_CHARS), eq(recent.rank, 1)))
           .orderBy(asc(recent.id));
@@ -182,7 +185,7 @@ export async function analysisInput(conversationId: string): Promise<AnalysisInp
         return {
           lastMessageAt: new Date(Number(conversation.last)),
           // Only the newest can be over the limit, and only when it is the one message kept.
-          messages: rows.map((row) => ({ role: row.role, text: [...row.text].slice(0, ANALYSIS_MAX_CHARS).join("") })),
+          messages: rows.map((row) => ({ role: row.role, text: [...row.text].slice(0, ANALYSIS_MAX_CHARS).join(""), feedback: row.feedback })),
         };
       },
       { isolationLevel: "repeatable read" },

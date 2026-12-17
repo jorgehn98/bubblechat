@@ -152,6 +152,8 @@ function ExternalToolsCard<S extends string>({
 export type AgentPanelTexts = AgentFieldsTexts & AgentProviderTexts & AgentImagesTexts & AgentLimitsTexts & {
   title: string;
   meta?: string;
+  /** The link to this bot's version history (BOT-D16), shown in the card's footer. */
+  versionsLink?: string;
   save: string;
   saving: string;
   state: {
@@ -175,6 +177,8 @@ export type AgentPanelTexts = AgentFieldsTexts & AgentProviderTexts & AgentImage
 
 export type AgentPanelProps = {
   values: AgentValues & AgentProviderValues & AgentImagesValues & AgentLimitValues;
+  /** The bot's version history; only the admin gets it. */
+  versionsHref?: string;
   /** The list of models the admin looks an id up in; opens in a new tab. */
   modelsUrl: string;
   /** The OpenRouter page of the saved model's providers; opens in a new tab. */
@@ -205,6 +209,7 @@ export type AgentPanelProps = {
 /** The Agente tab: prompt, models and data policy; the status lives beside it. */
 export function AgentPanel({
   values,
+  versionsHref,
   modelsUrl,
   providersUrl,
   status,
@@ -230,7 +235,13 @@ export function AgentPanel({
             aside={texts.meta}
             footer={
               <>
-                <span />
+                {versionsHref !== undefined && texts.versionsLink !== undefined ? (
+                  <Button variant="ink" href={versionsHref} iconEnd="arrow">
+                    {texts.versionsLink}
+                  </Button>
+                ) : (
+                  <span />
+                )}
                 <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
               </>
             }

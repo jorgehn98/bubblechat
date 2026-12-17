@@ -23,6 +23,8 @@ export type MockAppearance = {
   state: PublicStatus["state"];
   /** Visitor-facing status message per language, used when `state` is not `active`. */
   stateMessage?: Record<Language, string>;
+  /** Show thumbs up/down under stored assistant answers (default false). */
+  feedbackEnabled?: boolean;
   origins: string[];
   /** Present only when the appearance enables persistent conversations (APP-D19). */
   conversationPersistence?: { days: number };
@@ -136,6 +138,7 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       style: { accent: "", radius: "lg", position: "right" },
       brand: { name: "Acme Cycles" },
       texts: texts("Acme Cycles"),
+      feedbackEnabled: true,
       state: "active",
       origins: [allowedOrigin],
     },
@@ -202,6 +205,7 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       style: { accent: "#e11d48", radius: "sm", position: "right", density: "compact" },
       brand: { name: "Acme Studio" },
       texts: texts("Acme Studio"),
+      feedbackEnabled: true,
       state: "active",
       origins: [allowedOrigin],
     },
@@ -269,6 +273,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     brand: appearance.brand,
     texts: appearance.texts[language],
     imageHosts: [IMAGE_HOST],
+    feedbackEnabled: appearance.feedbackEnabled === true,
     poweredBy,
     ...(appearance.conversationPersistence ? { conversationPersistence: appearance.conversationPersistence } : {}),
     proactive: appearance.proactive ?? { enabled: false, trigger: "after_delay", delaySeconds: 10 },

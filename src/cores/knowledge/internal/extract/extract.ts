@@ -14,7 +14,7 @@ export interface ExtractedDocument {
   warnings: DocumentWarning[];
 }
 
-type FileType = Exclude<DocumentType, "text">;
+export type FileType = Exclude<DocumentType, "text">;
 
 const EXTENSIONS: Record<string, FileType> = { ".txt": "txt", ".md": "md", ".pdf": "pdf", ".docx": "docx" };
 const SIZE_LIMITS: Record<FileType, number> = {
@@ -46,6 +46,16 @@ export function prepareText(text: string): ExtractedDocument {
   return { type: "text", text: checked(normalizeText(text), { requireUseful: false }), pages: null, pageStarts: null, warnings: [] };
 }
 
+/** The checks on a file's bytes for an already known type: size limit, PDF magic and DOCX zip directory. */
+function checkFileBytes(type: FileType, bytes: Uint8Array): void {
+  if (bytes.length > SIZE_LIMITS[type]) throw new AddDocumentError("too_large");
+  if (type === "pdf" && !startsWith(bytes, PDF_MAGIC)) throw new AddDocumentError("unsupported_type");
+  if (type === "docx") {
+    if (!startsWith(bytes, ZIP_MAGIC)) throw new AddDocumentError("unsupported_type");
+    if (!zipLooksSafe(bytes)) throw new AddDocumentError("docx_rejected");
+  }
+}
+
 /**
  * The cheap refusals that need no extraction: the type comes from the extension and must agree with the first
  * bytes, the size is within its type's limit and a DOCX's zip directory is safe (KNO-D3, KNO-D4). Returns the type.
@@ -53,19 +63,11 @@ export function prepareText(text: string): ExtractedDocument {
 export function screenFile(fileName: string, bytes: Uint8Array): FileType {
   const type = fileTypeOf(fileName);
   if (type === null) throw new AddDocumentError("unsupported_type");
-  if (bytes.length > SIZE_LIMITS[type]) throw new AddDocumentError("too_large");
-  if (type === "pdf" && !startsWith(bytes, PDF_MAGIC)) throw new AddDocumentError("unsupported_type");
-  if (type === "docx") {
-    if (!startsWith(bytes, ZIP_MAGIC)) throw new AddDocumentError("unsupported_type");
-    if (!zipLooksSafe(bytes)) throw new AddDocumentError("docx_rejected");
-  }
+  checkFileBytes(type, bytes);
   return type;
 }
 
-/** Extracts the text of an uploaded file after the checks of `screenFile`, which it repeats: the queued job reads bytes it stored earlier. */
-export async function extractFile(fileName: string, bytes: Uint8Array, options: RunOptions = {}): Promise<ExtractedDocument> {
-  const type = screenFile(fileName, bytes);
-
+async function extractUnchecked(type: FileType, bytes: Uint8Array, options: RunOptions): Promise<ExtractedDocument> {
   if (type === "txt" || type === "md") {
     // A binary file renamed .txt: a PDF or zip header, or NUL bytes (UTF-16 text decodes to garbage with them).
     if (startsWith(bytes, PDF_MAGIC) || startsWith(bytes, ZIP_MAGIC) || bytes.subarray(0, 8192).includes(0)) {
@@ -93,4 +95,20 @@ export async function extractFile(fileName: string, bytes: Uint8Array, options: 
   const result = await runChild("docx", bytes, options);
   const { markdown, warnings } = result as { markdown: string; warnings: DocumentWarning[] };
   return { type, text: checked(normalizeText(markdown), { requireUseful: true }), pages: null, pageStarts: null, warnings };
+}
+
+/** Extracts the text of an uploaded file after the checks of `screenFile`. */
+export async function extractFile(fileName: string, bytes: Uint8Array, options: RunOptions = {}): Promise<ExtractedDocument> {
+  const type = screenFile(fileName, bytes);
+  return extractUnchecked(type, bytes, options);
+}
+
+/**
+ * Extracts the stored file of a queued document using the type saved when it was accepted, not its visible name
+ * (which may have no extension or a different one): the checks on the bytes are repeated for that type (KNO-D16).
+ */
+export async function extractQueuedFile(type: DocumentType, bytes: Uint8Array, options: RunOptions = {}): Promise<ExtractedDocument> {
+  if (type === "text") throw new AddDocumentError("unsupported_type");
+  checkFileBytes(type, bytes);
+  return extractUnchecked(type, bytes, options);
 }
