@@ -159,6 +159,8 @@
       "channels": [
         "addText",
         "addFile",
+        { "name": "addFileForIngest", "consumers": ["ingest"] },
+        { "name": "addTextForIngest", "consumers": ["ingest"] },
         "retryDocument",
         "deleteDocument",
         "setAgentEnabled",
@@ -232,6 +234,24 @@
         { "name": "purgeExpired", "consumers": ["privacy"] },
         "regenerateAlertKey",
         "revokeAlertKey"
+      ]
+    },
+    "ingest": {
+      "kind": "core",
+      "level": 4,
+      "paths": [
+        "src/cores/ingest/**"
+      ],
+      "tablePrefix": "ing_",
+      "publicSurface": "src/cores/ingest/index.ts",
+      "channels": [
+        "IngestUnauthorizedError",
+        "beginIngest",
+        "createIngestKey",
+        "ingestDocument",
+        "ingestKeyStatus",
+        "regenerateIngestKey",
+        "revokeIngestKey"
       ]
     },
     "conversations": {

@@ -30,6 +30,13 @@ export async function visibleBot(scope: Scope, botId: string): Promise<{ clientI
   return owner;
 }
 
+/** The owner of a bot for a client credential: another client's bot is the same NotFoundError as a missing one. */
+export async function visibleBotOf(clientId: string, botId: string): Promise<{ clientId: string }> {
+  const owner = await ownerOf(botId);
+  if (!owner || owner.clientId !== clientId) throw new NotFoundError();
+  return owner;
+}
+
 /**
  * Commands on one bot's documents and chunks run one at a time (KNO-D5): the lock is held to the end of the
  * transaction. The key ignores case, as a uuid does.

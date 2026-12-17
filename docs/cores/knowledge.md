@@ -157,3 +157,16 @@ The decision: a PDF or DOCX that arrives while two are being read is accepted an
 - **Why off by default.** The published evidence favours reranking on large or noisy corpora and shows small or no gains over a good hybrid retrieval like this one, while it adds a call, some hundreds of milliseconds to seconds before the first token and one more provider that receives the question and the chunks. It is for measuring with real questions before leaving it on. The catalogue does not use it yet (it is being redesigned separately).
 
 Tests: `search.int.test.ts` (30 candidates and the reranker's order and scores, a partial answer completed in the search's order, the fallback with its event, the fallback when the event cannot be written, no call for 6 or fewer, off by default) and `upkeep.int.test.ts` (the settings).
+
+## KNO-D15. Canales para la credencial de ingesta (2026-12-17)
+
+La API de ingesta añade dos canales restringidos a `ingest` (`consumers` en `owners.json`): `addFileForIngest(credential, { botId, name?, file })` y `addTextForIngest(credential, { botId, name, text })`. Reciben `ClientCredential { clientId, keyId }` en vez de un `Scope`: el bot se comprueba contra `credential.clientId` con `visibleBotOf` (otro cliente es el mismo `NotFoundError` que un bot inexistente) y no se fabrica ningún ámbito de panel. Comparten con `addFile`/`addText` las validaciones, `lockBot`, reemplazo por nombre, extracción y cola.
+
+- **Autoría:** `kno_documents` tiene `created_by_key uuid` nullable, sin FK, con `CHECK (created_by is null or created_by_key is null)`. Los documentos del panel guardan `created_by = scope.userId` y `created_by_key` nulo; los de la API guardan `created_by` nulo y `created_by_key = credential.keyId`. El detalle del panel sigue devolviendo `createdBy: null` mientras `access` no ofrezca nombres; no mezcla ambos ids.
+- **Auditoría:** `knowledge.add_document` y `knowledge.replace_document` se registran con actor `{ type: "system", id: keyId }` (nunca `user`), sin valores.
+- **Límite de 20 en cola:** se cuenta `status = 'queued' AND created_by_key = keyId` con un bloqueo `kno_queued:ingest:<keyId>`; el panel sigue con `created_by = userId` y `kno_queued:<userId>`. Un índice parcial `(created_by_key) WHERE status = 'queued'` sirve ese conteo. Un `name` opcional en `addFileForIngest` cambia solo el nombre del documento; el tipo y la extracción salen del nombre del fichero original.
+- **Migración:** `knowledge_created_by_key` añade la columna, el CHECK y el índice; no reescribe datos existentes.
+
+## KNO-D16. La extracción en cola usa el tipo guardado, no el nombre visible (2026-12-17)
+
+Un documento de la API puede llevar un `name` distinto del nombre del fichero original (sin extensión o con otra), que es solo el nombre visible. El tipo que acepta `addFileForIngest` sale del nombre del fichero (`screenFile`) y se guarda en `kno_documents.type`. Cuando la cola de extracción lee los bytes, `extractQueued` pasa `pending.type` a `extractQueuedFile`, que repite las comprobaciones de bytes de ese tipo (tamaño, firma PDF/ZIP y directorio del DOCX) y elige el extractor por el tipo guardado, nunca por `pending.name`. Así un PDF subido con `name: "Manual de uso"` o `name: "Manual.txt"` se extrae como PDF. La lectura de `.txt`/`.md` sigue rechazando bytes binarios como antes.
