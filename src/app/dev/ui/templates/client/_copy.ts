@@ -91,7 +91,7 @@ const es: ClientCopy = {
       "Cliente archivado: sus usuarios no pueden entrar y sus bots muestran el aviso de cliente archivado en lugar del chat.",
     restore: "Restaurar",
     sectionsLabel: "Secciones del cliente",
-    tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto", alerts: "Alertas" },
+    tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto", alerts: "Alertas", ingest: "API" },
     users: {
       title: "Usuarios",
       columns: { name: "Nombre", email: "Email", status: "Estado", actions: "Acciones" },
@@ -190,7 +190,7 @@ const en: ClientCopy = {
     archived: "Archived client: its users cannot sign in and its bots show the archived-client notice instead of the chat.",
     restore: "Restore",
     sectionsLabel: "Client sections",
-    tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend", alerts: "Alerts" },
+    tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend", alerts: "Alerts", ingest: "API" },
     users: {
       title: "Users",
       columns: { name: "Name", email: "Email", status: "Status", actions: "Actions" },
