@@ -48,7 +48,8 @@ export interface Lead {
   lastAttemptAt?: Date | null;
 }
 
-export type CaptureResult = { saved: true } | { saved: false; errors: Record<string, string> };
+/** `created` is true only when this call created the conversation's lead (revision 1): an update or no change is false. */
+export type CaptureResult = { saved: true; created: boolean } | { saved: false; errors: Record<string, string> };
 
 /** The key of a refusal that is not about a field: not a valid field key, so it can never collide with one. */
 const FORM_ERROR_KEY = "_form";
@@ -71,7 +72,7 @@ export type CaptureLeadInput = z.input<typeof captureSchema>;
 
 /**
  * Saves what the visitor gave, for `agent` (which has no scope and has shown the contact notice).
- * One lead per conversation: the first call creates it, a later one with other data updates it and
+ * One lead per conversation: the first call creates it (`created`), a later one with other data updates it and
  * raises its revision, and the same data does nothing. Only the form's fields are kept. Errors are
  * codes by field key, never values; a bot whose form is off answers `_form: "disabled"`.
  * A change queues one delivery when the webhook is on; otherwise delivery stays `none`.
@@ -112,12 +113,12 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
       .returning({ id: ledLeads.id });
     if (created) {
       await record(system, { type: "lead", id: created.id, clientId: owner.clientId }, { action: "leads.capture", fields: Object.keys(checked.data) }, tx);
-      return { saved: true, queue: webhookOn ? { id: created.id, botId, clientId: owner.clientId, revision: 1 } : null } as const;
+      return { saved: true, created: true, queue: webhookOn ? { id: created.id, botId, clientId: owner.clientId, revision: 1 } : null } as const;
     }
 
     const [existing] = await tx.select().from(ledLeads).where(eq(ledLeads.conversationId, conversationId)).for("update");
     if (!existing || existing.botId !== botId) throw new ConflictError("conversation_taken");
-    if (isDeepStrictEqual(existing.data, checked.data)) return { saved: true, queue: null } as const;
+    if (isDeepStrictEqual(existing.data, checked.data)) return { saved: true, created: false, queue: null } as const;
 
     const revision = existing.revision + 1;
     await tx
@@ -137,13 +138,13 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
       (key) => existing.data[key] !== checked.data[key],
     );
     await record(system, { type: "lead", id: existing.id, clientId: owner.clientId }, { action: "leads.update", fields: changed }, tx);
-    return { saved: true, queue: webhookOn ? { id: existing.id, botId, clientId: owner.clientId, revision } : null } as const;
+    return { saved: true, created: false, queue: webhookOn ? { id: existing.id, botId, clientId: owner.clientId, revision } : null } as const;
   });
 
   if (!outcome.saved) return outcome;
   // After the commit: the job must find the row, and a queue failure must not undo the lead.
   if (outcome.queue) await queueDelivery(outcome.queue);
-  return { saved: true };
+  return { saved: true, created: outcome.created };
 }
 
 // ------------------------------------------------------------------------------------------------ reads
