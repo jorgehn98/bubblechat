@@ -10,6 +10,8 @@ const ICONS = {
   // The panel's globe (src/ui/icons/Icon.tsx), its circle drawn as two arcs.
   globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z",
   check: "m5 12.5 4.5 4.5L19 7.5",
+  thumbUp: "M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm4 9a2 2 0 0 1-2-2v-7l3.2-6.4a1 1 0 0 1 1.8.9L13 9h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 19H11z",
+  thumbDown: "M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3zm-4-9a2 2 0 0 1 2 2v7l-3.2 6.4a1 1 0 0 1-1.8-.9L11 15H6a2 2 0 0 1-2-2.3l1.2-6A2 2 0 0 1 7.2 5H13z",
 };
 
 export function Icon({ name, small }: { name: keyof typeof ICONS; small?: boolean }) {

@@ -1,13 +1,24 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { markdownText } from "../../../src/markdown/text";
 import { ApiError, isUnauthorized, type WidgetApi } from "../api/client";
-import { MAX_TURN_CHARS, type HistoryMessage, type PublicStatus } from "../api/types";
+import { MAX_TURN_CHARS, type FeedbackValue, type HistoryMessage, type PublicStatus } from "../api/types";
 import { type Messages, messagesFor, statusMessage } from "../i18n/messages";
 import type { SessionStore } from "./session-store";
 
 export type ChatItem =
   | { id: number; kind: "user"; text: string }
-  | { id: number; kind: "assistant"; text: string; streaming?: boolean; incomplete?: boolean }
+  | {
+      id: number;
+      kind: "assistant";
+      text: string;
+      streaming?: boolean;
+      incomplete?: boolean;
+      /** The server's opaque reference, present only when the answer is stored and can be rated. */
+      ref?: string;
+      feedback?: FeedbackValue | null;
+      feedbackSaving?: boolean;
+      feedbackError?: boolean;
+    }
   /** A failure; `retry` is the visitor text to send again, when there is one. Gone with the next turn. */
   | { id: number; kind: "error"; text: string; retry?: string };
 
@@ -43,12 +54,23 @@ const newId = () => ++nextId;
 const fromHistory = (message: HistoryMessage): ChatItem =>
   message.role === "user"
     ? { id: newId(), kind: "user", text: message.text }
-    : { id: newId(), kind: "assistant", text: message.text, ...(message.complete ? {} : { incomplete: true }) };
+    : {
+        id: newId(),
+        kind: "assistant",
+        text: message.text,
+        ...(message.complete ? {} : { incomplete: true }),
+        ...(message.ref === undefined ? {} : { ref: message.ref }),
+        feedback: message.feedback ?? null,
+      };
 
 export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [phase, setPhase] = useState<ChatPhase>("idle");
   const [status, setStatus] = useState<PublicStatus | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
+  const itemsRef = useRef(items);
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
@@ -201,17 +223,28 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     };
     stopTurnRef.current = stop;
     const turn = () => api.turn(tokenRef.current ?? "", { text, language }, abort.signal);
+    let liveRef: string | undefined;
     try {
       let body: ReadableStream<Uint8Array>;
       try {
-        body = await turn();
+        const started = await turn();
+        body = started.stream;
+        if (started.ref) {
+          liveRef = started.ref;
+          patch(replyId, (item) => (item.kind === "assistant" ? { ...item, ref: liveRef } : item));
+        }
       } catch (error) {
         if (!isUnauthorized(error)) throw error;
         // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
         if (epochRef.current !== epoch) return;
         store.clear();
         if (!(await newSession(epoch, language))) return patch(replyId, () => null);
-        body = await turn();
+        const started = await turn();
+        body = started.stream;
+        if (started.ref) {
+          liveRef = started.ref;
+          patch(replyId, (item) => (item.kind === "assistant" ? { ...item, ref: liveRef } : item));
+        }
       }
 
       reader = body.getReader();
@@ -228,7 +261,13 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       // A clean end with no text is a failed generation, not an empty answer.
       if (!received) throw new StreamError("empty reply");
       const reply = received;
-      patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply }));
+      patch(replyId, (item) => ({
+        id: replyId,
+        kind: "assistant",
+        text: reply,
+        ...(liveRef !== undefined ? { ref: liveRef } : item.kind === "assistant" && item.ref !== undefined ? { ref: item.ref } : {}),
+        ...(item.kind === "assistant" && item.feedback ? { feedback: item.feedback } : {}),
+      }));
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
     } catch (error) {
@@ -244,8 +283,15 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       if (epochRef.current !== epoch) return;
       if (stored?.answer) {
         // Stored already: show it as the history would, and never offer to pay for it twice.
-        const { text: answer, complete } = stored.answer;
-        patch(replyId, () => ({ id: replyId, kind: "assistant", text: answer, ...(complete ? {} : { incomplete: true }) }));
+        const { text: answer, complete, ref, feedback } = stored.answer;
+        patch(replyId, () => ({
+          id: replyId,
+          kind: "assistant",
+          text: answer,
+          ...(complete ? {} : { incomplete: true }),
+          ...(ref === undefined ? {} : { ref }),
+          feedback: feedback ?? null,
+        }));
         return announce(complete ? markdownText(answer) : t.incomplete);
       }
       const partial = received;
@@ -254,6 +300,33 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
       setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
       announce(partial ? `${t.incomplete}. ${message}` : message);
+    }
+  }
+
+  /**
+   * Rates one stored assistant message, or removes its rating when the same value is pressed again. The UI updates
+   * at once and reverts with an error note and an announcement if the request fails; a late answer from an earlier
+   * conversation is ignored.
+   */
+  async function rate(id: number, value: FeedbackValue): Promise<void> {
+    const token = tokenRef.current;
+    const current = itemsRef.current.find((item) => item.id === id);
+    if (!token || current?.kind !== "assistant" || !current.ref || current.feedbackSaving) return;
+    const ref = current.ref;
+    const previous = current.feedback ?? null;
+    const next = previous === value ? null : value;
+    const epoch = epochRef.current;
+    setItems((list) =>
+      list.map((item) => (item.id === id && item.kind === "assistant" ? { ...item, feedback: next, feedbackSaving: true, feedbackError: false } : item)),
+    );
+    try {
+      await api.feedback(token, { ref, value: next });
+      if (epochRef.current !== epoch) return;
+      patch(id, (item) => (item.kind === "assistant" ? { ...item, feedbackSaving: false } : item));
+    } catch {
+      if (epochRef.current !== epoch) return;
+      patch(id, (item) => (item.kind === "assistant" ? { ...item, feedback: previous, feedbackSaving: false, feedbackError: true } : item));
+      announce(t.feedbackError);
     }
   }
 
@@ -284,7 +357,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  return { phase, status, items, busy, notice, failure, start, send, restart, notify };
+  return { phase, status, items, busy, notice, failure, start, send, restart, notify, rate };
 }
 
 export type Chat = ReturnType<typeof useChat>;

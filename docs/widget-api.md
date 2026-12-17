@@ -200,7 +200,7 @@ The host page applies deliberately hostile CSS to check the Shadow DOM isolation
 
 | Parameter | Values |
 | --- | --- |
-| `a` | Appearance id: `demo` (light, neutral accent, right; `es`, `en`), `multi` (`en`, `es`, `fr`, `de`, default `en`: the language button with a default that is not the catalogue's first), `solo` (only `it`: no language button), `coat` (auto theme, left; `es`, `en`, `pt`), `dark` (dark theme; `es`, `en`, `de`), `paused`; any other id tests the unknown-appearance answer (`403 origin_denied`). |
+| `a` | Appearance id: `demo` (light, neutral accent, right; `es`, `en`; answer feedback on), `multi` (`en`, `es`, `fr`, `de`, default `en`: the language button with a default that is not the catalogue's first; feedback off), `solo` (only `it`: no language button), `coat` (auto theme, left; `es`, `en`, `pt`), `dark` (dark theme; `es`, `en`, `de`), `paused`; any other id tests the unknown-appearance answer (`403 origin_denied`). |
 | `lang` | `lang` attribute of the page. Empty means no attribute, to test the browser's languages (`navigator.languages`). |
 | `browser` | Replaces the browser's languages (`navigator.languages`, and `navigator.language` with the first) with a comma-separated list, such as `?browser=fr-FR,en`; without it the browser's own are used. |
 | `host` | `light` or `dark` background of the page itself. |

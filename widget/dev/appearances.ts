@@ -23,6 +23,8 @@ export type MockAppearance = {
   state: PublicStatus["state"];
   /** Visitor-facing status message per language, used when `state` is not `active`. */
   stateMessage?: Record<Language, string>;
+  /** Show thumbs up/down under stored assistant answers (default false). */
+  feedbackEnabled?: boolean;
   origins: string[];
 };
 
@@ -126,6 +128,7 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       style: { accent: "", radius: "lg", position: "right" },
       brand: { name: "Acme Cycles" },
       texts: texts("Acme Cycles"),
+      feedbackEnabled: true,
       state: "active",
       origins: [allowedOrigin],
     },
@@ -224,7 +227,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     brand: appearance.brand,
     texts: appearance.texts[language],
     imageHosts: [IMAGE_HOST],
-  feedbackEnabled: false,
+    feedbackEnabled: appearance.feedbackEnabled === true,
     poweredBy,
     status: publicStatus(appearance, language),
   };

@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  FeedbackRequest,
   HistoryResponse,
   PublicConfig,
   PublicStatus,
@@ -68,11 +69,16 @@ export function createApi(origin: string) {
     async history(token: string): Promise<HistoryResponse> {
       return (await call("history", {}, token)).json() as Promise<HistoryResponse>;
     },
-    /** Resolves with the reply stream; errors before the stream reject with ApiError. */
-    async turn(token: string, request: TurnRequest, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    /** Resolves with the reply stream and its message reference (null on an old server); errors before the stream reject with ApiError. */
+    async turn(token: string, request: TurnRequest, signal?: AbortSignal): Promise<{ stream: ReadableStream<Uint8Array>; ref: string | null }> {
       const response = await call("turn", { ...json(request), signal }, token);
       if (!response.body) throw new ApiError(response.status, undefined, undefined);
-      return response.body;
+      const ref = response.headers.get("x-bubblechat-message-ref");
+      return { stream: response.body, ref: ref && /^[A-Za-z0-9_-]{32}$/.test(ref) ? ref : null };
+    },
+    /** Rates one stored assistant message by its opaque ref; null removes the rating. */
+    async feedback(token: string, request: FeedbackRequest): Promise<void> {
+      await call("feedback", json(request), token);
     },
   };
 }
