@@ -1,10 +1,11 @@
 import { z } from "zod";
 
-import { isModelSlug, providerSlugField, REASONING_EFFORTS } from "@/cores/models";
-import { InvalidInputError } from "@/platform/domain";
+import { isModelSlug, isProviderSlug, providerSlugField, REASONING_EFFORTS } from "@/cores/models";
+import { InvalidInputError, parseInput } from "@/platform/domain";
 import { normalizeDomain } from "@/platform/validation";
 import { isVisitorLanguage, VISITOR_LANGUAGES, type VisitorLanguage } from "@/platform/i18n/visitor-languages";
 
+import type { AgentSettings } from "./types";
 import { BOT_LIMITS } from "./limits";
 
 export const MAX_NAME_CHARS = 120;
@@ -70,10 +71,80 @@ export const agentPatchSchema = z.strictObject({
 export type CreateBotInput = z.input<typeof createBotSchema>;
 export type AgentConfigPatch = z.input<typeof agentPatchSchema>;
 
+/** The fields of the agent configuration, in the order versions use for changed_fields and comparisons. */
+export const AGENT_CONFIG_FIELDS = [
+  "systemPrompt",
+  "model",
+  "fallbackModels",
+  "zdr",
+  "reasoningEffort",
+  "maxOutputTokens",
+  "turnTimeoutSeconds",
+  "toolTimeoutSeconds",
+  "maxSteps",
+  "maxToolCalls",
+  "historyMessages",
+  "mcpConcurrentCalls",
+  "provider",
+  "providerOnly",
+  "imageHosts",
+] as const;
+
+export type AgentConfigField = (typeof AGENT_CONFIG_FIELDS)[number];
+
+/** The snapshot schema version written by this build (BOT-D16). */
+export const AGENT_SNAPSHOT_VERSION = 1;
+
+const promptSnapshotSchema = z.string().min(1, "required").max(MAX_PROMPT_CHARS, "too_long");
+const modelSnapshotSchema = z.string().refine(isModelSlug, "invalid");
+const fallbackSnapshotSchema = z.string().refine(isModelSlug, "invalid");
+const providerSnapshotSchema = z.string().refine(isProviderSlug, "invalid").nullable();
+const imageHostsSnapshotSchema = z
+  .array(z.string().refine((host) => normalizeDomain(host) === host, "invalid"))
+  .max(BOT_LIMITS.imageHosts, "too_many")
+  .refine((hosts) => new Set(hosts).size === hosts.length, "duplicate");
+
+const agentSnapshotSchema = z.strictObject({
+  systemPrompt: promptSnapshotSchema,
+  model: modelSnapshotSchema,
+  fallbackModels: z.array(fallbackSnapshotSchema).max(MAX_FALLBACK_MODELS, "too_many"),
+  zdr: z.boolean(),
+  reasoningEffort: z.enum(REASONING_EFFORTS, "invalid").nullable(),
+  maxOutputTokens: limitSchema(BOT_LIMITS.maxOutputTokens),
+  turnTimeoutSeconds: limitSchema(BOT_LIMITS.turnTimeoutSeconds),
+  toolTimeoutSeconds: limitSchema(BOT_LIMITS.toolTimeoutSeconds),
+  maxSteps: limitSchema(BOT_LIMITS.maxSteps),
+  maxToolCalls: limitSchema(BOT_LIMITS.maxToolCalls),
+  historyMessages: limitSchema(BOT_LIMITS.historyMessages),
+  mcpConcurrentCalls: limitSchema(BOT_LIMITS.mcpConcurrentCalls),
+  provider: providerSnapshotSchema,
+  providerOnly: z.boolean(),
+  imageHosts: imageHostsSnapshotSchema,
+});
+
 /** The rules that relate the model to its fallbacks, checked on the final values of a create or an update. */
 export function checkFallbacks(model: string, fallbackModels: readonly string[]): void {
   if (new Set(fallbackModels).size !== fallbackModels.length) throw new InvalidInputError({ fallbackModels: "duplicate" });
   if (fallbackModels.includes(model)) throw new InvalidInputError({ fallbackModels: "same_as_model" });
+}
+
+/** The cross-field rules of a complete stored agent configuration (BOT-D16). */
+export function checkAgentSnapshot(settings: {
+  model: string;
+  fallbackModels: readonly string[];
+  provider: string | null;
+  providerOnly: boolean;
+}): void {
+  checkFallbacks(settings.model, settings.fallbackModels);
+  if (settings.providerOnly && settings.provider === null) throw new InvalidInputError({ providerOnly: "invalid" });
+}
+
+/** Validates a stored snapshot of a known schema version; an unknown version or invalid row is InvalidInputError. */
+export function parseAgentSnapshot(schemaVersion: number, raw: unknown): AgentSettings {
+  if (schemaVersion !== AGENT_SNAPSHOT_VERSION) throw new InvalidInputError({ schemaVersion: "unsupported" });
+  const settings = parseInput(agentSnapshotSchema, raw) as AgentSettings;
+  checkAgentSnapshot(settings);
+  return settings;
 }
 
 /**
