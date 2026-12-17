@@ -16,7 +16,7 @@ A single-page app that takes the widget away fires `bubblechat:unmount` on the `
 
 ## CORS
 
-Every `/api/widget/*` route only serves an `Origin` header that the appearance authorizes. A request with no `Origin`, or a request to a route without a token (or the `config` route) from an origin that is not authorized, gets `403 origin_denied` without CORS. On the routes that carry a token (`history`, `persistence`, `turn`), a token presented from an origin its appearance does not authorize gets the same generic `401 unauthorized` (with CORS) as an invalid token, so a valid token cannot probe origins.
+Every `/api/widget/*` route only serves an `Origin` header that the appearance authorizes. A request with no `Origin`, or a request to a route without a token from an origin that is not authorized, gets `403 origin_denied` without CORS. On the routes that carry a token (`history`, `persistence`, `turn`), a token presented from an origin its appearance does not authorize gets the same generic `401 unauthorized` (with CORS) as an invalid token, so a valid token cannot probe origins.
 
 - Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
 - Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
