@@ -69,6 +69,9 @@ describe("version history pages and action", () => {
     const fallback = await listPage(botId, "not-a-cursor");
     expect(fallback).toContain(t.title);
     expect(fallback).toContain(`href="/bots/${botId}/versions/${versions[0]?.id}"`);
+    const tooLong = await listPage(botId, "x".repeat(513));
+    expect(tooLong).toContain(t.title);
+    expect(tooLong).toContain(`href="/bots/${botId}/versions/${versions[0]?.id}"`);
   });
 
   it("shows one version compared with the current configuration, with a textual prompt diff and the restore confirmation", async () => {

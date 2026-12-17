@@ -190,7 +190,8 @@ export async function getAgentVersion(scope: Scope, botId: string, versionId: st
 /**
  * Restores a version's complete configuration into bot_bots and appends a new version that points to it, in one
  * transaction that locks the bot row (BOT-D16). Restoring what is already current is a no-op; a version that does
- * not validate changes nothing. Returns nothing; the admin-only command is registered as scopedExempt.
+ * not validate changes nothing. Returns whether it changed the bot; the admin-only command is registered as an
+ * adminOnlyRead because it hands back that result.
  */
 export async function restoreAgentVersion(scope: Scope, botId: string, versionId: string): Promise<{ changed: boolean }> {
   assertAdmin(scope);

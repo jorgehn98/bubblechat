@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listAgentVersions } from "@/cores/bots";
 import { InvalidCursorError } from "@/platform/db";
+import { InvalidInputError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import { AgentVersionsListTemplate } from "@/ui/templates/bot/AgentVersionsListTemplate";
@@ -26,7 +27,7 @@ async function pageOf(scope: Parameters<typeof listAgentVersions>[0], botId: str
     if (page.items.length === 0 && cursor !== undefined) return { page: await read(undefined), cursor: undefined };
     return { page, cursor };
   } catch (error) {
-    if (!(error instanceof InvalidCursorError)) throw error;
+    if (!(error instanceof InvalidCursorError) && !(error instanceof InvalidInputError)) throw error;
     return { page: await read(undefined), cursor: undefined };
   }
 }
