@@ -57,6 +57,11 @@ const toolCall = (conversationId: string, at: string, minutes: number) =>
     insert into cnv_tool_calls (conversation_id, turn_id, name, status, duration_ms, time_saved_minutes, at)
     values (${conversationId}, gen_random_uuid(), 'send_docs', 'ok', 1, ${minutes}, ${at})`);
 
+const rating = (conversationId: string, at: string, value: "positive" | "negative") =>
+  getDb().execute(sql`
+    insert into cnv_messages (conversation_id, role, text, feedback, feedback_at)
+    values (${conversationId}, 'assistant', 'hola', ${value}, ${at})`);
+
 const call = (side: Side, at: string, input: number | null, appearanceId: string | null = side.appearanceId, purpose = "chat") =>
   getDb().execute(sql`
     insert into mdl_calls (turn_id, step, at, client_id, bot_id, appearance_id, purpose, key_mode, model_requested, input_tokens, output_tokens, outcome, cost_state)
@@ -78,6 +83,7 @@ const figures = (conversations: number, messages: number, contacts: number, inpu
 const empty = {
   totals: figures(0, 0, 0, 0),
   timeSavedMinutes: 0,
+  feedback: { positive: 0, negative: 0 },
   byAppearance: {},
   insights: {
     analyzed: 0,
@@ -237,6 +243,45 @@ describe("metrics", () => {
 
     expect((await botMetrics(admin, { botId: side.botId, month: "2026-12-01" })).totals).toEqual(figures(1, 1, 1, 3));
     expect((await botMetrics(admin, { botId: side.botId, month: "2027-01-01" })).totals).toEqual(figures(1, 2, 1, 40));
+  });
+
+  it("counts answer ratings by feedback_at, leaves test conversations out, respects scope and follows changes", async () => {
+    const clientId = await newClient();
+    const botId = await newBot(clientId);
+    const otherBotId = await newBot(clientId);
+    const side: Side = { clientId, botId, appearanceId: randomUUID() };
+    const otherSide: Side = { clientId, botId: otherBotId, appearanceId: randomUUID() };
+    const foreignClient = await newClient();
+    const foreignSide: Side = { clientId: foreignClient, botId: await newBot(foreignClient), appearanceId: randomUUID() };
+    const march = await conversation(side, "2026-03-10T00:00:00Z", [["user", "2026-03-10T00:00:00Z"]]);
+    await rating(march, "2026-03-01T00:00:00Z", "positive");
+    await rating(march, "2026-03-31T23:59:59Z", "negative");
+    const april = await conversation(side, "2026-03-10T00:00:00Z", [["user", "2026-03-10T00:00:00Z"]]);
+    await rating(april, "2026-04-01T00:00:00Z", "positive");
+    const testConversation = await conversation(side, "2026-03-10T00:00:00Z", [["user", "2026-03-10T00:00:00Z"]]);
+    await rating(testConversation, "2026-03-15T00:00:00Z", "negative");
+    await getDb().execute(sql`update cnv_conversations set test = true where id = ${testConversation}`);
+    const otherMarch = await conversation(otherSide, "2026-03-10T00:00:00Z", [["user", "2026-03-10T00:00:00Z"]]);
+    await rating(otherMarch, "2026-03-20T00:00:00Z", "positive");
+    const foreignMarch = await conversation(foreignSide, "2026-03-10T00:00:00Z", [["user", "2026-03-10T00:00:00Z"]]);
+    await rating(foreignMarch, "2026-03-20T00:00:00Z", "positive");
+
+    const botResult = await botMetrics(admin, { botId, month });
+    expect(botResult.feedback).toEqual({ positive: 1, negative: 1 });
+    expect((await botMetrics(asClient(clientId), { botId, month })).feedback).toEqual({ positive: 1, negative: 1 });
+    expect((await clientMetrics(admin, { clientId, month })).feedback).toEqual({ positive: 2, negative: 1 });
+    expect((await clientMetrics(asClient(clientId), { clientId, month })).feedback).toEqual({ positive: 2, negative: 1 });
+    expect((await botMetrics(admin, { botId: foreignSide.botId, month })).feedback).toEqual({ positive: 1, negative: 0 });
+    const foreignAsA = await botMetrics(asClient(clientId), { botId: foreignSide.botId, month });
+    expect(foreignAsA.feedback).toEqual({ positive: 0, negative: 0 });
+    expect(foreignAsA.totals).toEqual(figures(0, 0, 0, 0));
+    expect((await botMetrics(admin, { botId, month: "2026-04-01" })).feedback).toEqual({ positive: 1, negative: 0 });
+
+    // Changing a rating moves it in the month; removing it makes it disappear.
+    await getDb().execute(sql`update cnv_messages set feedback = 'negative', feedback_at = '2026-03-02T00:00:00Z' where conversation_id = ${march} and feedback = 'positive'`);
+    expect((await botMetrics(admin, { botId, month })).feedback).toEqual({ positive: 0, negative: 2 });
+    await getDb().execute(sql`update cnv_messages set feedback = null, feedback_at = null where conversation_id = ${march} and feedback = 'negative'`);
+    expect((await botMetrics(admin, { botId, month })).feedback).toEqual({ positive: 0, negative: 0 });
   });
 
   it("refuses a month that is not the first day of one", async () => {

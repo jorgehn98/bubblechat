@@ -12,6 +12,7 @@ import {
   appendAssistantMessage,
   appendVisitorMessage,
   conversationMessages,
+  countFeedback,
   erasePerson,
   exportPerson,
   history,
@@ -32,11 +33,12 @@ const newClient = async () => (await createClient(admin, { name: `Feedback ${ran
 
 async function conversation() {
   const clientId = await newClient();
-  const session = await openSession({ clientId, botId: `bot_${randomUUID().slice(0, 8)}`, appearanceId: `app_${randomUUID().slice(0, 8)}`, language: "es" });
+  const botId = `bot_${randomUUID().slice(0, 8)}`;
+  const session = await openSession({ clientId, botId, appearanceId: `app_${randomUUID().slice(0, 8)}`, language: "es" });
   await appendVisitorMessage({ conversationId: session.conversationId, text: "¿Hay envío?" });
   const ref = newRef();
   await appendAssistantMessage({ conversationId: session.conversationId, text: "Sí, en 24 horas.", complete: true, ref });
-  return { clientId, conversationId: session.conversationId, ref };
+  return { clientId, botId, conversationId: session.conversationId, ref };
 }
 
 const feedbackRow = async (conversationId: string) =>
@@ -100,6 +102,21 @@ describe("message feedback", () => {
     expect(await setMessageFeedback({ conversationId, ref, value: "up" as never }).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
     expect(await setMessageFeedback({ conversationId: "not-a-uuid", ref, value: "positive" }).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
     expect(await setMessageFeedback({ conversationId, ref, value: "positive", extra: true } as never).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
+  });
+
+  it("counts ratings grouped by conversation owner and filtered by feedback_at", async () => {
+    const { clientId, botId, conversationId, ref } = await conversation();
+    const since = new Date(Date.now() - 60_000);
+    const until = new Date(Date.now() + 60_000);
+    await setMessageFeedback({ conversationId, ref, value: "positive" });
+    expect(await countFeedback(admin, { by: "bot", since, until, botId })).toEqual({ [botId]: { positive: 1, negative: 0 } });
+    expect(Object.values(await countFeedback({ kind: "client", userId: randomUUID(), clientId }, { by: "appearance", since, until }))).toEqual([
+      { positive: 1, negative: 0 },
+    ]);
+    expect(await countFeedback({ kind: "client", userId: randomUUID(), clientId: randomUUID() }, { by: "bot", since, until })).toEqual({});
+    expect(await countFeedback(admin, { by: "bot", since: new Date(Date.now() + 60_000), until: new Date(Date.now() + 120_000), botId })).toEqual({});
+    await setMessageFeedback({ conversationId, ref, value: null });
+    expect(await countFeedback(admin, { by: "bot", since, until, botId })).toEqual({});
   });
 
   it("exports the rating with the messages and deletes it with the conversation", async () => {

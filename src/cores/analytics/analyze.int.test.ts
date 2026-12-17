@@ -90,6 +90,19 @@ describe("analyzeIdle", () => {
     expect(model.of(botId)).toHaveLength(1);
   });
 
+  it("sends the visitor's rating of an answer in the prompt as content for the model", async () => {
+    const { clientId, botId } = await setup();
+    const id = await newConversation(db, { clientId, botId, texts: ["¿Precio?", "No lo sé."] });
+    await db.execute(sql`update cnv_messages set feedback = 'negative', feedback_at = now() where conversation_id = ${id} and role = 'assistant'`);
+    const model = fakeModel();
+
+    await analyzeIdle({ generateObject: model.generateObject });
+
+    const [call] = model.of(botId);
+    expect(call?.prompt).toContain("Assistant [visitor rated this answer: not helpful]: No lo sé.");
+    expect(call?.system).toContain("not helpful");
+  });
+
   it("asks every analysis for the provider the settings pin, preferred or alone (ANA-D8)", async () => {
     const { clientId, botId } = await setup();
     await newConversation(db, { clientId, botId, texts: ["¿Cuánto cuesta?", "Depende del modelo."] });

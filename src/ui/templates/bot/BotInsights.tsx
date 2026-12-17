@@ -39,6 +39,8 @@ export type InsightsMetrics = {
   contacts: string;
   /** The work the bot's flows said they saved, an estimate that `delta` names as such; absent when it is none. */
   timeSaved?: { label: string; value: string; delta: string };
+  /** Visitor ratings of assistant answers in the month, shown as a card (not in the KPI strip); absent when there are none. */
+  feedback?: { title: string; label: string; value: string; delta: string };
   appearances: AppearanceMetric[];
   total: { conversations: string; messages: string; contacts: string; tokens: string };
 };
@@ -115,6 +117,8 @@ export type BotInsightsTexts = {
   /** `{n}` is how many "unclear" conversations were left out of the percentage. */
   resolvedNote: string;
   unansweredNote: string;
+  /** "Answer feedback" card: title, label and note with `{positive}` and `{negative}` formatted counts. */
+  feedback: { title: string; label: string; note: string };
   /** Under the sentiment word; `{figure}` is the mean. */
   sentimentNote: string;
   intents: { title: string; intent: string; conversations: string; share: string };
@@ -396,6 +400,15 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
               noAnalysis
             )}
           </Card>
+          {metrics.feedback && (
+            <Card title={metrics.feedback.title} headingLevel={3}>
+              <dl className={styles.figure}>
+                <dt>{metrics.feedback.label}</dt>
+                <dd>{metrics.feedback.value}</dd>
+              </dl>
+              <p className={styles.note}>{metrics.feedback.delta}</p>
+            </Card>
+          )}
           {ready && (
             <Card title={texts.attention.title} headingLevel={3} flush>
               <ul className={styles.attention}>
