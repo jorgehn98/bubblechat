@@ -44,6 +44,7 @@ describe("appearances.publicConfig against the widget contract", () => {
         languages: ["es", "en"],
         defaultLanguage: "es",
         texts,
+        proactive: { enabled: true, trigger: "after_delay", delaySeconds: 5 },
         poweredBy: { mode: "inherit", name: null, url: null },
         imageVersions: { logo: 1, avatar: 1 },
         imageHosts: ["images.client.example"],
@@ -52,9 +53,21 @@ describe("appearances.publicConfig against the widget contract", () => {
       "es",
       "https://chat.example.net",
     );
-    expect(Object.keys(config).toSorted()).toEqual(["appearanceId", "brand", "imageHosts", "language", "languages", "poweredBy", "style", "texts", "theme"]);
+    expect(Object.keys(config).toSorted()).toEqual([
+      "appearanceId",
+      "brand",
+      "imageHosts",
+      "language",
+      "languages",
+      "poweredBy",
+      "proactive",
+      "style",
+      "texts",
+      "theme",
+    ]);
     expect(Object.keys(config.style).toSorted()).toEqual(["accent", "position", "radius"]);
     expect(Object.keys(config.brand).toSorted()).toEqual(["avatarUrl", "logoUrl", "name"]);
+    expect(Object.keys(config.proactive).toSorted()).toEqual(["delaySeconds", "enabled", "trigger"]);
     expect(Object.keys(config.texts).toSorted()).toEqual([
       "aiNotice",
       "buttons",
@@ -63,6 +76,7 @@ describe("appearances.publicConfig against the widget contract", () => {
       "legalUrl",
       "privacyFirstLayer",
       "privacyUrl",
+      "proactiveMessage",
       "title",
       "welcome",
     ]);
@@ -83,6 +97,7 @@ describe("appearances.publicConfig against the widget contract", () => {
         languages: ["es"],
         defaultLanguage: "es",
         texts: initialTexts(),
+        proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
         poweredBy: { mode: "inherit", name: null, url: null },
         imageVersions: { logo: null, avatar: null },
         imageHosts: [],
@@ -100,6 +115,7 @@ describe("appearances.publicConfig against the widget contract", () => {
       "language",
       "languages",
       "poweredBy",
+      "proactive",
       "style",
       "texts",
       "theme",

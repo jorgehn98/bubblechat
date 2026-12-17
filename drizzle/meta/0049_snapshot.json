@@ -1,5 +1,5 @@
 {
-  "id": "2fc55f2a-67d6-457f-8f6a-d7dbf4de3c66",
+  "id": "b77a62c2-baf2-4a4e-8ade-32fa92ac9b54",
   "prevId": "b86d3cf4-fc98-4bcf-8565-163e6a7c3b36",
   "version": "7",
   "dialect": "postgresql",
@@ -1203,18 +1203,32 @@
           "notNull": true,
           "default": "'lg'"
         },
+        "proactive_enabled": {
+          "name": "proactive_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "proactive_trigger": {
+          "name": "proactive_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'after_delay'"
+        },
+        "proactive_delay_seconds": {
+          "name": "proactive_delay_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
         "texts": {
           "name": "texts",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "conversation_persistence": {
-          "name": "conversation_persistence",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "powered_by_mode": {
           "name": "powered_by_mode",
@@ -1307,6 +1321,14 @@
         "app_appearances_radius_check": {
           "name": "app_appearances_radius_check",
           "value": "\"app_appearances\".\"radius\" in ('sm', 'md', 'lg')"
+        },
+        "app_appearances_proactive_trigger_check": {
+          "name": "app_appearances_proactive_trigger_check",
+          "value": "\"app_appearances\".\"proactive_trigger\" in ('after_delay', 'idle')"
+        },
+        "app_appearances_proactive_delay_seconds_check": {
+          "name": "app_appearances_proactive_delay_seconds_check",
+          "value": "\"app_appearances\".\"proactive_delay_seconds\" between 0 and 300"
         },
         "app_appearances_powered_by_mode_check": {
           "name": "app_appearances_powered_by_mode_check",

@@ -79,7 +79,7 @@ export async function holdConversation(tx: Executor, conversationId: string): Pr
  * Opens a widget session and its conversation, valid for 24 hours from now (not sliding).
  * Every session starts with 24 hours, even when the appearance allows conversation persistence;
  * the widget asks to extend it to 30 days only after the visitor opts in, with `setSessionExpiry`
- * (CNV-D2, CNV-D20, APP-D18). Call it only when the visitor opens the chat: nothing is created
+ * (CNV-D2, CNV-D20, APP-D19). Call it only when the visitor opens the chat: nothing is created
  * before that (the widget API route enforces it). `test` marks the conversation of the panel's
  * «Probar» view (CNV-D18).
  */

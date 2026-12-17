@@ -88,6 +88,7 @@ describe("appearances: create", () => {
       position: "right",
       radius: "lg",
       conversationPersistence: false,
+      proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
       languages: ["es", "en"],
       poweredBy: { mode: "inherit", name: null, url: null },
       imageVersions: { logo: null, avatar: null },
@@ -97,7 +98,7 @@ describe("appearances: create", () => {
     expect(entry).toMatchObject({
       actor: { type: "admin", id: admin.userId },
       subject: { type: "appearance", id, clientId },
-      change: { action: "appearance.create" },
+      change: { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "conversationPersistence", "poweredBy", "proactive", "texts"] },
     });
   });
 
@@ -149,6 +150,11 @@ describe("appearances: create", () => {
     expect(await fieldsOf(create({ domains: [] }))).toEqual({ domains: "required" });
     expect(await fieldsOf(create({ domains: ["acme.example", "https://x.example"] }))).toEqual({ "domains.1": "invalid" });
     expect(await fieldsOf(create({ poweredBy: { mode: "override", name: "S" } }))).toEqual({ "poweredBy.url": "required" });
+    expect(await fieldsOf(create({ proactive: { enabled: true, trigger: "later", delaySeconds: 10 } }))).toEqual({ "proactive.trigger": "invalid" });
+    expect(await fieldsOf(create({ proactive: { enabled: true, trigger: "idle", delaySeconds: 1.5 } }))).toEqual({ "proactive.delaySeconds": "invalid" });
+    expect(await fieldsOf(create({ proactive: { enabled: true, trigger: "idle", delaySeconds: -1 } }))).toEqual({ "proactive.delaySeconds": "invalid" });
+    expect(await fieldsOf(create({ proactive: { enabled: true, trigger: "idle", delaySeconds: 301 } }))).toEqual({ "proactive.delaySeconds": "invalid" });
+    expect(await fieldsOf(create({ proactive: { enabled: true, trigger: "idle", delaySeconds: "10" } }))).toEqual({ "proactive.delaySeconds": "invalid" });
     expect((await listAppearances(admin, { botId, limit: 10 })).total).toBe(0);
   });
 });
@@ -169,6 +175,7 @@ describe("appearances: update", () => {
     const { id } = await seedAppearance();
     await updateAppearance(admin, id, { name: "Acme Support", radius: "sm", domains: ["acme.example", "acme.org"] });
     await updateAppearance(admin, id, { poweredBy: { mode: "override", name: "Studio", url: "https://studio.example" } });
+    await updateAppearance(admin, id, { proactive: { enabled: true, trigger: "idle", delaySeconds: 30 } });
     await updateAppearance(admin, id, { texts: { en: { welcome: "Welcome!" } } });
     const after = await get(id);
     expect(after).toMatchObject({
@@ -177,6 +184,7 @@ describe("appearances: update", () => {
       domains: ["acme.example", "acme.org"],
       accent: "#5b5bd6",
       theme: "auto",
+      proactive: { enabled: true, trigger: "idle", delaySeconds: 30 },
       poweredBy: { mode: "override", name: "Studio", url: "https://studio.example/" },
     });
     expect(after.texts.en).toEqual({ ...defaultTexts.en.stored, welcome: "Welcome!" });
@@ -184,6 +192,7 @@ describe("appearances: update", () => {
     expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
       ["appearance.update", ["name", "domains", "radius"]],
       ["appearance.update", ["poweredBy"]],
+      ["appearance.update", ["proactive"]],
       ["appearance.update", ["texts"]],
     ]);
   });
@@ -258,6 +267,7 @@ describe("appearances: a client user", () => {
     ["radius", { radius: "sm" }],
     ["conversationPersistence", { conversationPersistence: true }],
     ["poweredBy", { poweredBy: { mode: "hide" } }],
+    ["proactive", { proactive: { enabled: true, trigger: "idle", delaySeconds: 20 } }],
     ["a field that does not exist", { botId: randomUUID() }],
   ])("cannot patch %s, even next to texts, and nothing at all changes", async (_, forbidden) => {
     const { id, client } = await seedAppearance();
@@ -397,6 +407,7 @@ describe("appearances: origin and public config", () => {
   it("builds the public config from what is stored, with versioned image URLs and the instance's Powered by", async () => {
     const { id, botId } = await seedAppearance();
     await updateAppearance(admin, id, {
+      proactive: { enabled: true, trigger: "idle", delaySeconds: 45 },
       texts: { en: { buttons: [{ label: "Docs", kind: "link", value: "https://acme.example/docs" }], legalUrl: "https://acme.example/legal" } },
     });
     await setAppearanceImage(admin, id, "avatar", { bytes: png(), type: "image/png" });
@@ -411,8 +422,10 @@ describe("appearances: origin and public config", () => {
       texts: {
         title: "Acme",
         legalUrl: "https://acme.example/legal",
+        proactiveMessage: defaultTexts.en.proactiveMessage,
         buttons: [{ label: "Docs", kind: "link", value: "https://acme.example/docs" }],
       },
+      proactive: { enabled: true, trigger: "idle", delaySeconds: 45 },
       poweredBy: { show: true, label: (await getDefaultBranding(admin)).name },
     });
     expect(config?.brand).not.toHaveProperty("logoUrl");
@@ -642,21 +655,38 @@ describe("appearances: the bot's languages (APP-D1)", () => {
     });
   });
 
-  it("keeps the default launcher label and input placeholder of texts saved before they were stored, and saving them unchanged changes nothing", async () => {
+  it("keeps the default launcher label, input placeholder and proactive message of texts saved before they were stored, and saving them unchanged changes nothing", async () => {
     const { id } = await seedAppearance();
-    const { launcherLabel: _label, inputPlaceholder: _placeholder, ...legacyEs } = { ...defaultTexts.es.stored, welcome: "Hola de Acme" };
-    const { launcherLabel: _l, inputPlaceholder: _p, ...legacyEn } = defaultTexts.en.stored;
+    const { launcherLabel: _label, inputPlaceholder: _placeholder, proactiveMessage: _message, ...legacyEs } = {
+      ...defaultTexts.es.stored,
+      welcome: "Hola de Acme",
+    };
+    const { launcherLabel: _l, inputPlaceholder: _p, proactiveMessage: _m, ...legacyEn } = defaultTexts.en.stored;
     await getDb().update(appAppearances).set({ texts: { es: legacyEs, en: legacyEn } as AppearanceTexts }).where(eq(appAppearances.id, id));
-    expect((await get(id)).texts.es).toEqual({ ...legacyEs, launcherLabel: "", inputPlaceholder: "" });
+    expect((await get(id)).texts.es).toEqual({ ...legacyEs, launcherLabel: "", inputPlaceholder: "", proactiveMessage: "" });
     expect((await publicConfig(id, "es"))?.texts).toMatchObject({
       welcome: "Hola de Acme",
       launcherLabel: defaultTexts.es.launcherLabel,
       inputPlaceholder: defaultTexts.es.inputPlaceholder,
+      proactiveMessage: defaultTexts.es.proactiveMessage,
     });
-    // The editor posts every field, the two new ones empty: nothing changed, so nothing is written or recorded.
-    await updateAppearance(admin, id, { texts: { es: { ...legacyEs, launcherLabel: "", inputPlaceholder: "" } } });
+    // The editor posts every field, the three new ones empty: nothing changed, so nothing is written or recorded.
+    await updateAppearance(admin, id, {
+      texts: { es: { ...legacyEs, launcherLabel: "", inputPlaceholder: "", proactiveMessage: "" } },
+    });
     expect(await storedTexts(id)).toEqual({ es: legacyEs, en: legacyEn });
     expect(await actionsOf(id)).toEqual(["appearance.create"]);
+  });
+
+  it("stores the proactive message of a language and serves it, falling back to the shipped text when emptied", async () => {
+    const { id, botId } = await seedAppearance();
+    await setBotLanguages(admin, botId, { languages: ["es", "fr"], defaultLanguage: "es" });
+    await updateAppearance(admin, id, { texts: { fr: { proactiveMessage: " Besoin d’un coup de main ? " } } });
+    expect((await storedTexts(id))?.fr).toMatchObject({ proactiveMessage: "Besoin d’un coup de main ?" });
+    expect((await publicConfig(id, "fr"))?.texts.proactiveMessage).toBe("Besoin d’un coup de main ?");
+    await updateAppearance(admin, id, { texts: { fr: { proactiveMessage: "" } } });
+    expect((await storedTexts(id))?.fr).toMatchObject({ proactiveMessage: "" });
+    expect((await publicConfig(id, "fr"))?.texts.proactiveMessage).toBe(defaultTexts.fr.proactiveMessage);
   });
 
   it("fits /config's candidates to the bot's languages: the first that fits, else the bot's default", async () => {

@@ -24,7 +24,7 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 
 ## CNV-D2. Token opaco, solo el hash, 24 horas fijas y atado a apariencia y bot
 
-`openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso, y la base de datos exige `expires_at > created_at`. Toda sesión nace con 24 horas, también en apariencias con persistencia activada (APP-D18); solo `setSessionExpiry` la cambia, y únicamente a una fecha fija desde `created_at` (CNV-D20). Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
+`openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso, y la base de datos exige `expires_at > created_at`. Toda sesión nace con 24 horas, también en apariencias con persistencia activada (APP-D19); solo `setSessionExpiry` la cambia, y únicamente a una fecha fija desde `created_at` (CNV-D20). Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
 
 `authenticate` devuelve la sesión o `null`. La respuesta es la misma para un token mal formado, desconocido, caducado o de otra apariencia u otro bot que los esperados, así que quien llama no puede distinguir los casos. Un token que no cumple `^[A-Za-z0-9_-]{43}$` se descarta sin consultar la base de datos.
 

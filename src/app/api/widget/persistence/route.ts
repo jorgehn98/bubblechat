@@ -10,7 +10,7 @@ import { bearerToken, readJsonObject } from "../_lib/request";
 export const OPTIONS = preflight;
 
 /**
- * The visitor's persistence gesture (APP-D18, CNV-D20): extend the session to 30 days from its start
+ * The visitor's persistence gesture (APP-D19, CNV-D20): extend the session to 30 days from its start
  * when they tick "remember", or shorten it back to 24 hours from its start when they untick it.
  * Only an appearance that enables persistence and a visitor's (not a test) session qualify.
  */
