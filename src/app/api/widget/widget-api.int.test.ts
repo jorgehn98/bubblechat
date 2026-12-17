@@ -3,8 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { defaultTexts, updateAppearance } from "@/cores/appearances";
-import { CONVERSATION_PERSISTENCE_DAYS } from "@/cores/appearances/internal/public-config";
+import { conversationPersistenceOf, defaultTexts, updateAppearance } from "@/cores/appearances";
 import { createBot, setAdminStatus, setBotLanguages } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
@@ -256,9 +255,11 @@ describe("POST /api/widget/session", () => {
   });
 
   it("opens a 30-day session when the appearance enables conversation persistence, within openSession's maximum", async () => {
-    expect(CONVERSATION_PERSISTENCE_DAYS * 24).toBeLessThanOrEqual(744);
     const { appearanceId } = await seed();
     await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const policy = await conversationPersistenceOf(appearanceId);
+    expect(policy).toEqual({ days: 30 });
+    expect((policy?.days ?? 0) * 24).toBeLessThanOrEqual(744);
     const before = Date.now();
     const body = (await (await session({ appearanceId, language: "es" })).json()) as { expiresAt: string };
     const span = new Date(body.expiresAt).getTime() - before;
