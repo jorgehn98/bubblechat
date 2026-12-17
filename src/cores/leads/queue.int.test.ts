@@ -36,7 +36,7 @@ describe("leads: a delivery that cannot be queued", () => {
 
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      expect(await captureLead({ botId, conversationId: (await openSession({ clientId, botId, appearanceId, language: "es" })).conversationId, appearanceId, language: "es", fields: { email: "ana@example.com" } })).toEqual({ saved: true });
+      expect(await captureLead({ botId, conversationId: (await openSession({ clientId, botId, appearanceId, language: "es" })).conversationId, appearanceId, language: "es", fields: { email: "ana@example.com" } })).toEqual({ saved: true, created: true });
       const logged = JSON.stringify(error.mock.calls);
       expect(logged).toContain("could not be queued for delivery: Error");
       expect(logged).not.toMatch(/ana@example\.com|127\.0\.0\.1/);

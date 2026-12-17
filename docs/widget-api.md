@@ -134,12 +134,27 @@ type HistoryResponse = {
 Header `Authorization: Bearer <token>`.
 
 ```ts
-type TurnRequest = { text: string; language: string }; // text: 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
+type TurnRequest = {
+  text: string;      // 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
+  language: string;
+  epilogue?: true;   // ask for the epilogue at the end of a whole answer (below); any other value is not asking
+};
 ```
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
 
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated (a URL goes out whole, once it ends); the widget renders it progressively.
+
+**Epilogue.** A request with `epilogue: true` may get, after a whole answer and right before the clean close, the character U+001E (record separator) followed by one JSON object in UTF-8, and then the end of the body. Today its only key is `contact: "created"`, sent when the turn created the conversation's contact (the first time it is saved; a later correction does not send it again):
+
+```text
+Thanks, I have your details.\u001E{"contact":"created"}
+```
+
+- With nothing to say, nothing is written, not even the separator. An answer that ends in error (see below) never has one, even if the contact was created in that turn.
+- When the epilogue is asked for, the server removes every U+001E the model writes from the body, so the only one there starts the epilogue; an answer left with no text once they are removed is treated like one without any text, never closed cleanly. The stored answer, and what `history` returns, keep the model's text as written.
+- Without `epilogue: true` the body is exactly the answer, with no separator and nothing removed. A server that predates the field ignores it and never sends one.
+- The epilogue is a signal for the client, never part of the answer: a client that asks for it must cut it off before it renders, announces or keeps anything, and must ignore the keys it does not know, so later versions can add their own.
 
 If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. It treats the same way a `200` whose stream ends without any text. It does not cut a reply that is slow or goes quiet: a model that reasons can take minutes before its first word, and the widget waits for it (owner decision of 2026-12-10, which replaces the earlier cut after 30 seconds without text). Only a failed request or a broken stream ends a turn, and the visitor can always leave a hung reply with «New conversation». The server always stores the visitor's message before answering, so a failed turn never loses it, and it stores the answer so far (incomplete) when the connection breaks.
 

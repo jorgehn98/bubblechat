@@ -64,7 +64,7 @@ export function activeToolsWith(external: ExternalTools): (turn: BuiltinTurn) =>
       form === null || gate === undefined
         ? null
         : await inactiveOnFailure(turn, "contact", async () => contactTools(turn, form, gate));
-    const builtin: AgentTool[] = [...(knowledge ?? []), ...(catalogue ?? []), ...(contact ?? [])];
+    const builtin: AgentTool[] = [...(knowledge ?? []), ...(catalogue ?? []), ...(contact?.tools ?? [])];
 
     // The fixed set, plus whatever built-in this turn has: a new built-in left out of BUILTIN_NAMES still wins its name.
     const reserved = new Set([...BUILTIN_NAMES, ...builtin.map((tool) => tool.name)]);
@@ -82,6 +82,7 @@ export function activeToolsWith(external: ExternalTools): (turn: BuiltinTurn) =>
         externalPersonalData: externals.some((tool) => tool.limited?.personalData === true),
       }),
       ...(gate === undefined ? {} : { notice: gate }),
+      ...(contact === null ? {} : { contactCreated: contact.created }),
     };
   };
 }
