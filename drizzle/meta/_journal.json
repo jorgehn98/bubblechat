@@ -344,13 +344,6 @@
       "when": 1797260690535,
       "tag": "0048_leads_time_saved",
       "breakpoints": true
-    },
-    {
-      "idx": 49,
-      "version": "7",
-      "when": 1797502550224,
-      "tag": "0049_models_call_timings",
-      "breakpoints": true
     }
   ]
 }
