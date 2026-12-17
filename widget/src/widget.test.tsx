@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start, UNMOUNT_EVENT } from "./boot";
 
@@ -30,11 +30,13 @@ function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<Public
       legalUrl: "https://acme.example/aviso-legal",
       welcome: "Hola, ¿en qué te ayudo?",
       inputPlaceholder: "Escribe tu pregunta",
+      proactiveMessage: "Hola, ¿necesitas ayuda?",
       buttons: [],
       ...texts,
     },
     imageHosts: [],
     poweredBy: { show: true },
+    proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
     status: { state: "active" },
     ...overrides,
   };
@@ -1493,5 +1495,288 @@ describe("images in an answer", () => {
     await sendMessage("Show me the lamp");
     await vi.waitFor(() => expect(log()?.querySelectorAll("a")).toHaveLength(2));
     expect(log()?.querySelector("img")).toBeNull();
+  });
+});
+
+const proactiveConfig = (overrides: Partial<PublicConfig["proactive"]> = {}, message = "Hola, ¿necesitas ayuda?") =>
+  makeConfig({ proactive: { enabled: true, trigger: "after_delay", delaySeconds: 2, ...overrides } }, { proactiveMessage: message });
+const bubbleRoot = () => shadow().querySelector(".w-pro");
+const bubble = () => shadow().querySelector<HTMLButtonElement>(".w-pro-open");
+const dismissBubble = () => shadow().querySelector<HTMLButtonElement>(".w-pro-x");
+const bubbleLive = () => shadow().querySelector<HTMLElement>(".w-pro-live");
+const useProactiveTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+// Starts the widget without vi.waitFor: waitFor advances fake timers, which would consume the proactive delay.
+const mountWithTimers = async () => {
+  useProactiveTimers();
+  start(document);
+  await settle();
+  expect(launcher()).not.toBeNull();
+};
+
+describe("proactive bubble", () => {
+
+  it("is off by default and after an older server sends no proactive block", async () => {
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bubbleRoot()).toBeNull();
+    expect(callsTo("POST session")).toHaveLength(0);
+  });
+
+  it.each<[string, () => PublicConfig]>([
+    [
+      "an older server without proactive",
+      () => {
+        const older = makeConfig();
+        delete (older as Partial<PublicConfig>).proactive;
+        (older.texts as { proactiveMessage?: string }).proactiveMessage = undefined;
+        return older;
+      },
+    ],
+    ["an unknown trigger", () => proactiveConfig({ trigger: "later" as never })],
+    ["a delay over 300", () => proactiveConfig({ delaySeconds: 301 })],
+    ["a fractional delay", () => proactiveConfig({ delaySeconds: 1.5 })],
+    ["a blank message", () => proactiveConfig({}, "   ")],
+    ["enabled as the string false", () => proactiveConfig({ enabled: "false" as never })],
+    ["enabled as one", () => proactiveConfig({ enabled: 1 as never })],
+  ])("treats %s as disabled", async (_, config) => {
+    routes["GET config"] = () => json(config());
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bubbleRoot()).toBeNull();
+  });
+
+  it("shows after the delay once, announces it, keeps focus and opens the chat only when clicked", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    const writes = recordStorageWrites();
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }, "Hola, ¿te ayudo?"));
+    try {
+      await mountWithTimers();
+      expect(bubbleRoot()).toBeNull();
+      expect(bubbleLive()?.textContent).toBe("");
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(bubbleRoot()).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(bubble()?.tagName).toBe("BUTTON");
+      expect(bubble()?.textContent).toBe("Hola, ¿te ayudo?");
+      expect(dismissBubble()?.getAttribute("aria-label")).toBe("Descartar el mensaje");
+      expect(bubbleRoot()?.querySelectorAll("button")).toHaveLength(2);
+      expect(bubble()?.querySelector("button")).toBeNull();
+      expect(bubbleLive()?.textContent).toBe("Hola, ¿te ayudo?");
+      expect(document.activeElement).toBe(outside);
+      expect(callsTo("POST session")).toHaveLength(0);
+      expect(sessionStorage.length).toBe(0);
+      expect(writes).toEqual([]);
+
+      activate(bubble());
+
+      await vi.waitFor(() => expect(bubbleRoot()).toBeNull());
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+      expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull();
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("does not reset the after_delay count when the visitor interacts with the page", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1000);
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new Event("keydown", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bubbleRoot()).not.toBeNull();
+  });
+
+  it("waits for inactivity, restarts the count on interaction and ignores pointer movement", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ trigger: "idle", delaySeconds: 2 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1000);
+    document.dispatchEvent(new Event("pointermove", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(bubbleRoot()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bubbleRoot()).not.toBeNull();
+  });
+
+  it("restarts the idle count after keyboard or scroll activity", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ trigger: "idle", delaySeconds: 2 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1500);
+    document.dispatchEvent(new Event("keydown", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(bubbleRoot()).toBeNull();
+    window.dispatchEvent(new Event("scroll", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(bubbleRoot()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bubbleRoot()).not.toBeNull();
+  });
+
+  it("with zero seconds appears asynchronously after the launcher is mounted", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 0 }));
+    await mountWithTimers();
+    expect(launcher()).not.toBeNull();
+    expect(bubbleRoot()).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(bubbleRoot()).not.toBeNull();
+  });
+
+  it("does not show while the tab is hidden and restarts the delay when it becomes visible", async () => {
+    let visibility: "visible" | "hidden" = "hidden";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+    try {
+      routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }));
+      useProactiveTimers();
+      await mountWidget();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(bubbleRoot()).toBeNull();
+
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(bubbleRoot()).toBeNull();
+
+      visibility = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(bubbleRoot()).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bubbleRoot()).not.toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
+  it.each(["paused", "unavailable", "limit_reached"] as const)("does not offer a bubble when the initial status is %s", async (state) => {
+    routes["GET config"] = () => json(makeConfig({ proactive: { enabled: true, trigger: "after_delay", delaySeconds: 1 }, status: { state } }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(bubbleRoot()).toBeNull();
+  });
+
+  it("stays dismissed in memory: no re-show, no storage, and focus returns to the launcher", async () => {
+    const writes = recordStorageWrites();
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 1 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bubbleRoot()).not.toBeNull();
+
+    activate(dismissBubble());
+
+    await vi.waitFor(() => expect(bubbleRoot()).toBeNull());
+    expect(focused()).toBe(launcher());
+    expect(bubbleLive()?.textContent).toBe("");
+    expect(writes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5000);
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(bubbleRoot()).toBeNull();
+    expect(writes).toEqual([]);
+  });
+
+  it("stays consumed after opening the chat, even if the session start fails and the panel is closed", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ trigger: "idle", delaySeconds: 1 }));
+    routes["POST session"] = () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" });
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(500);
+
+    activate(launcher());
+    await vi.waitFor(() => expect(text()).toContain("Ahora mismo no se pueden abrir más chats."));
+    dialog()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bubbleRoot()).toBeNull();
+  });
+
+  it.each([
+    ["an empty token", { token: "", expiresAt: null }],
+    ["an invalid expiry date", { token: "tok_broken", expiresAt: "not-a-date" }],
+  ])("ignores a stored entry with %s when deciding the bubble, without touching it", async (_, entry) => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(entry));
+    const writes = recordStorageWrites();
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 1 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bubbleRoot()).not.toBeNull();
+    expect(writes).toEqual([]);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null")).toEqual(entry);
+  });
+
+  it("does not show when a valid session is already stored, and writes nothing before opening", async () => {
+    const entry = { token: "tok_saved", expiresAt: "2099-01-01T00:00:00Z", language: "es" };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(entry));
+    const writes = recordStorageWrites();
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 1 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(bubbleRoot()).toBeNull();
+    expect(writes).toEqual([]);
+    expect(sessionStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(entry));
+  });
+
+  it("leaves an expired session untouched while the bubble shows and is dismissed, and cleans it only on open", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "old", expiresAt: "2000-01-01T00:00:00Z" }));
+    const writes = recordStorageWrites();
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 1 }));
+    routes["POST session"] = () => session("tok_new");
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bubbleRoot()).not.toBeNull();
+    expect(writes).toEqual([]);
+    activate(dismissBubble());
+    await vi.waitFor(() => expect(bubbleRoot()).toBeNull());
+    expect(writes).toEqual([]);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("old");
+
+    activate(launcher());
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_new"));
+    expect(writes.length).toBeGreaterThan(0);
+  });
+
+  it("clears its timer and listeners when the host is unmounted", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ trigger: "idle", delaySeconds: 2 }));
+    await mountWithTimers();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    const documentRemove = vi.spyOn(document, "removeEventListener");
+    const windowRemove = vi.spyOn(window, "removeEventListener");
+    onTestFinished(() => {
+      documentRemove.mockRestore();
+      windowRemove.mockRestore();
+    });
+    const host = document.querySelector(HOST_TAG);
+    host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    // Flush pending microtasks without reaching the 2 s bubble.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(0);
+    for (const type of ["pointerdown", "keydown", "scroll", "wheel", "touchstart"]) {
+      expect(documentRemove).toHaveBeenCalledWith(type, expect.any(Function), true);
+      expect(windowRemove).toHaveBeenCalledWith(type, expect.any(Function), true);
+    }
+    expect(documentRemove).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(bubbleRoot()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(host?.shadowRoot?.childNodes).toHaveLength(0);
+  });
+
+  it("labels the dismiss button in the widget's language", async () => {
+    routes["GET config"] = () => json(makeConfig({ language: "en", proactive: { enabled: true, trigger: "after_delay", delaySeconds: 0 } }, { proactiveMessage: "Need help?" }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dismissBubble()?.getAttribute("aria-label")).toBe("Dismiss message");
   });
 });

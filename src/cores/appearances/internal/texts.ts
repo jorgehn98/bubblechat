@@ -50,6 +50,8 @@ export const langTextsSchema = z.strictObject({
   launcherLabel: text(80),
   /** The hint of the empty message box; empty = the language's default, chosen when read (APP-D5). */
   inputPlaceholder: text(80),
+  /** The proactive bubble's message; empty = the language's default, chosen when read (APP-D5). */
+  proactiveMessage: text(200),
 });
 
 export type LangTexts = z.output<typeof langTextsSchema>;
@@ -72,15 +74,16 @@ export type TextsPatch = z.input<typeof textsPatchSchema>;
 export type TextsPatchValues = z.output<typeof textsPatchSchema>;
 
 /**
- * What each language reads until its texts are saved, plus the launcher label and input placeholder the widget shows
- * while the stored ones are empty (they are stored empty, so an untouched language stays unstored). Same content and
- * register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and European Portuguese (without
- * «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
+ * What each language reads until its texts are saved, plus the launcher label, input placeholder and proactive bubble
+ * message the widget shows while the stored ones are empty (they are stored empty, so an untouched language stays
+ * unstored). Same content and register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and
+ * European Portuguese (without «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
  */
 export interface DefaultTexts {
   stored: LangTexts;
   launcherLabel: string;
   inputPlaceholder: string;
+  proactiveMessage: string;
 }
 
 export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
@@ -99,9 +102,11 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       legalUrl: "",
       launcherLabel: "",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     launcherLabel: "Chatea con nosotros",
     inputPlaceholder: "Escribe tu mensaje…",
+    proactiveMessage: "Hola, ¿necesitas ayuda?",
   },
   en: {
     stored: {
@@ -118,9 +123,11 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       legalUrl: "",
       launcherLabel: "",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     launcherLabel: "Chat with us",
     inputPlaceholder: "Type your message…",
+    proactiveMessage: "Hi, need any help?",
   },
   fr: {
     stored: {
@@ -137,9 +144,11 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       legalUrl: "",
       launcherLabel: "",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     launcherLabel: "Discutez avec nous",
     inputPlaceholder: "Écrivez votre message…",
+    proactiveMessage: "Bonjour, avez-vous besoin d’aide ?",
   },
   pt: {
     stored: {
@@ -156,9 +165,11 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       legalUrl: "",
       launcherLabel: "",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     launcherLabel: "Fala connosco",
     inputPlaceholder: "Escreve a tua mensagem…",
+    proactiveMessage: "Olá, precisas de ajuda?",
   },
   de: {
     stored: {
@@ -175,9 +186,11 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       legalUrl: "",
       launcherLabel: "",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     launcherLabel: "Chatte mit uns",
     inputPlaceholder: "Schreib deine Nachricht…",
+    proactiveMessage: "Hallo, brauchst du Hilfe?",
   },
   it: {
     stored: {
@@ -194,9 +207,11 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       legalUrl: "",
       launcherLabel: "",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     launcherLabel: "Chatta con noi",
     inputPlaceholder: "Scrivi il tuo messaggio…",
+    proactiveMessage: "Ciao, hai bisogno di aiuto?",
   },
 };
 
@@ -216,19 +231,25 @@ export function storedFromStart(): AppearanceTexts {
   return Object.fromEntries(ALWAYS_STORED.map((language) => [language, structuredClone(defaultTexts[language].stored)]));
 }
 
-/** The two fields added after release 1.0.8: texts saved before them lack both keys. */
-type LaterFields = "launcherLabel" | "inputPlaceholder";
+/** The fields added after release 1.0.8: texts saved before them lack these keys. */
+type LaterFields = "launcherLabel" | "inputPlaceholder" | "proactiveMessage";
 /** Stored texts of one language, possibly older than `LaterFields`. */
 type StoredLangTexts = Omit<LangTexts, LaterFields> & Partial<Pick<LangTexts, LaterFields>>;
 
 /**
  * The texts a language reads: the stored ones, or a fresh copy of its defaults if none were ever saved. Texts saved
- * before the launcher label and the input placeholder were stored lack both, and read them empty (their defaults).
+ * before the launcher label, the input placeholder and the proactive message were stored lack them, and read them
+ * empty (their defaults).
  */
 export function textsOf(texts: AppearanceTexts, language: Language): LangTexts {
   const stored: StoredLangTexts | undefined = texts[language];
   if (stored === undefined) return structuredClone(defaultTexts[language].stored);
-  return { ...stored, launcherLabel: stored.launcherLabel ?? "", inputPlaceholder: stored.inputPlaceholder ?? "" };
+  return {
+    ...stored,
+    launcherLabel: stored.launcherLabel ?? "",
+    inputPlaceholder: stored.inputPlaceholder ?? "",
+    proactiveMessage: stored.proactiveMessage ?? "",
+  };
 }
 
 /** The stored languages only, each complete as `textsOf` reads it: what an update compares and writes over. */
