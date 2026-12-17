@@ -193,10 +193,12 @@ describe("appearances: update", () => {
     expect((await get(id)).conversationPersistence).toBe(false);
     await updateAppearance(admin, id, { conversationPersistence: true });
     expect((await get(id)).conversationPersistence).toBe(true);
-    await updateAppearance(admin, id, { conversationPersistence: true, name: "Acme" });
-    expect(await actionsOf(id)).toEqual(["appearance.create", "appearance.update"]);
+    await updateAppearance(admin, id, { name: "Acme Shop" });
+    expect(await get(id)).toMatchObject({ name: "Acme Shop", conversationPersistence: true });
+    expect(await actionsOf(id)).toEqual(["appearance.create", "appearance.update", "appearance.update"]);
     expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
       ["appearance.update", ["conversationPersistence"]],
+      ["appearance.update", ["name"]],
     ]);
   });
 

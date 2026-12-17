@@ -86,7 +86,7 @@ export async function openSession(
   const [row] = await guarded(() =>
     (db ?? getDb())
       .insert(cnvConversations)
-      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + make_interval(hours => ${ttlHours})` })
+      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + make_interval(hours => ${ttlHours}::int)` })
       .returning({ conversationId: cnvConversations.id, expiresAt: cnvConversations.expiresAt }),
   );
   if (!row) throw new Error("Session insert returned no row");

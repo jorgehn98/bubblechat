@@ -22,7 +22,7 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 
 `bot_id` y `appearance_id` siguen siendo texto validado con `idSchema`, sin FK, porque `bots` y `appearances` aún no existen. Están por debajo de `conversations`, así que una FK hacia ellos no rompería los niveles: queda pendiente valorarla cuando existan esos núcleos. La otra FK es interna: `cnv_messages.conversation_id` apunta a `cnv_conversations` con `on delete cascade`, de modo que borrar una conversación borra sus mensajes.
 
-## CNV-D2. Token opaco, solo el hash, 24 horas y atado a apariencia y bot
+## CNV-D2. Token opaco, solo el hash, 24 horas por defecto y atado a apariencia y bot
 
 `openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso, y la base de datos exige `expires_at > created_at`. `openSession` acepta `ttlHours` opcional (entero de 1 a 744; 24 por defecto): la ruta del widget pide 720 horas (30 días) cuando la apariencia tiene activada la persistencia de conversación y no es una sesión de prueba (APP-D18); el resto de llamadas conservan las 24 horas. Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
 

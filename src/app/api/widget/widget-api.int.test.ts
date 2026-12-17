@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { defaultTexts, updateAppearance } from "@/cores/appearances";
+import { CONVERSATION_PERSISTENCE_DAYS } from "@/cores/appearances/internal/public-config";
 import { createBot, setAdminStatus, setBotLanguages } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
@@ -254,7 +255,8 @@ describe("POST /api/widget/session", () => {
     ]);
   });
 
-  it("opens a 30-day session when the appearance enables conversation persistence", async () => {
+  it("opens a 30-day session when the appearance enables conversation persistence, within openSession's maximum", async () => {
+    expect(CONVERSATION_PERSISTENCE_DAYS * 24).toBeLessThanOrEqual(744);
     const { appearanceId } = await seed();
     await updateAppearance(admin, appearanceId, { conversationPersistence: true });
     const before = Date.now();
