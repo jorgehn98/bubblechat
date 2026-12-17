@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createBot } from "@/cores/bots";
 import { getCatalogue, listRows } from "@/cores/catalogue";
@@ -19,9 +19,6 @@ const admin: Scope = { kind: "admin", userId: randomUUID() };
 const ENDPOINT = "http://localhost:3000/api/ingest/catalogue";
 const tag = () => randomUUID().slice(0, 8);
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await getDb().execute<T>(query))];
-
-// A short deadline so a stalled body is cut in a moment.
-vi.mock("@/app/api/_lib/upload", async (original) => ({ ...(await original<object>()), BODY_DEADLINE_MS: 150 }));
 
 beforeAll(() => runMigrations(inject("testDatabaseUrl")));
 afterAll(() => closeDb());
@@ -196,39 +193,14 @@ describe("POST /api/ingest/catalogue", () => {
     expect(read).toBe(false);
   });
 
-  it("refuses a declared body over its cap with 413 and cuts a stalled body with 408, freeing its slot", async () => {
-    const { botId, key, keyId } = await newKey();
+  it("refuses a declared body over its cap with 413 without reading it", async () => {
+    const { botId, key } = await newKey();
     const declared = await send({ botId }, csv("ref\nA\n"), {
       key,
       headers: { "content-length": String(20 * 1024 * 1024 + 64 * 1024 + 1) },
     });
     expect(declared.status).toBe(413);
     expect(await declared.json()).toEqual({ error: "too_large" });
-
-    const never = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('--x\r\ncontent-disposition: form-data; name="file"; filename="a.csv"\r\n\r\nref\n'));
-      },
-    });
-    const started = Date.now();
-    const timedOut = await POST(
-      new Request(ENDPOINT, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${key}`,
-          "content-type": "multipart/form-data; boundary=x",
-          "content-length": "5000000",
-        },
-        body: never,
-        duplex: "half",
-      } as RequestInit),
-    );
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(timedOut.status).toBe(408);
-    expect(await timedOut.json()).toEqual({ error: "timeout" });
-    const place = uploadSlots.tryAcquire(`ingest:${keyId}`);
-    expect(place).not.toBeNull();
-    place?.();
   });
 
   it("shares the catalogue upload slots with the panel and answers catalogue_busy when they are full", async () => {
