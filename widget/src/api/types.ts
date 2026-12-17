@@ -54,6 +54,10 @@ export type PublicConfig = {
 export type SessionRequest = { appearanceId: string; language: string };
 export type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
 
+/** POST /api/widget/persistence: the visitor's opt-in extends the session to 30 days from its start; opting out shortens it to 24 h from its start. */
+export type PersistenceRequest = { remember: boolean };
+export type PersistenceResponse = { expiresAt: string };
+
 /** `complete` is false for an assistant answer stored cut short. */
 export type HistoryMessage = { role: "user" | "assistant"; text: string; at: string; complete: boolean };
 export type HistoryResponse = { messages: HistoryMessage[]; status: PublicStatus };
@@ -64,6 +68,7 @@ export const MAX_TURN_CHARS = 2000;
 
 export type ApiErrorCode =
   | "origin_denied"
+  | "forbidden"
   | "not_found"
   | "unauthorized"
   | "not_active"

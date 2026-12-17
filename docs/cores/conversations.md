@@ -2,7 +2,7 @@
 
 Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot existe al fijar su retención) y `@/platform/*`. Canales y quién los usa:
 
-- `openSession` (con `test` para la vista «Probar», CNV-D18), `admitSession`, `admitRead`: API del widget.
+- `openSession` (con `test` para la vista «Probar», CNV-D18), `setSessionExpiry` (CNV-D20), `admitSession`, `admitRead`: API del widget.
 - `authenticate`: API del widget y `agent`.
 - `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`, `markContactNotice`, `contactNoticeShown`, `countToolCalls`: `agent`.
 - `history`: `agent` y API del widget.
@@ -22,9 +22,9 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 
 `bot_id` y `appearance_id` siguen siendo texto validado con `idSchema`, sin FK, porque `bots` y `appearances` aún no existen. Están por debajo de `conversations`, así que una FK hacia ellos no rompería los niveles: queda pendiente valorarla cuando existan esos núcleos. La otra FK es interna: `cnv_messages.conversation_id` apunta a `cnv_conversations` con `on delete cascade`, de modo que borrar una conversación borra sus mensajes.
 
-## CNV-D2. Token opaco, solo el hash, 24 horas por defecto y atado a apariencia y bot
+## CNV-D2. Token opaco, solo el hash, 24 horas fijas y atado a apariencia y bot
 
-`openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso, y la base de datos exige `expires_at > created_at`. `openSession` acepta `ttlHours` opcional (entero de 1 a 744; 24 por defecto): la ruta del widget pide 720 horas (30 días) cuando la apariencia tiene activada la persistencia de conversación y no es una sesión de prueba (APP-D18); el resto de llamadas conservan las 24 horas. Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
+`openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso, y la base de datos exige `expires_at > created_at`. Toda sesión nace con 24 horas, también en apariencias con persistencia activada (APP-D18); solo `setSessionExpiry` la cambia, y únicamente a una fecha fija desde `created_at` (CNV-D20). Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
 
 `authenticate` devuelve la sesión o `null`. La respuesta es la misma para un token mal formado, desconocido, caducado o de otra apariencia u otro bot que los esperados, así que quien llama no puede distinguir los casos. Un token que no cumple `^[A-Za-z0-9_-]{43}$` se descarta sin consultar la base de datos.
 
@@ -167,6 +167,16 @@ Los canales son de admin (`ForbiddenError` para un cliente, antes de leer nada) 
 - **`conversationClient(scope, id)`** → el `clientId` de la conversación si el ámbito puede borrarla (el admin cualquiera, el usuario del cliente las suyas), o `null` para un id mal formado, desconocido o ajeno: la misma respuesta. A diferencia de `transcript` ve también las conversaciones sin mensajes, que `deleteConversation` puede borrar (CNV-D9); `privacy.deleteConversation` lo usa para no soltar el puntero de coste de una conversación que el ámbito no puede borrar. Está registrada en `scopedLookups` del guardián 5. Un ámbito de cliente sin `clientId` válido recibe `null`.
 - **Guardián 5.** `findPerson`, `exportPerson`, `erasePerson`, `retentionFor` y `retentionImpact` están en `adminOnlyReads`; `setRetention` en `scopedExempt`.
 - Tests: `person.int.test.ts` (email y teléfono con mayúsculas y separadores, comodines literales, tope de 200, corte por tiempo simulado, forma de la exportación, idempotencia) y `panel.int.test.ts` (`conversationClient`).
+
+## CNV-D20. `setSessionExpiry`: caducidad fija desde el inicio de la conversación
+
+**Decisión de Jorge del 17-dic-2026 (mejora `conversation-persistence`, opción A de diseño).** Canal sin ámbito para la ruta `POST /api/widget/persistence`: `setSessionExpiry({ conversationId, ttlHours })` actualiza `expires_at = created_at + make_interval(hours => ttlHours::int)` y devuelve la fecha guardada, o `null` si el id está mal formado o no existe. `ttlHours` es un entero de 1 a 744 (el máximo cubre los 30 días = 720 h de la persistencia del widget); uno fuera de rango lanza `InvalidRecordError`, y un fallo de la base de datos es `ConversationsStoreError`.
+
+- **No deslizante ni condicional al estado actual:** siempre parte de `created_at`, no de `now()` ni de `expires_at`. Repetir la operación, o desmarcar y volver a marcar, reescribe exactamente la misma fecha y nunca alarga la sesión. Con `ttlHours = 720` la sesión dura 30 días desde su inicio; con `ttlHours = 24` vuelve a la caducidad normal de 24 horas desde su inicio.
+- **Acortar puede vencer en el acto:** si `created_at + 24 h` ya pasó, la fila queda con `expires_at` en el pasado (sigue cumpliendo `expires_at > created_at`) y `authenticate` devuelve `null`; la operación sigue respondiendo con esa fecha, que el widget entiende como sesión vencida.
+- **Quién decide:** la ruta exige sesión de visitante (no de prueba) y que `appearances.conversationPersistenceOf` devuelva la política; si no, `403 forbidden` sin tocar la fila. La autenticación de token, apariencia, bot y origen es la de `agent.bindSession` (CNV-D2, CNV-D18). No audita ni registra texto.
+- **Purga:** una sesión vacía puede tardar hasta un día más que antes en retirarse si se amplió a 30 días y nunca escribió, porque la purga mira `expires_at < now() - interval '1 day'` (CNV-D13); se acepta.
+- **Tests:** `conversations.int.test.ts` (fijar, repetir, acortar, acortar al pasado vence, id desconocido/mal formado, ttl fuera de rango), `widget-api.int.test.ts` (extender, repetir, acortar, volver a extender, vencimiento al acortar, apariencia sin opción, token de otra apariencia, cuerpo inválido) y `panel-try.int.test.ts` (sesión de prueba no se amplía).
 
 ## Limitaciones conocidas
 

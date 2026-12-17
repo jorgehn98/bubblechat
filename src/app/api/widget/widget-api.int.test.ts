@@ -11,6 +11,7 @@ import { closeDb, createDb, runMigrations } from "@/platform/db";
 import { GET as configGet, OPTIONS as configOptions } from "./config/route";
 import { GET as historyGet, OPTIONS as historyOptions } from "./history/route";
 import { GET as unknownGet, POST as unknownPost } from "./[[...path]]/route";
+import { OPTIONS as persistenceOptions, POST as persistencePost } from "./persistence/route";
 import { OPTIONS as sessionOptions, POST as sessionPost } from "./session/route";
 import { answerWith, admin, freshIp, ORIGIN, readBody, seed, startFakeModel, widgetRequest, type FakeModel } from "./_lib/test-kit";
 import { OPTIONS as turnOptions, POST as turnPost } from "./turn/route";
@@ -56,6 +57,11 @@ async function openToken(appearanceId: string, origin = ORIGIN): Promise<string>
 
 const history = (token: string | undefined, options: Options = {}) =>
   historyGet(widgetRequest("GET", "history", { origin: originOf(options), ip: options.ip ?? freshIp(), ...(token === undefined ? {} : { token }) }));
+
+const persistence = (token: string | undefined, body: unknown, options: Options = {}) =>
+  persistencePost(
+    widgetRequest("POST", "persistence", { origin: originOf(options), ip: options.ip ?? freshIp(), ...(token === undefined ? {} : { token }), body }),
+  );
 
 const denied = { error: { code: "origin_denied" } };
 
@@ -254,17 +260,14 @@ describe("POST /api/widget/session", () => {
     ]);
   });
 
-  it("opens a 30-day session when the appearance enables conversation persistence, within openSession's maximum", async () => {
+  it("keeps 24 hours even when the appearance enables conversation persistence", async () => {
     const { appearanceId } = await seed();
     await updateAppearance(admin, appearanceId, { conversationPersistence: true });
-    const policy = await conversationPersistenceOf(appearanceId);
-    expect(policy).toEqual({ days: 30 });
-    expect((policy?.days ?? 0) * 24).toBeLessThanOrEqual(744);
     const before = Date.now();
     const body = (await (await session({ appearanceId, language: "es" })).json()) as { expiresAt: string };
     const span = new Date(body.expiresAt).getTime() - before;
-    expect(span).toBeGreaterThan(30 * 24 * 3_600_000 - 5_000);
-    expect(span).toBeLessThan(30 * 24 * 3_600_000 + 5_000);
+    expect(span).toBeGreaterThan(24 * 3_600_000 - 5_000);
+    expect(span).toBeLessThan(24 * 3_600_000 + 5_000);
   });
 
   it("stores the appearance's id, not the spelling the body used", async () => {
@@ -369,6 +372,105 @@ describe("POST /api/widget/session", () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe("POST /api/widget/persistence", () => {
+  it("extends to a fixed 30 days from created_at on remember, never slides on repeat, shortens to 24 hours and comes back to the same 30 days", async () => {
+    const { appearanceId } = await seed();
+    await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const policy = await conversationPersistenceOf(appearanceId);
+    expect(policy).toEqual({ days: 30 });
+    expect((policy?.days ?? 0) * 24).toBeLessThanOrEqual(744);
+    const token = await openToken(appearanceId);
+    const createdAt = Date.parse(String((await rows<{ created_at: string }>(sql`select created_at from cnv_conversations where appearance_id = ${appearanceId}`))[0]!.created_at));
+
+    const remember = await persistence(token, { remember: true });
+    expect(remember.status).toBe(200);
+    expectCors(remember);
+    const remembered = (await remember.json()) as { expiresAt: string };
+    expect(new Date(remembered.expiresAt).getTime()).toBe(createdAt + 720 * 3_600_000);
+
+    const again = (await (await persistence(token, { remember: true })).json()) as { expiresAt: string };
+    expect(again.expiresAt).toBe(remembered.expiresAt);
+
+    const forget = await persistence(token, { remember: false });
+    expect(forget.status).toBe(200);
+    expectCors(forget);
+    const forgotten = (await forget.json()) as { expiresAt: string };
+    expect(new Date(forgotten.expiresAt).getTime()).toBe(createdAt + 24 * 3_600_000);
+
+    const retick = (await (await persistence(token, { remember: true })).json()) as { expiresAt: string };
+    expect(retick.expiresAt).toBe(remembered.expiresAt);
+    const [row] = await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${appearanceId}`);
+    expect(Date.parse(row!.expires_at)).toBe(createdAt + 720 * 3_600_000);
+  });
+
+  it("ends the session when unticking shortens its normal 24-hour expiry into the past", async () => {
+    const { appearanceId } = await seed();
+    await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const token = await openToken(appearanceId);
+    await persistence(token, { remember: true });
+    await db.execute(sql`update cnv_conversations set created_at = now() - interval '25 hours' where appearance_id = ${appearanceId}`);
+
+    const response = await persistence(token, { remember: false });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { expiresAt: string };
+    expect(Date.parse(body.expiresAt)).toBeLessThan(Date.now());
+    expect((await history(token)).status).toBe(401);
+  });
+
+  it("refuses an appearance without the option, without changing the 24-hour expiry", async () => {
+    const { appearanceId } = await seed();
+    const token = await openToken(appearanceId);
+    const before = Date.parse(String((await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${appearanceId}`))[0]!.expires_at));
+
+    for (const remember of [true, false]) {
+      const response = await persistence(token, { remember });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: { code: "forbidden" } });
+      expectCors(response);
+    }
+    const [row] = await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${appearanceId}`);
+    expect(Date.parse(row!.expires_at)).toBe(before);
+  });
+
+  it("answers a token of another appearance with 401 unauthorized", async () => {
+    const first = await seed({ domains: ["first.example"] });
+    const second = await seed({ domains: ["second.example"] });
+    await updateAppearance(admin, first.appearanceId, { conversationPersistence: true });
+    const token = await openToken(first.appearanceId, "https://first.example");
+    const response = await persistence(token, { remember: true }, { origin: "https://second.example" });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: { code: "unauthorized" } });
+    expectCors(response, "https://second.example");
+    expect(second.appearanceId).not.toBe(first.appearanceId);
+  });
+
+  it("rejects a missing or invalid token, a bad body and an unauthorized origin", async () => {
+    expect((await persistence(undefined, { remember: true })).status).toBe(401);
+    const { appearanceId } = await seed();
+    await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const token = await openToken(appearanceId);
+    for (const body of [{}, { remember: "yes" }, { remember: 1 }, [], null]) {
+      const response = await persistence(token, body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "invalid" } });
+    }
+    const wrongOrigin = await persistence(token, { remember: true }, { origin: "https://evil.example" });
+    expect(wrongOrigin.status).toBe(401);
+    expect(await wrongOrigin.json()).toEqual({ error: { code: "unauthorized" } });
+    expectCors(wrongOrigin, "https://evil.example");
+    const missingOrigin = await persistence(token, { remember: true }, { origin: null });
+    expect(missingOrigin.status).toBe(403);
+    expect(await missingOrigin.json()).toEqual(denied);
+    expectNoCors(missingOrigin);
+  });
+
+  it("exposes OPTIONS through the shared preflight", async () => {
+    const response = persistenceOptions(widgetRequest("OPTIONS", "persistence", { origin: ORIGIN }));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-methods")).toContain("POST");
   });
 });
 

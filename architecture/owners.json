@@ -276,6 +276,7 @@
         "retentionFor",
         "retentionImpact",
         "setRetention",
+        "setSessionExpiry",
         "toolUses",
         "transcript"
       ]
