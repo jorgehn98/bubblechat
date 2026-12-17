@@ -65,7 +65,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
-  // Per conversation: the page hears of each once (a resumed one with visitor messages has started already).
+  // Per conversation: the page hears of each once (a resumed one with messages has started already).
   const startedRef = useRef(false);
   const contactRef = useRef(false);
   // The interface's language now: a conversation that starts after an await takes the language picked meanwhile.
@@ -121,7 +121,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
             return false;
           }
           setItems(history.messages.map(fromHistory));
-          startedRef.current = history.messages.some((message) => message.role === "user");
+          // Any message means it started: an answer too long for the history comes back without its question.
+          startedRef.current = history.messages.length > 0;
           contactRef.current = false;
           setPhase("ready");
           return true;

@@ -48,6 +48,9 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
   const openRef = useRef(false);
   // A message the page sent while the chat was starting; it goes out once the chat is ready.
   const queuedRef = useRef<string | null>(null);
+  // Set when the first open starts the chat: `chat.phase` is still idle until the next render, and the page
+  // can open, close and open again before it (`open(); close(); send()`), which would start two sessions.
+  const startedRef = useRef(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -58,7 +61,10 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
     // Closed before the chat was ready: the visitor no longer waits for it.
     if (!next) queuedRef.current = null;
     // Nothing is stored until this first open; before it, only the page load read a conversation already there.
-    if (next && chat.phase === "idle") void chat.start();
+    if (next && !startedRef.current) {
+      startedRef.current = true;
+      void chat.start();
+    }
     setOpen(next);
     emit(next ? "opened" : "closed");
   };
@@ -70,7 +76,6 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
     page.control({
       isOpen: () => openRef.current,
       open: () => {
-        if (openRef.current) return true;
         if (!visitorActivated("open")) return false;
         show(true);
         return true;

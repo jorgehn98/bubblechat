@@ -24,7 +24,7 @@ Once the widget is ready, the element has these methods. Each returns a boolean 
 
 | Method | Does | Needs a click or key press of the visitor |
 | --- | --- | --- |
-| `open()` | Opens the chat, exactly as the launcher does (the session starts and the focus goes to the panel). `true` if it is open, also when it already was. | Yes |
+| `open()` | Opens the chat, exactly as the launcher does (the session starts and the focus goes to the panel). `true` if it is open, also when it already was; without the visitor's gesture `false`, even then. | Yes |
 | `close()` | Closes the chat. Always `true`. If the focus is on the page (the page's own button), it stays there. | No |
 | `toggle()` | `close()` when open, `open()` when closed. | Only when it opens |
 | `send(text)` | Sends `text` as the visitor's message, as a welcome button of kind `message` does: it opens the chat if needed, waits for the conversation to be ready and sends it. `false` for a text that is empty or longer than 2000 characters after `trim()`, while a reply is coming or another `send` waits, and when the chat cannot take messages (bot not active, failed start). `true` means accepted for sending, not delivered: delivery shows as `bubblechat:conversation-started` for the first message. A message still waiting is dropped if the visitor closes the chat or the conversation cannot start. | Yes |
@@ -36,7 +36,7 @@ document.querySelector("#talk-to-us").addEventListener("click", () => {
 });
 ```
 
-**The visitor's gesture.** Opening the chat creates the session and stores its token, and nothing may be stored before the visitor opens the chat (see [Widget rules](#widget-rules)). So `open()`, `toggle()` when it would open and `send()` act only inside a click or a key press of the visitor: the browser's transient user activation (`navigator.userActivation.isActive`), checked when the method is called. Called from a timer, on load or after an `await` that outlived the activation, they do nothing, return `false` and write a warning in the console: no session is created and nothing is stored. A browser without `navigator.userActivation` (Safari before 16.4) is refused the same way. The activation lasts a few seconds after any click on the page, so it is a barrier against opening without the visitor, not a proof of intent.
+**The visitor's gesture.** Opening the chat creates the session and stores its token, and nothing may be stored before the visitor opens the chat (see [Widget rules](#widget-rules)). So `open()`, `toggle()` when it would open and `send()` act only inside a click or a key press of the visitor: the browser's transient user activation (`navigator.userActivation.isActive`), checked when the method is called. Called without one (on load, from a timer or after an `await` that outlived the activation), they do nothing, return `false` and write a warning in the console: no session is created and nothing is stored. A call already in progress keeps its activation only while the browser does: a short timer or `await` right after a click may still work, a long one does not. A browser without `navigator.userActivation` (Safari before 16.4) is refused the same way. The activation lasts a few seconds after any click or key press on the page, whichever control it was on, so it is a barrier against opening without the visitor, not a proof that the visitor wanted the chat.
 
 ### Events
 
@@ -66,7 +66,7 @@ window.addEventListener("bubblechat:contact-saved", () => fbq("track", "Lead"));
 
 // Google Tag Manager
 for (const name of ["conversation-started", "contact-saved"]) {
-  window.addEventListener(`bubblechat:${name}`, () => (window.dataLayer ||= []).push({ event: `bubblechat_${name.replace("-", "_")}` }));
+  window.addEventListener(`bubblechat:${name}`, () => (window.dataLayer ||= []).push({ event: `bubblechat_${name.replaceAll("-", "_")}` }));
 }
 ```
 
@@ -247,7 +247,7 @@ The host page applies deliberately hostile CSS to check the Shadow DOM isolation
 | `host` | `light` or `dark` background of the page itself. |
 | `twice` | `1` includes the script twice; the widget must mount once. |
 
-Its «JavaScript API» box has a button for each method (`send` sends a fixed question), one that calls `open()` five seconds after the click, when the activation has expired, so the widget must refuse it and warn in the console, and a log of what each call returned and of every event that reached `window`, from a listener added before the script.
+Its «JavaScript API» box has a button for each method (`send` sends a fixed question), one that calls `open()` five seconds after the click, when the activation has expired, so the widget must refuse it and warn in the console (unless there was another click or key press on the page in between, which gives a new activation), and a log of what each call returned and of every event that reached `window`, from a listener added before the script.
 
 Each mock appearance offers the languages listed above, the first being its default, and the mock server fits `lang` as `/config` does. Turn texts that trigger specific behavior:
 

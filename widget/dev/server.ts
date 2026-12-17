@@ -269,16 +269,22 @@ async function handleTurn(req: IncomingMessage, origin: string, res: ServerRespo
 
   // The visitor's message is stored before streaming, so a failed answer never loses it.
   session.messages.push({ role: "user", text, at: new Date().toISOString(), complete: true });
-  const replies: Record<string, string> = { "/xss": xssReply, "/image": imageReply, "/contact": contactReply(language) };
+  // A Map, not an object: a question such as "constructor" must get the sample answer, not an inherited property.
+  const replies = new Map([
+    ["/xss", xssReply],
+    ["/image", imageReply],
+    ["/contact", contactReply(language)],
+  ]);
   const wantsEpilogue = body.epilogue === true;
   // As the real server: with an epilogue asked for, the separator only ever opens it (an echoed question may hold one).
-  const answer = replies[text] ?? sampleReply(text, language);
+  const answer = replies.get(text) ?? sampleReply(text, language);
   const reply = wantsEpilogue ? answer.replaceAll(EPILOGUE_SEPARATOR, "") : answer;
   // `/epilogue` carries a key the widget does not know, which it must ignore.
   const epilogue: Record<string, string> | undefined =
     text === "/contact" && !session.contactCreated ? { contact: "created" } : text === "/epilogue" ? { unknown: "ignored" } : undefined;
   const completed = await streamText(req, res, headers, reply, text === "/fail", wantsEpilogue ? epilogue : undefined);
-  if (completed && text === "/contact") session.contactCreated = true;
+  // Only once the widget heard of it: a turn that did not ask leaves the next `/contact` to say it.
+  if (completed && wantsEpilogue && text === "/contact") session.contactCreated = true;
   if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true });
 }
 

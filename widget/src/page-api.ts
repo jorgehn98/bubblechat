@@ -41,7 +41,7 @@ export function linkPage(host: HTMLElement, appearanceId: string) {
   return {
     /** The widget's controls now; App gives them after every render, so the methods see its latest state. */
     control(latest: PageControls): void {
-      controls = latest;
+      if (linked) controls = latest;
     },
     /** `detail` names nothing of the visitor, the contact or the conversation (PRD D1). */
     emit(name: PageEventName, language: string): void {
@@ -50,9 +50,13 @@ export function linkPage(host: HTMLElement, appearanceId: string) {
     bind(): void {
       Object.assign(host, methods);
     },
-    /** Silences the widget and takes back the methods it set, not ones another copy or the page put there. */
+    /**
+     * Silences the widget and takes back the methods it set, not ones another copy or the page put there. A
+     * method the page kept a reference to stops working too: it would start a session for a tree that is gone.
+     */
     unlink(): void {
       linked = false;
+      controls = undefined;
       for (const name of METHODS) if ((host as Partial<PageControls>)[name] === methods[name]) Reflect.deleteProperty(host, name);
     },
   };

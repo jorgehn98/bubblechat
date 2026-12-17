@@ -3,7 +3,7 @@ import styles from "virtual:bubblechat-styles";
 import { createApi } from "./api/client";
 import { createSessionStore } from "./chat/session-store";
 import { languageCandidates, requestedLanguages } from "./i18n/language";
-import { linkPage } from "./page-api";
+import { linkPage, type PageLink } from "./page-api";
 import { App } from "./ui/App";
 
 export const HOST_TAG = "bubblechat-widget";
@@ -49,6 +49,19 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   const host = doc.createElement(HOST_TAG);
   const root = host.attachShadow({ mode: "open" });
   doc.body.append(host);
+  // Listening from now: the page may take the widget away while the config loads, and keep the host a while.
+  let page: PageLink | undefined;
+  let unmounted = false;
+  host.addEventListener(
+    UNMOUNT_EVENT,
+    () => {
+      unmounted = true;
+      // First: a turn that ends while the tree goes away must not reach the page.
+      page?.unlink();
+      render(null, root);
+    },
+    { once: true },
+  );
 
   const api = createApi(apiOrigin);
   const store = createSessionStore(appearanceId);
@@ -63,26 +76,17 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
     return;
   }
   // The page took the widget away while the config loaded: nothing to mount.
-  if (!host.isConnected) return;
+  if (unmounted || !host.isConnected) return;
   if (picked && config.language === picked) store.choose(picked);
 
   // Only the copy that mounts gets here, so the page gets one set of methods and one `ready` per mount.
-  const page = linkPage(host, appearanceId);
+  page = linkPage(host, appearanceId);
   render(
     <>
       <style nonce={nonce || undefined}>{styles}</style>
       <App config={config} api={api} apiOrigin={apiOrigin} store={store} page={page} />
     </>,
     root,
-  );
-  host.addEventListener(
-    UNMOUNT_EVENT,
-    () => {
-      // First: a turn that ends while the tree goes away must not reach the page.
-      page.unlink();
-      render(null, root);
-    },
-    { once: true },
   );
   page.bind();
   page.emit("ready", config.language);

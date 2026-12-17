@@ -1577,16 +1577,48 @@ describe("the page's JavaScript API", () => {
     expect(names(heard)).toEqual(["ready"]);
   });
 
-  it("closes without a click of the visitor", async () => {
+  it("closes without a click of the visitor, by close() or toggle(), and refuses open() without one even when open", async () => {
     setActivation(true);
     const heard = await readyWidget();
     expect(widget()?.open?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
     setActivation(false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
+    expect(widget()?.open?.()).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(widget()?.close?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    setActivation(true);
+    widget()?.open?.();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    setActivation(false);
+    expect(widget()?.toggle?.()).toBe(true);
 
-    expect(dialog()).toBeNull();
-    expect(names(heard)).toEqual(["ready", "opened", "closed"]);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(names(heard)).toEqual(["ready", "opened", "closed", "opened", "closed"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts one conversation when the page opens, closes and sends before the chat renders again", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST session"] = () => new Promise((resolve) => (answer = resolve));
+    routes["POST turn"] = textReply("Te cuento.");
+    setActivation(true);
+    const heard = await readyWidget();
+    const host = widget();
+
+    expect(host?.open?.()).toBe(true);
+    expect(host?.close?.()).toBe(true);
+    expect(host?.send?.("Hola")).toBe(true);
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    answer(session());
+
+    await vi.waitFor(() => expect(text()).toContain("Te cuento."));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(callsTo("POST session")).toHaveLength(1);
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(names(heard)).toEqual(["ready", "opened", "closed", "opened", "conversation-started"]);
   });
 
   it("tells the page each time the chat opens or closes, from the launcher, the ×, Escape or its methods", async () => {
@@ -1746,16 +1778,17 @@ describe("the page's JavaScript API", () => {
     expect(names(heard)).toEqual(["ready", "opened"]);
   });
 
-  it("does not tell the page again that a resumed conversation with the visitor's messages started", async () => {
+  const question = { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z", complete: true };
+  const answer = { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true };
+
+  it.each([
+    ["with the visitor's messages", [question, answer], ["ready", "opened"]],
+    // The history leaves the question out when the answer alone is over its size limit.
+    ["whose history only carries an answer", [answer], ["ready", "opened"]],
+    ["without any message yet", [], ["ready", "opened", "conversation-started"]],
+  ])("tells the page a resumed conversation %s started only if nothing was said in it yet", async (_, messages, expected) => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
-    routes["GET history"] = () =>
-      json({
-        messages: [
-          { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z", complete: true },
-          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true },
-        ],
-        status: { state: "active" },
-      });
+    routes["GET history"] = () => json({ messages, status: { state: "active" } });
     routes["POST turn"] = textReply("Claro.");
     setActivation(true);
     const heard = await readyWidget();
@@ -1764,7 +1797,8 @@ describe("the page's JavaScript API", () => {
     await sendMessage("¿De qué tallas?");
 
     await vi.waitFor(() => expect(text()).toContain("Claro."));
-    expect(names(heard)).toEqual(["ready", "opened"]);
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(names(heard)).toEqual(expected);
   });
 
   it("counts the conversation that a renewed session opens mid-turn", async () => {
@@ -1861,5 +1895,72 @@ describe("taken away by the page, for the page's API", () => {
 
     for (const method of ["open", "close", "toggle", "send", "isOpen"] as const) expect(host?.[method]).toBeUndefined();
     expect(names(heard)).toEqual(["ready", "opened"]);
+  });
+
+  it("leaves a method the page kept a reference to without effect, before the chat was opened or once it was ready", async () => {
+    setActivation(true);
+    await readyWidget();
+    const { open, toggle, send } = widget() ?? {};
+    const host = widget();
+
+    host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    const writes = recordStorageWrites();
+    expect([open?.(), toggle?.(), send?.("Hola")]).toEqual([false, false, false]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(writes).toEqual([]);
+  });
+
+  it("does not send a turn through a kept reference to send() once the tree is gone", async () => {
+    setActivation(true);
+    await readyWidget();
+    widget()?.open?.();
+    await waitForField();
+    const { send, isOpen } = widget() ?? {};
+
+    widget()?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    expect(send?.("Hola")).toBe(false);
+    expect(isOpen?.()).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(callsTo("POST turn")).toHaveLength(0);
+  });
+
+  it("mounts nothing when the page takes it away while the config loads, even with the host still in the page", async () => {
+    let answer!: (response: Response) => void;
+    routes["GET config"] = () => new Promise((resolve) => (answer = resolve));
+    const heard = recordPageEvents();
+    start(document);
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(1));
+
+    widget()?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    answer(json(makeConfig()));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(widget()?.shadowRoot?.childNodes).toHaveLength(0);
+    expect(widget()?.open).toBeUndefined();
+    expect(heard).toEqual([]);
+  });
+
+  it("gives a new mount its own ready and methods, and leaves none working on the host it took away", async () => {
+    setActivation(true);
+    const heard = await readyWidget();
+    const first = widget();
+    const keptOpen = first?.open;
+    first?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    first?.remove();
+
+    start(document);
+    await vi.waitFor(() => expect(names(heard)).toEqual(["ready", "ready"]));
+    const second = widget();
+
+    expect(second).not.toBe(first);
+    expect(first?.open).toBeUndefined();
+    expect(keptOpen?.()).toBe(false);
+    expect(second?.open?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(names(heard)).toEqual(["ready", "ready", "opened"]);
+    expect(callsTo("POST session")).toHaveLength(1);
   });
 });
