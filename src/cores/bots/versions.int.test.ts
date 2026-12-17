@@ -229,7 +229,7 @@ describe("bots: agent configuration versions", () => {
     expect((await getAgentVersion(admin, id, versions[1]?.id ?? ""))?.matchesCurrent).toBe(false);
 
     // Restoring the current content again is a no-op: no new row and no audit entry.
-    await restoreAgentVersion(admin, id, firstId);
+    expect(await restoreAgentVersion(admin, id, firstId)).toEqual({ changed: false });
     expect(await allVersions(id)).toHaveLength(4);
   });
 
@@ -241,7 +241,7 @@ describe("bots: agent configuration versions", () => {
     const v2 = (await allVersions(id))[0];
     const beforeAudit = await auditEntries(id);
 
-    await restoreAgentVersion(admin, id, v1?.id ?? "");
+    expect(await restoreAgentVersion(admin, id, v1?.id ?? "")).toEqual({ changed: true });
     const afterRestore = await allVersions(id);
     expect(afterRestore).toHaveLength(3);
     expect(afterRestore[0]).toMatchObject({
@@ -257,7 +257,7 @@ describe("bots: agent configuration versions", () => {
     expect(JSON.stringify(auditAfter)).not.toContain("Version B");
 
     // Restoring the newer version is reversible and appends another restored row.
-    await restoreAgentVersion(admin, id, v2?.id ?? "");
+    expect(await restoreAgentVersion(admin, id, v2?.id ?? "")).toEqual({ changed: true });
     expect(await getAgentSettings(admin, id)).toMatchObject({ systemPrompt: "Version B", maxSteps: 4 });
     const back = await allVersions(id);
     expect(back).toHaveLength(4);
@@ -266,7 +266,7 @@ describe("bots: agent configuration versions", () => {
     // Restoring what is already current writes nothing, audits nothing, appends nothing and leaves updated_at intact.
     const auditBeforeNoop = await auditEntries(id);
     const updatedBeforeNoop = await updatedAtOf(id);
-    await restoreAgentVersion(admin, id, v2?.id ?? "");
+    expect(await restoreAgentVersion(admin, id, v2?.id ?? "")).toEqual({ changed: false });
     expect(await allVersions(id)).toHaveLength(4);
     expect(await auditEntries(id)).toHaveLength(auditBeforeNoop.length);
     expect(await updatedAtOf(id)).toEqual(updatedBeforeNoop);

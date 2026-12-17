@@ -190,13 +190,14 @@ export async function getAgentVersion(scope: Scope, botId: string, versionId: st
 /**
  * Restores a version's complete configuration into bot_bots and appends a new version that points to it, in one
  * transaction that locks the bot row (BOT-D16). Restoring what is already current is a no-op; a version that does
- * not validate changes nothing. Returns nothing; the admin-only command is registered as scopedExempt.
+ * not validate changes nothing. Returns whether it changed the bot; the admin-only command is registered as an
+ * adminOnlyRead because it hands back that result.
  */
-export async function restoreAgentVersion(scope: Scope, botId: string, versionId: string): Promise<void> {
+export async function restoreAgentVersion(scope: Scope, botId: string, versionId: string): Promise<{ changed: boolean }> {
   assertAdmin(scope);
   const id = parseVersionId(versionId);
   if (!isUuid(botId) || id === null) throw new NotFoundError();
-  await getDb().transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     const [bot] = await tx
       .select({ id: botBots.id, clientId: botBots.clientId, ...agentColumns })
       .from(botBots)
@@ -218,7 +219,7 @@ export async function restoreAgentVersion(scope: Scope, botId: string, versionId
     const changed = AGENT_CONFIG_FIELDS.filter(
       (field) => JSON.stringify(restored[field]) !== JSON.stringify(current[field]),
     );
-    if (changed.length === 0) return;
+    if (changed.length === 0) return { changed: false };
     const actor: VersionActor = { type: "admin", id: scope.userId };
     await tx
       .update(botBots)
@@ -233,5 +234,6 @@ export async function restoreAgentVersion(scope: Scope, botId: string, versionId
       restoredFrom: version.id,
     });
     await record(actor, { type: "bot", id: bot.id, clientId: bot.clientId }, { action: "bot.restore_agent", fields: changed }, tx);
+    return { changed: true };
   });
 }
