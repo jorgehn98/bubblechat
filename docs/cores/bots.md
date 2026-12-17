@@ -112,6 +112,14 @@ Tests: `internal/rules.test.ts` (validación y orden), `bots.int.test.ts` (valor
 
 Tests: `bots.int.test.ts`, `BotDetailScreen.test.tsx`, `src/markdown/render.test.ts` (qué se carga y qué es un enlace) y `widget/src/widget.test.tsx`.
 
+## BOT-D16. Valoración de respuestas por bot
+
+`bot_bots.feedback_enabled` (`boolean not null default false`, migración `bots_feedback_enabled`) activa o desactiva, por bot y para todas sus apariencias, los botones de pulgar arriba/abajo bajo cada respuesta del asistente en el widget. Nace desactivado en todos los bots, presentes y futuros.
+
+- **Comandos y lecturas.** `setBotFeedbackEnabled(scope, botId, enabled)` es solo admin (`assertAdmin` antes de leer), valida el booleano y actualiza con `withBot`; si el valor guardado coincide no escribe ni audita; si cambia audita `bot.update_feedback` con `fields: ["feedbackEnabled"]`, nunca el valor. `getFeedbackSetting(scope, botId)` es la lectura de admin para la pestaña Ajustes (`{ enabled }`, `NotFoundError` si no existe o está mal formado). `botFeedbackEnabled(botId)` es la lectura por id sin ámbito para `appearances`, con `null` para id mal formado o desconocido; `appearances.publicConfig` la copia a `feedbackEnabled`.
+- **Panel.** Tarjeta «Valoración de respuestas» en la pestaña Ajustes (solo admin), con una casilla y su acción propia `feedbackAction` (`FeedbackScreen`/`FeedbackCard`, `useFormAction`); un usuario de cliente no tiene esa pestaña ni puede llamar a la acción.
+- **Privacidad y pruebas.** Es un booleano de configuración, no un dato del visitante; la auditoría solo guarda el nombre del campo. Tests: `bots.int.test.ts`, `appearances.int.test.ts`, `feedback.int.test.ts` de la página/acción y los guardianes de ámbito y canales.
+
 ## Fuera de alcance ahora
 
 Renombrar, reasignar a otro cliente y borrar un bot. Un bot no cambia de cliente nunca (`appearances` copia `client_id` al crearse).

@@ -34,6 +34,7 @@ function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<Public
       ...texts,
     },
     imageHosts: [],
+    feedbackEnabled: false,
     poweredBy: { show: true },
     status: { state: "active" },
     ...overrides,

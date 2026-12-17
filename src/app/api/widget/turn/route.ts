@@ -39,7 +39,7 @@ export function POST(request: Request): Promise<Response> {
         return apiError("internal", { cors: origin });
       case "stream":
         // An error in the agent's stream errors this body, and Next then aborts the connection.
-        return textStream(result.stream.pipeThrough(new TextEncoderStream()), origin);
+        return textStream(result.stream.pipeThrough(new TextEncoderStream()), origin, result.messageRef);
     }
   });
 }

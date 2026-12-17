@@ -63,7 +63,7 @@ const denied = { error: { code: "origin_denied" } };
 function expectCors(response: Response, origin = ORIGIN) {
   expect(response.headers.get("access-control-allow-origin")).toBe(origin);
   expect(response.headers.get("vary")).toBe("Origin");
-  expect(response.headers.get("access-control-expose-headers")).toBe("Retry-After");
+  expect(response.headers.get("access-control-expose-headers")).toBe("Retry-After, X-BubbleChat-Message-Ref");
   expect(response.headers.get("access-control-allow-credentials")).toBeNull();
 }
 

@@ -32,7 +32,17 @@ export function GET(request: Request): Promise<Response> {
     const messages = await history({ conversationId: session.conversationId, maxMessages: MAX_MESSAGES, maxChars: MAX_CHARS });
     const status = await publicStatus({ appearanceId: session.appearanceId, language: session.language });
     return json(
-      { messages: messages.map(({ role, text, at, complete }) => ({ role, text, at: at.toISOString(), complete })), status },
+      {
+        messages: messages.map(({ role, text, at, complete, ref, feedback }) => ({
+          role,
+          text,
+          at: at.toISOString(),
+          complete,
+          ...(ref === null ? {} : { ref }),
+          ...(feedback === null ? {} : { feedback }),
+        })),
+        status,
+      },
       { cors: origin },
     );
   });

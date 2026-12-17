@@ -12,6 +12,7 @@ import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type S
 import {
   agentConfig,
   agentModels,
+  botFeedbackEnabled,
   botImageHosts,
   botLanguages,
   botName,
@@ -20,9 +21,11 @@ import {
   createBot,
   getAgentSettings,
   getBot,
+  getFeedbackSetting,
   listBots,
   ownerOf,
   setAdminStatus,
+  setBotFeedbackEnabled,
   setBotLanguages,
   updateAgentConfig,
   type ListBotsInput,
@@ -446,6 +449,43 @@ describe("bots: visitor languages (BOT-D14)", () => {
   it.each([["unknown", randomUUID()], ["malformed", "not-a-uuid"], ["empty", ""]])("answers a %s id as not found, and botLanguages as null", async (_, id) => {
     await expect(setBotLanguages(admin, id, { languages: ["es"], defaultLanguage: "es" })).rejects.toThrow(NotFoundError);
     expect(await botLanguages(id)).toBeNull();
+  });
+});
+
+describe("bots: answer feedback setting", () => {
+  it("starts off for every bot and can be toggled by the admin, audited by field name and idempotent", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    expect(await botFeedbackEnabled(id)).toBe(false);
+    expect(await getFeedbackSetting(admin, id)).toEqual({ enabled: false });
+
+    await setBotFeedbackEnabled(admin, id, true);
+    expect(await botFeedbackEnabled(id)).toBe(true);
+    expect(await getFeedbackSetting(admin, id)).toEqual({ enabled: true });
+    await setBotFeedbackEnabled(admin, id, true);
+    expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
+      ["bot.update_feedback", ["feedbackEnabled"]],
+    ]);
+
+    await setBotFeedbackEnabled(admin, id, false);
+    expect(await botFeedbackEnabled(id)).toBe(false);
+    expect((await auditOf(id)).slice(1).map((entry) => entry.change.action)).toEqual(["bot.update_feedback", "bot.update_feedback"]);
+  });
+
+  it("refuses a non-boolean, a client asker, a malformed or unknown id, and reads null for them", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    const client = asClient(clientId);
+    expect(await fieldsOf(setBotFeedbackEnabled(admin, id, "true" as never))).toEqual({ input: "invalid" });
+    await expect(getFeedbackSetting(client, id)).rejects.toThrow(ForbiddenError);
+    await expect(setBotFeedbackEnabled(client, id, true)).rejects.toThrow(ForbiddenError);
+    await expect(getFeedbackSetting(admin, randomUUID())).rejects.toThrow(NotFoundError);
+    await expect(getFeedbackSetting(admin, "not-a-uuid")).rejects.toThrow(NotFoundError);
+    await expect(setBotFeedbackEnabled(admin, "not-a-uuid", true)).rejects.toThrow(NotFoundError);
+    expect(await botFeedbackEnabled("not-a-uuid")).toBeNull();
+    expect(await botFeedbackEnabled(randomUUID())).toBeNull();
+    expect(await botFeedbackEnabled(id)).toBe(false);
+    expect(await actionsOf(id)).toEqual(["bot.create"]);
   });
 });
 

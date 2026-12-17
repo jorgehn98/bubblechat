@@ -113,12 +113,12 @@ const subject = (id: string, clientId: string) => ({ type: "bot", id, clientId }
 /** Runs a command on one bot, locked; a malformed or unknown id is NotFoundError. */
 async function withBot<T>(
   id: string,
-  run: (tx: Executor, bot: Bot & AgentSettings & BotLanguages) => Promise<T>,
+  run: (tx: Executor, bot: Bot & AgentSettings & BotLanguages & { feedbackEnabled: boolean }) => Promise<T>,
 ): Promise<T> {
   if (!isUuid(id)) throw new NotFoundError();
   return getDb().transaction(async (tx) => {
     const [bot] = await tx
-      .select({ ...columns, ...agentColumns, ...languageColumns })
+      .select({ ...columns, ...agentColumns, ...languageColumns, feedbackEnabled: botBots.feedbackEnabled })
       .from(botBots)
       .where(eq(botBots.id, id))
       .for("update");
@@ -318,6 +318,39 @@ export async function botLanguages(botId: string): Promise<BotLanguages | null> 
   if (!isUuid(botId)) return null;
   const [bot] = await getDb().select(languageColumns).from(botBots).where(eq(botBots.id, botId));
   return bot ? toLanguages(bot) : null;
+}
+
+/**
+ * Whether a bot shows thumbs up/down under its answers, read by id with no scope: `appearances` puts it in the
+ * public configuration. Null for a malformed or unknown id.
+ */
+export async function botFeedbackEnabled(botId: string): Promise<boolean | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb().select({ feedbackEnabled: botBots.feedbackEnabled }).from(botBots).where(eq(botBots.id, botId));
+  return bot?.feedbackEnabled ?? null;
+}
+
+/** The admin's read of a bot's response-feedback setting. Admin only; an unknown or malformed id is NotFoundError. */
+export async function getFeedbackSetting(scope: Scope, id: string): Promise<{ enabled: boolean }> {
+  assertAdmin(scope);
+  if (!isUuid(id)) throw new NotFoundError();
+  const [bot] = await getDb().select({ feedbackEnabled: botBots.feedbackEnabled }).from(botBots).where(eq(botBots.id, id));
+  if (!bot) throw new NotFoundError();
+  return { enabled: bot.feedbackEnabled };
+}
+
+/**
+ * Turns response feedback on or off for a bot, for the admin only. A boolean is required; setting the stored value
+ * changes nothing and records nothing. A change is audited by field name, never the value.
+ */
+export async function setBotFeedbackEnabled(scope: Scope, id: string, enabled: boolean): Promise<void> {
+  assertAdmin(scope);
+  const wanted = parseInput(z.boolean("invalid"), enabled);
+  await withBot(id, async (tx, bot) => {
+    if (bot.feedbackEnabled === wanted) return;
+    await tx.update(botBots).set({ feedbackEnabled: wanted, updatedAt: sql`now()` }).where(eq(botBots.id, id));
+    await record(actorOf(scope), subject(id, bot.clientId), { action: "bot.update_feedback", fields: ["feedbackEnabled"] }, tx);
+  });
 }
 
 /**

@@ -9,7 +9,7 @@ import { idSchema } from "@/platform/events/codes";
 
 import { cnvConversations, cnvMessages, cnvToolCalls } from "../schema";
 import { guarded } from "./errors";
-import { MAX_TRANSCRIPT_CHARS, MAX_TRANSCRIPT_MESSAGES, MAX_TRANSCRIPT_TOOL_CALLS } from "./rules";
+import { MAX_TRANSCRIPT_CHARS, MAX_TRANSCRIPT_MESSAGES, MAX_TRANSCRIPT_TOOL_CALLS, type FeedbackValue } from "./rules";
 import { EXCERPT_LENGTH, excerpt } from "./text";
 
 /** A conversation as the panel lists it. */
@@ -36,6 +36,7 @@ export interface TranscriptMessage {
   text: string;
   at: Date;
   complete: boolean;
+  feedback: FeedbackValue | null;
 }
 
 export interface TranscriptToolCall {
@@ -253,6 +254,7 @@ export async function transcript(scope: Scope, conversationId: string): Promise<
             text: cnvMessages.text,
             at: cnvMessages.at,
             complete: cnvMessages.complete,
+            feedback: cnvMessages.feedback,
             chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
             rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
           })
@@ -262,7 +264,7 @@ export async function transcript(scope: Scope, conversationId: string): Promise<
           .limit(MAX_TRANSCRIPT_MESSAGES)
           .as("recent");
         const messages = await tx
-          .select({ id: recent.id, role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+          .select({ id: recent.id, role: recent.role, text: recent.text, at: recent.at, complete: recent.complete, feedback: recent.feedback })
           .from(recent)
           .where(or(lte(recent.chars, MAX_TRANSCRIPT_CHARS), eq(recent.rank, 1)))
           .orderBy(asc(recent.id));

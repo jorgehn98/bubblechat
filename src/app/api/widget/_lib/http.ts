@@ -22,9 +22,12 @@ const STATUS: Record<ErrorCode, number> = {
  */
 export type Cors = string | null;
 
+/** Header that tells the widget the opaque reference of the assistant message a turn is about to store. */
+export const MESSAGE_REF_HEADER = "X-BubbleChat-Message-Ref";
+
 /** Headers of every response to an origin that may read it. Never credentials, never `*`. */
 function corsHeaders(origin: Cors): Record<string, string> {
-  return origin === null ? {} : { "Access-Control-Allow-Origin": origin, "Access-Control-Expose-Headers": "Retry-After" };
+  return origin === null ? {} : { "Access-Control-Allow-Origin": origin, "Access-Control-Expose-Headers": `Retry-After, ${MESSAGE_REF_HEADER}` };
 }
 
 export function json(body: unknown, { status = 200, cors = null, headers = {} }: { status?: number; cors?: Cors; headers?: Record<string, string> } = {}): Response {
@@ -54,7 +57,7 @@ export function notFound(): Response {
 export const originOf = (request: Request): string | null => request.headers.get("origin") || null;
 
 /** Response of a turn that streams: plain text, never buffered or transformed by a proxy. */
-export function textStream(body: ReadableStream<Uint8Array>, cors: Cors): Response {
+export function textStream(body: ReadableStream<Uint8Array>, cors: Cors, messageRef: string): Response {
   return new Response(body, {
     status: 200,
     headers: {
@@ -62,6 +65,7 @@ export function textStream(body: ReadableStream<Uint8Array>, cors: Cors): Respon
       "Cache-Control": "no-store, no-transform",
       "X-Accel-Buffering": "no",
       Vary: "Origin",
+      [MESSAGE_REF_HEADER]: messageRef,
       ...corsHeaders(cors),
     },
   });

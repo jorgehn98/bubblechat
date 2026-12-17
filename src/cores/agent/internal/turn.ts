@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { brandFor } from "@/cores/appearances";
 import { agentConfig, renderSystemPrompt } from "@/cores/bots";
 import {
@@ -36,7 +38,7 @@ export type TurnResult =
   | { kind: "rate_limited"; retryAfterSeconds: number }
   /** An error before any byte was produced; the visitor's message may be stored already. */
   | { kind: "failed" }
-  | { kind: "stream"; stream: ReadableStream<string> };
+  | { kind: "stream"; stream: ReadableStream<string>; messageRef: string };
 
 export interface TurnInput {
   token: string;
@@ -277,6 +279,8 @@ async function openAnswer(
   turn: { conversationId: string; clientId: string; botId: string; model: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined; urls: UrlRepair },
 ): Promise<TurnResult> {
   const { conversationId, clientId } = turn;
+  // The opaque reference the visitor's widget sends back to rate this answer; stored with it when it is saved.
+  const messageRef = randomBytes(24).toString("base64url");
   // A URL the model miscopied goes out, and is stored, as a tool gave it (AGT-D19).
   const reader = turn.urls.stream(chat.textStream).getReader();
 
@@ -288,7 +292,7 @@ async function openAnswer(
         const answer = answerOutcome(result);
         if (answer === "cut" || answer === "empty") await noteIncomplete(result, turn);
         try {
-          const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed" });
+          const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed", ref: messageRef });
           await noteRepairs(turn);
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
           // checked on the stored text, which the store may have cut.
@@ -350,5 +354,5 @@ async function openAnswer(
     // Pull only on demand, like the model stream behind it.
     { highWaterMark: 0 },
   );
-  return { kind: "stream", stream };
+  return { kind: "stream", stream, messageRef };
 }

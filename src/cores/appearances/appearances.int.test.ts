@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { createBot, setBotLanguages, updateAgentConfig } from "@/cores/bots";
+import { createBot, setBotFeedbackEnabled, setBotLanguages, updateAgentConfig } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
@@ -397,11 +397,14 @@ describe("appearances: origin and public config", () => {
         buttons: [{ label: "Docs", kind: "link", value: "https://acme.example/docs" }],
       },
       poweredBy: { show: true, label: (await getDefaultBranding(admin)).name },
+      feedbackEnabled: false,
     });
     expect(config?.brand).not.toHaveProperty("logoUrl");
     expect(config?.imageHosts).toEqual([]);
     await updateAgentConfig(admin, botId, { imageHosts: ["img.acme.example"] });
     expect((await publicConfig(id, "en"))?.imageHosts).toEqual(["img.acme.example"]);
+    await setBotFeedbackEnabled(admin, botId, true);
+    expect((await publicConfig(id, "en"))?.feedbackEnabled).toBe(true);
     expect((await publicConfig(id, "fr"))?.language).toBe("es");
     expect(await publicConfig(randomUUID(), "es")).toBeNull();
     expect(await publicConfig("not-a-uuid", "es")).toBeNull();

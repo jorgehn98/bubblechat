@@ -25,3 +25,10 @@ export const MAX_TOOL_INPUT_BYTES = 16_000;
 
 /** Longest visitor message, in UTF-16 code units (JavaScript `.length`) after `trim()`, as the widget contract says. */
 export const MAX_VISITOR_TEXT_LENGTH = 2000;
+
+/** The two values a visitor can give an assistant answer. */
+export const FEEDBACK_VALUES = ["positive", "negative"] as const;
+export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
+
+/** The opaque reference of an assistant message that feedback is sent against (32 base64url characters). */
+export const MESSAGE_REF_PATTERN = /^[A-Za-z0-9_-]{32}$/;

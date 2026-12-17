@@ -167,7 +167,7 @@ export interface PersonConversationExport {
     lastMessageAt: Date | null;
   };
   /** Every message, oldest first. */
-  messages: Array<{ role: "user" | "assistant"; text: string; complete: boolean; at: Date }>;
+  messages: Array<{ role: "user" | "assistant"; text: string; complete: boolean; at: Date; feedback: "positive" | "negative" | null; feedbackAt: Date | null }>;
   /** Every tool call, oldest first. The output of a tool is never stored, only how many results it had. */
   toolCalls: Array<{
     name: string;
@@ -203,7 +203,7 @@ export async function exportPerson(scope: Scope, conversationIds: readonly strin
           .where(inArray(cnvConversations.id, ids))
           .orderBy(asc(cnvConversations.createdAt), asc(cnvConversations.id));
         const messages = await tx
-          .select({ conversationId: cnvMessages.conversationId, role: cnvMessages.role, text: cnvMessages.text, complete: cnvMessages.complete, at: cnvMessages.at })
+          .select({ conversationId: cnvMessages.conversationId, role: cnvMessages.role, text: cnvMessages.text, complete: cnvMessages.complete, at: cnvMessages.at, feedback: cnvMessages.feedback, feedbackAt: cnvMessages.feedbackAt })
           .from(cnvMessages)
           .where(inArray(cnvMessages.conversationId, ids))
           .orderBy(asc(cnvMessages.id));

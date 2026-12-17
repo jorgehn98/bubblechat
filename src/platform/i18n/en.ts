@@ -1821,6 +1821,16 @@ export const en = {
         saving: "Saving…",
         saved: "Languages saved.",
       },
+      feedback: {
+        title: "Answer feedback",
+        meta: "Only the admin changes it",
+        note: "With feedback on, the widget shows thumbs up and thumbs down under each assistant answer. The visitor can change or remove it. Off by default; the ratings feed the metrics and the conversation analysis.",
+        label: "Let visitors rate the bot's answers in the widget",
+        help: "The change applies to every appearance of this bot.",
+        save: "Save feedback",
+        saving: "Saving…",
+        saved: "Answer feedback saved.",
+      },
       retention: {
         title: "Data retention",
         meta: "Only the admin changes it",
