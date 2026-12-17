@@ -348,15 +348,8 @@
     {
       "idx": 49,
       "version": "7",
-      "when": 1797502637253,
-      "tag": "0049_bots_feedback_enabled",
-      "breakpoints": true
-    },
-    {
-      "idx": 50,
-      "version": "7",
-      "when": 1797502695691,
-      "tag": "0050_conversations_message_feedback",
+      "when": 1797502673338,
+      "tag": "0049_appearances_proactive_bubble",
       "breakpoints": true
     }
   ]

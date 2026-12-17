@@ -484,7 +484,7 @@ describe("leads: captureLead", () => {
 
   it("stores only the defined fields, the normalised email and phone, and the bot's client", async () => {
     const seeded = await seedBot({ webhook: false });
-    expect(await capture(seeded, { ...visitor, admin: "yes", undefinedValue: undefined, note: undefined })).toEqual({ saved: true });
+    expect(await capture(seeded, { ...visitor, admin: "yes", undefinedValue: undefined, note: undefined })).toEqual({ saved: true, created: true });
     const lead = await leadOf(seeded);
     expect(lead).toMatchObject({
       botId: seeded.botId,
@@ -499,17 +499,20 @@ describe("leads: captureLead", () => {
     expect(await jobsOf(lead.id)).toHaveLength(0);
   });
 
-  it("is one lead per conversation: the same data changes nothing, other data raises the revision", async () => {
+  it("is one lead per conversation: the same data changes nothing, other data raises the revision; only the first call created it", async () => {
     const seeded = await seedBot({ webhook: false });
     const conversationId = await openConversation(seeded);
-    await capture(seeded, visitor, conversationId);
+    expect(await capture(seeded, visitor, conversationId)).toEqual({ saved: true, created: true });
     const first = await leadOf(seeded);
     // The same data in another key order, with spaces, another way of writing the phone and an unknown key: nothing changed.
-    await capture(seeded, { phone: "0034 600 111 222", name: " Ana ", email: " Ana.Perez@Example.com", ignored: 1 }, conversationId);
+    expect(await capture(seeded, { phone: "0034 600 111 222", name: " Ana ", email: " Ana.Perez@Example.com", ignored: 1 }, conversationId)).toEqual({
+      saved: true,
+      created: false,
+    });
     expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).total).toBe(1);
     expect(await row(first.id)).toMatchObject({ revision: 1, email_norm: "ana.perez@example.com" });
 
-    await capture(seeded, { ...visitor, email: "ana.perez@example.com" }, conversationId);
+    expect(await capture(seeded, { ...visitor, email: "ana.perez@example.com" }, conversationId)).toEqual({ saved: true, created: false });
     expect(await row(first.id)).toMatchObject({ revision: 2 });
     await capture(seeded, { ...visitor, email: "ana.perez@example.com" }, conversationId);
     expect(await row(first.id)).toMatchObject({ revision: 2 });
@@ -671,7 +674,7 @@ describe("leads: a capture and a deletion of its conversation at the same time",
         if (!(error instanceof TransactionRollbackError)) throw error;
       });
     expect(existedWhileHeld).toBe(true);
-    expect(await captured).toEqual({ saved: true });
+    expect(await captured).toEqual({ saved: true, created: true });
     await deleted;
     expect(await conversationExists(conversationId)).toBe(false);
     expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).total).toBe(1);
@@ -1101,7 +1104,8 @@ describe("leads: captures at the same time", () => {
       capture(seeded, { ...visitor, name: "Ana" }, conversationId),
       capture(seeded, { ...visitor, name: "Ana María" }, conversationId),
     ]);
-    expect(results).toEqual([{ saved: true }, { saved: true }]);
+    // Exactly one of them created it.
+    expect(results).toEqual(expect.arrayContaining([{ saved: true, created: true }, { saved: true, created: false }]));
     const page = await listLeads(admin, { botId: seeded.botId, limit: 5 });
     expect(page.total).toBe(1);
     const [lead] = page.items;
