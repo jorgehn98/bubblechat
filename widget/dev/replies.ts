@@ -46,6 +46,13 @@ export function sampleReply(question: string, language: Language): string {
   ].join("\n");
 }
 
+/** The answer to `/contact`, which the mock follows with an epilogue saying the contact was created. */
+export function contactReply(language: Language): string {
+  return language === "es"
+    ? "Gracias, he guardado tu contacto. Te escribiremos pronto."
+    : "Thanks, I saved your contact. We will be in touch soon.";
+}
+
 /** A picture that loads, one that does not exist, one of a host that is not allowed and one in a table. */
 export const imageReply = [
   "This is the **lamp** you asked for:",

@@ -107,6 +107,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "billing.settings_update": { es: "Ajustes de facturación cambiados", en: "Billing settings changed" },
   "bot.create": { es: "Bot creado", en: "Bot created" },
   "bot.pause": { es: "Bot pausado", en: "Bot paused" },
+  "bot.restore_agent": { es: "Versión de la configuración del agente restaurada", en: "Agent configuration version restored" },
   "bot.resume": { es: "Bot reactivado", en: "Bot resumed" },
   "bot.update_agent": { es: "Agente del bot editado", en: "Bot agent edited" },
   "bot.update_languages": { es: "Idiomas del bot editados", en: "Bot languages edited" },

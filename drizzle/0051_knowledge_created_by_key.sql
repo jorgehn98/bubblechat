@@ -1,3 +1,0 @@
-ALTER TABLE "kno_documents" ADD COLUMN "created_by_key" uuid;--> statement-breakpoint
-CREATE INDEX "kno_documents_queued_key_idx" ON "kno_documents" USING btree ("created_by_key") WHERE "kno_documents"."status" = 'queued';--> statement-breakpoint
-ALTER TABLE "kno_documents" ADD CONSTRAINT "kno_documents_author_check" CHECK ("kno_documents"."created_by" is null or "kno_documents"."created_by_key" is null);

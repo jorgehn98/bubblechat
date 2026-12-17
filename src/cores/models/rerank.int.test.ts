@@ -100,6 +100,24 @@ describe("rerank", () => {
     expect(await events(input.clientId)).toEqual([]);
   });
 
+  it("records the duration of the request and no first token, including on failure", async () => {
+    let current = 0;
+    const clock = () => {
+      const value = current;
+      current += 20;
+      return value;
+    };
+    fake.answer("POST /rerank", ranked([{ index: 1, relevance_score: 0.5 }]));
+    const ok = rerankInput();
+    await startRerank(ok, { db, transport, now: clock });
+    expect(await rowsOf(ok.clientId)).toMatchObject([{ durationMs: 20, firstTokenMs: null }]);
+
+    fake.answer("POST /rerank", { status: 503, body: { error: { code: 503 } } });
+    const failed = rerankInput();
+    await expect(startRerank(failed, { db, transport, now: clock })).rejects.toBeInstanceOf(ModelCallError);
+    expect(await rowsOf(failed.clientId)).toMatchObject([{ outcome: "failed", durationMs: 20, firstTokenMs: null }]);
+  });
+
   it("sends the model, query, documents, top_n, the data policy and the conversation as session, with the key", async () => {
     fake.answer("POST /rerank", ranked([{ index: 1, relevance_score: 0.5 }]));
     const input = rerankInput();

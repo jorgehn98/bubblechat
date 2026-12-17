@@ -17,3 +17,4 @@ export { costBreakdown, dailyCostByClient, type CostBreakdown, type CostPart, ty
 export { detectAnomalies, detectAnomaliesJob, spendAnomalies, type SpendAnomaly } from "./internal/anomalies";
 export type { CapState } from "./internal/spend";
 export { callsOfConversation, tokenUsage, usageByConversation, type ConversationCall, type ConversationUsage, type TokenCount } from "./internal/usage";
+export { botModelMetrics, type BotModelMetrics, type ModelCallStats } from "./internal/model-metrics";
