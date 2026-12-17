@@ -8,6 +8,8 @@ import { messagesFor } from "../i18n/messages";
 import { coatAccent, useColorScheme } from "./appearance";
 import { Icon } from "./icons";
 import { Panel } from "./Panel";
+import { ProactiveBubble } from "./ProactiveBubble";
+import { useProactive } from "./proactive";
 
 type Props = {
   /** The config the page loaded with; the language picker and a new conversation replace it. */
@@ -27,13 +29,35 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
   const chat = useChat({ api, store, appearanceId: config.appearanceId, language, t });
   const configRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
+  // Once the visitor opens the chat or dismisses the bubble it never returns in this mounted widget.
+  const [bubbleDone, setBubbleDone] = useState(false);
+  // A session stored in the tab means the visitor opened the chat there; any new one comes from opening it.
+  const [hasSession] = useState(() => store.peek() !== null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const showProactive = useProactive({
+    config: config.proactive,
+    message: config.texts.proactiveMessage,
+    statusActive: config.status.state === "active",
+    hasSession,
+    consumed: bubbleDone || open,
+  });
+
+  const openChat = () => {
+    // Nothing is stored until this first click; before it, only the page load read a conversation already there.
+    setBubbleDone(true);
+    if (chat.phase === "idle") void chat.start();
+    setOpen(true);
+  };
 
   const toggle = () => {
-    // Nothing is stored until this first click; before it, only the page load read a conversation already there.
-    if (!open && chat.phase === "idle") void chat.start();
-    setOpen(!open);
+    if (open) setOpen(false);
+    else openChat();
+  };
+
+  const dismissBubble = () => {
+    setBubbleDone(true);
+    launcherRef.current?.focus();
   };
 
   const close = useCallback(() => setOpen(false), []);
@@ -116,6 +140,13 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
           onPickLanguage={(next) => void pickLanguage(next)}
         />
       )}
+      {showProactive && !open && !bubbleDone && (
+        <ProactiveBubble message={config.texts.proactiveMessage.trim()} t={t} onOpen={openChat} onDismiss={dismissBubble} />
+      )}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div class="sr-only w-pro-live" role="status" aria-live="polite">
+        {showProactive && !open && !bubbleDone ? config.texts.proactiveMessage.trim() : ""}
+      </div>
       <button
         ref={launcherRef}
         class="launcher"

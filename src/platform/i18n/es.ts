@@ -125,6 +125,8 @@ export const es: Messages = {
       },
       appearanceName: { required: "Escribe el nombre visible de la apariencia.", too_long: "Usa como máximo 80 caracteres." },
       brandName: { required: "Escribe el nombre de la firma.", too_long: "Usa como máximo 60 caracteres." },
+      proactiveDelaySeconds: { invalid: "Escribe un número entero de segundos entre 0 y 300." },
+      proactiveTrigger: { invalid: "Elige uno de los dos momentos de aparición." },
       brandUrl: {
         required: "Escribe el enlace de la firma.",
         invalid: "Usa una dirección https pública, sin usuario ni contraseña.",
@@ -1981,6 +1983,18 @@ export const es: Messages = {
         radius: "Redondeo de las esquinas",
         radii: { sm: "Pequeño", md: "Medio", lg: "Grande" },
       },
+      proactive: {
+        title: "Burbuja proactiva",
+        enabled: "Mostrar la burbuja proactiva",
+        enabledHelp:
+          "Muestra un mensaje junto al lanzador antes de que el visitante abra el chat. Desactivada por defecto y se muestra una sola vez por página.",
+        trigger: "Cuándo aparece",
+        triggers: { after_delay: "Tras un retraso", idle: "Tras inactividad" },
+        triggerHelp:
+          "Tras un retraso: pasados los segundos desde que el chat aparece en la página. Tras inactividad: pasados los segundos sin tocar, escribir ni desplazar la página; cada interacción reinicia la cuenta. Si la pestaña se oculta, la cuenta vuelve a empezar al mostrarla.",
+        delay: "Retraso (segundos)",
+        delayHelp: "Un número entero de 0 a 300. Por defecto, 10.",
+      },
       images: {
         title: "Imágenes",
         help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG. El widget muestra el avatar; si no hay, el logo; y sin ninguno, la inicial del nombre visible.",
@@ -2029,6 +2043,8 @@ export const es: Messages = {
         inputPlaceholderHelp: "La pista que se ve en la caja del mensaje mientras está vacía. Vacío: usa el texto por defecto del idioma.",
         launcherLabel: "Nombre del botón del chat",
         launcherLabelHelp: "Lo que anuncian los lectores de pantalla en el botón que abre el chat; no se ve escrito. Vacío: usa el texto por defecto del idioma.",
+        proactiveMessage: "Mensaje de la burbuja proactiva",
+        proactiveMessageHelp: "Texto que ofrece abrir el chat junto al lanzador. Vacío: usa el texto por defecto del idioma.",
       },
       poweredBy: {
         title: "Funciona con",

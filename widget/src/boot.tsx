@@ -53,7 +53,7 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   const store = createSessionStore(appearanceId);
   // Only a conversation the visitor opened in this tab has an entry. The language picked in it goes first;
   // if the bot no longer offers it, the server goes on to the page's and the browser's.
-  const picked = store.read()?.language;
+  const picked = store.peek()?.language;
   let config;
   try {
     config = await api.config(appearanceId, languageCandidates([picked, ...requestedLanguages(doc)]));
