@@ -1,0 +1,66 @@
+# Ingest API
+
+Automations such as n8n or Make can add or replace a bot's knowledge documents and update its catalogue without signing in to the panel. The credentials follow the [alerts key](alerts.md) pattern: one key per client, created by the administrator in the client page's **API** tab, shown once and sent in `Authorization: Bearer <key>`. The API is server to server: no cookies, no CORS, and it is off until a key exists. An archived client's key is refused until the client is restored.
+
+Never put the key in a URL. A revoked key stops working at once; regenerating it invalidates the old one. Only the key's prefix and dates are shown in the panel, and the key never reaches logs.
+
+Everything you send here is content the assistant can show to visitors and the client's users can see in the panel: do not send personal data you do not need.
+
+## Responses and limits
+
+Every answer has `Cache-Control: no-store` and no CORS headers. Requests are limited to 120 per minute per key; past that the answer is `429 { "error": "rate_limited" }` with `Retry-After`. The limit is per credential, not per visitor or per bot.
+
+| Answer | Body | When |
+|---|---|---|
+| `202` | `{ "id": "<uuid>" }` | A document was accepted (documents endpoint) |
+| `200` | `{ "inserted", "updated", "unchanged", "deleted", "ignored", "durationMs" }` | A catalogue import was applied |
+| `400` | `{ "error": "invalid_body", "fields": { "<field>": "required" \| "invalid" \| "too_long" \| "unknown" } }` | The body is not valid JSON/multipart or a field is missing, of the wrong type, too long or unknown. A body that cannot be parsed is `fields: { "input": "invalid" }` |
+| `401` | `{ "error": "unauthorized" }` + `WWW-Authenticate: Bearer` | Missing, malformed, unknown or revoked key, or an archived client. Always the same answer |
+| `405` | `{ "error": "method_not_allowed" }` + `Allow: POST` | Any method other than `POST` |
+| `408` | `{ "error": "timeout" }` | The body did not arrive within 60 seconds |
+| `409` | `{ "error": "extraction_busy" \| "catalogue_busy" \| "stale_import" \| "import_expired" }` | Another upload or import holds a shared place or the bot's lock; repeat the whole request after a moment |
+| `413` | `{ "error": "too_large" }` | The body is over its cap (multipart: 20 MiB + 64 KiB; JSON text: 2 MiB) or the file/text is over its type's limit |
+| `422` | `{ "error": "<code>" }` | The bot does not exist or is not this client's (`bot_not_found`), or the document/file was refused (see each endpoint) |
+| `429` | `{ "error": "rate_limited" }` + `Retry-After`, or `{ "error": "too_many_queued" }` | Too many requests in a minute, or the key already has 20 PDF/DOCX files queued |
+| `500` | `{ "error": "internal" }` | An unexpected server failure; retry later |
+
+The checks run in this order: method, key and client, the key's rate, declared size, upload place and reception turn, body with its 60-second deadline, body shape, the bot, then the command. Nothing of the key or body is logged.
+
+## Documents
+
+`POST <BUBBLECHAT_PUBLIC_URL>/api/ingest/documents` adds a document to one bot's knowledge, replacing by name if a document with the same name exists. The old version keeps answering until the new one is ready; if the new one fails, the old one stays. This is the same replacement rule as the panel.
+
+Two content types are accepted:
+
+### File (`multipart/form-data`)
+
+Fields:
+
+| Field | Required | Rule |
+|---|---|---|
+| `botId` | yes | uuid of a bot of the client |
+| `file` | yes | `.txt`, `.md`, `.pdf` or `.docx`, up to 20 MiB in the request envelope; type-specific limits apply as in the panel (`.txt`/`.md` 2 MB, PDF 20 MB and 300 pages, DOCX 10 MB) |
+| `name` | no | document name (up to 200 characters after cleaning); defaults to the file name. The type still comes from the file name |
+
+`.txt` and `.md` files are read in the request; a PDF or DOCX is stored as **queued** and the extraction queue reads it as its turn comes (two at a time in the instance). Only the shape checks and `unsupported_type`, `docx_rejected` or `too_large` are answered in the request for PDF/DOCX; `too_many_pages`, `encrypted`, `no_text`, `too_much_text`, `extraction_failed` and `extraction_timeout` appear later in the document's state in the panel. A key may have at most 20 PDF/DOCX files waiting in the queue at once (`429 too_many_queued`); text files and pasted text do not count, and neither the panel users' files nor other keys count against that key.
+
+### Pasted text (`application/json`)
+
+Strict JSON object, up to 2 MiB:
+
+```json
+{
+  "botId": "0b6d4a52-8c43-4d36-9a35-2f1e8f1b7c11",
+  "name": "Returns policy",
+  "text": "Returns are accepted within thirty days of delivery..."
+}
+```
+
+`botId`, `name` and `text` are required strings; `text` is limited to 200,000 characters (`413 too_large` beyond that). No other field is accepted.
+
+### n8n example
+
+1. Add an **HTTP Request** node with method `POST` and URL `https://chat.example.com/api/ingest/documents`.
+2. Authentication: *Generic credential type* → **Header Auth**, name `Authorization`, value `Bearer <key>`.
+3. For a file, send body `Form-Data` with fields `botId` (the bot id) and `file` (the binary item, file name kept or overridden with `name`). For text, send body `JSON` with `botId`, `name` and `text`; building it with `JSON.stringify` keeps quotes in a page's text from breaking the JSON.
+

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 
 import { alertKeyStatus, alertSummaries, createAlertKey, getAlert, regenerateAlertKey } from "@/cores/alerts";
+import { createIngestKey, ingestKeyStatus, regenerateIngestKey } from "@/cores/ingest";
 import { analyticsSettings, analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses, unansweredQuestions } from "@/cores/analytics";
 import { countUsers, createClientUser, createMcpToken, listMcpTokens, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
@@ -1138,6 +1139,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "alerts.alertKeyStatus", call: (scope) => alertKeyStatus(scope, randomUUID()) },
   { name: "alerts.getAlert", call: (scope) => getAlert(scope, randomUUID()) },
   { name: "alerts.alertSummaries", call: (scope) => alertSummaries(scope, [randomUUID()]) },
+  // The placeholder client has no ingest key: the admin gets NotFoundError or nothing, and nothing is written.
+  { name: "ingest.createIngestKey", call: (scope) => createIngestKey(scope, randomUUID()) },
+  { name: "ingest.regenerateIngestKey", call: (scope) => regenerateIngestKey(scope, randomUUID()) },
+  { name: "ingest.ingestKeyStatus", call: (scope) => ingestKeyStatus(scope, randomUUID()) },
   { name: "analytics.analyticsSettings", call: (scope) => analyticsSettings(scope) },
   {
     name: "access.createClientUser",
@@ -1282,6 +1287,7 @@ const provedBy = ({ file, test }: { file: string; test: string }) => `proved by 
 export const scopedExempt: Record<string, string> = {
   "alerts.deleteAlert": "admin-only (assertAdmin): deletes one alert; returns nothing",
   "alerts.revokeAlertKey": "admin-only (assertAdmin): revokes a client's alerts key; returns nothing",
+  "ingest.revokeIngestKey": "admin-only (assertAdmin): revokes a client's ingest key; returns nothing",
   "analytics.setAnalyticsSettings": "admin-only (assertAdmin): sets the analysis model, its provider and the idle minutes; returns nothing",
   "access.disableUser": "admin-only (assertAdmin): blocks one client user and ends their sessions; returns nothing",
   "access.enableUser": "admin-only (assertAdmin): unblocks one client user; returns nothing",
