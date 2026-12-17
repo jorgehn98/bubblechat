@@ -135,7 +135,7 @@ Se ven en la galería `/dev/ui` («Componentes y estados» y sus plantillas).
 - **Privacidad, primera capa:** antes del primer mensaje, arriba del cuerpo: responsable, finalidad y enlace a la política completa. Se queda al principio del historial.
 - **Firma «Funciona con»:** marca de 12 px + nombre de la instancia en mono, `--bc-text-micro`, texto 3, centrada al pie. En una instancia con marca blanca muestra el nombre y la marca de esa instancia. Se configura por apariencia: heredada de la instancia, sobrescrita u oculta (§16).
 - **Mensajes:** los del asistente en superficie 2 con la esquina inferior izquierda recta (`--bc-radius-tail`); los del visitante en el relleno del abrigo con la esquina inferior derecha recta.
-- **Lanzador:** burbuja de `--bc-launcher` con la esquina recta abajo a la izquierda, icono de chat; abierto, cambia a una flecha hacia abajo. Sin globos de saludo automáticos, sin contadores que laten.
+- **Lanzador:** burbuja de `--bc-launcher` con la esquina recta abajo a la izquierda, icono de chat; abierto, cambia a una flecha hacia abajo. Sin globos de saludo automáticos por defecto ni contadores que laten. La **burbuja proactiva** es opcional por apariencia, desactivada por defecto: un mensaje junto al lanzador que aparece una sola vez por página, tras un retraso o tras inactividad (0–300 s), con botón para abrir el chat y botón hermano para cerrarla. Usa los tokens del widget (`--w-bg`, `--w-border`, `--w-text-1`, `--w-text-2`, `--w-surface`, `--bc-shadow-float`), respeta el movimiento reducido y no reaparece tras cerrarla o abrir el chat.
 - **Tamaño:** `--bc-widget-w` × hasta `--bc-widget-h`, radio `--bc-radius-lg`, sombra `--bc-shadow-float`, capa `--bc-z-widget`. Vive en Shadow DOM: no hereda nada de la web anfitriona. En pantallas estrechas o bajas ocupa la pantalla (§13).
 - El widget sigue el tema que declare el bot (claro por defecto). No aplica el suelo de luz del panel, porque el abrigo es la marca del cliente.
 
@@ -217,7 +217,7 @@ Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 - Texto por debajo de 4,5:1, incluido en el tema oscuro y con cualquier acento de la tabla de pruebas.
 - Un `h1` que saluda; KPIs dentro de tarjetas con iconos en círculos; un «+12 %» verde sin base; deltas «+0» en verde.
 - Una barra lateral oscura o de color; un hueco entre la navegación y la persona; tarjetas de una fila con bordes inferiores distintos.
-- El widget sin línea de IA, sin primera capa de privacidad, con la firma quitada por espacio o con un saludo que salta solo.
+- El widget sin línea de IA, sin primera capa de privacidad, con la firma quitada por espacio o con una burbuja proactiva que se muestre sin activarla, se repita o no se pueda cerrar.
 - El ojo redibujado a mano o sustituido por un ojo genérico; la marca con dos colores; la C acentuada en un nombre de marca blanca.
 - Desglose de costes visible para un usuario de cliente.
 - Animaciones en bucle, rebotes, elevación de tarjetas, glow, cristal o degradados cian–morado.

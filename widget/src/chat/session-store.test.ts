@@ -36,6 +36,45 @@ describe("session store", () => {
     expect(createSessionStore("app_1").read()?.language).toBe("it");
   });
 
+  it("peeks without writing or clearing and hides an expired entry until read cleans it on open", () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ token: "tok_old", expiresAt: "2000-01-01T00:00:00Z", language: "fr" }));
+    const store = createSessionStore("app_1");
+
+    expect(store.peek()).toBeNull();
+    expect(store.read()).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it.each([
+    ["an empty token", { token: "", expiresAt: null }],
+    ["an invalid expiry date", { token: "tok_1", expiresAt: "not-a-date" }],
+  ])("does not count %s as a session and leaves the entry untouched", (_, entry) => {
+    sessionStorage.setItem(KEY, JSON.stringify(entry));
+    const store = createSessionStore("app_1");
+
+    expect(store.peek()).toBeNull();
+    expect(store.read()).toBeNull();
+    expect(sessionStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it("accepts a token without expiry as a session", () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ token: "tok_1", expiresAt: null }));
+    expect(createSessionStore("app_1").peek()).toEqual({ token: "tok_1", expiresAt: null });
+  });
+
+  it("peeks a valid entry without writing and ignores a corrupt one", () => {
+    const entry = { token: "tok_1", expiresAt: "2099-01-01T00:00:00Z", language: "fr" };
+    sessionStorage.setItem(KEY, JSON.stringify(entry));
+    const store = createSessionStore("app_1");
+
+    expect(store.peek()).toEqual(entry);
+    expect(stored()).toEqual(entry);
+
+    sessionStorage.setItem(KEY, "{not json");
+    expect(store.peek()).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBe("{not json");
+  });
+
   it("keeps the picked language for the session that replaces an expired one", () => {
     const store = createSessionStore("app_1");
     store.write({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z" });

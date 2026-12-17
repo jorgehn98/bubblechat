@@ -17,6 +17,7 @@ const source = (change: Partial<PublicSource> = {}): PublicSource => ({
   languages: ["es", "en"],
   defaultLanguage: "es",
   texts: initialTexts(),
+  proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
   poweredBy: { mode: "inherit", name: null, url: null },
   imageVersions: { logo: null, avatar: null },
   imageHosts: [],
@@ -98,10 +99,12 @@ describe("toPublicConfig", () => {
         privacyFirstLayer: defaultTexts.en.stored.privacy,
         welcome: defaultTexts.en.stored.welcome,
         inputPlaceholder: "Type your message…",
+        proactiveMessage: "Hi, need any help?",
         buttons: [],
       },
       imageHosts: [],
       feedbackEnabled: false,
+      proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
       poweredBy: { show: true, label: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" },
     });
   });
@@ -156,6 +159,7 @@ describe("toPublicConfig", () => {
       privacyFirstLayer: defaultTexts.de.stored.privacy,
       welcome: defaultTexts.de.stored.welcome,
       inputPlaceholder: defaultTexts.de.inputPlaceholder,
+      proactiveMessage: defaultTexts.de.proactiveMessage,
       buttons: [],
     });
   });
@@ -164,6 +168,25 @@ describe("toPublicConfig", () => {
     const texts = { it: { ...initialTexts().it, welcome: "Benvenuto da Acme" } };
     const config = toPublicConfig(source({ languages: ["es", "it"], texts }), DEFAULTS, "it", PUBLIC_URL);
     expect(config.texts.welcome).toBe("Benvenuto da Acme");
+  });
+
+  it("serves the proactive bubble configuration and the message per language, falling back to the shipped text", () => {
+    const texts = initialTexts();
+    texts.fr.proactiveMessage = "  Besoin d’aide ?  ";
+    const config = toPublicConfig(
+      source({ languages: ["es", "fr"], proactive: { enabled: true, trigger: "idle", delaySeconds: 45 }, texts }),
+      DEFAULTS,
+      "fr",
+      PUBLIC_URL,
+    );
+    expect(config.proactive).toEqual({ enabled: true, trigger: "idle", delaySeconds: 45 });
+    expect(config.texts.proactiveMessage).toBe("Besoin d’aide ?");
+    expect(toPublicConfig(source({ languages: ["es", "de"], texts: { es: initialTexts().es } }), DEFAULTS, "de", PUBLIC_URL).texts.proactiveMessage).toBe(
+      defaultTexts.de.proactiveMessage,
+    );
+    const blank = initialTexts();
+    blank.es.proactiveMessage = "   ";
+    expect(toPublicConfig(source({ texts: blank }), DEFAULTS, "es", PUBLIC_URL).texts.proactiveMessage).toBe(defaultTexts.es.proactiveMessage);
   });
 
   it("serves the launcher label and the input placeholder of the language, trimmed, or its defaults when empty", () => {

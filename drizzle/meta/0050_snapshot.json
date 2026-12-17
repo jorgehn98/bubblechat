@@ -1,6 +1,6 @@
 {
-  "id": "9bd65b43-61d7-43ba-bc29-a823e5277002",
-  "prevId": "763cd337-0af4-4e9f-81ed-7042f097a1f6",
+  "id": "1bb94f3f-a7db-4e86-b14c-9589833ef560",
+  "prevId": "b77a62c2-baf2-4a4e-8ade-32fa92ac9b54",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1203,6 +1203,27 @@
           "notNull": true,
           "default": "'lg'"
         },
+        "proactive_enabled": {
+          "name": "proactive_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "proactive_trigger": {
+          "name": "proactive_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'after_delay'"
+        },
+        "proactive_delay_seconds": {
+          "name": "proactive_delay_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
         "texts": {
           "name": "texts",
           "type": "jsonb",
@@ -1300,6 +1321,14 @@
         "app_appearances_radius_check": {
           "name": "app_appearances_radius_check",
           "value": "\"app_appearances\".\"radius\" in ('sm', 'md', 'lg')"
+        },
+        "app_appearances_proactive_trigger_check": {
+          "name": "app_appearances_proactive_trigger_check",
+          "value": "\"app_appearances\".\"proactive_trigger\" in ('after_delay', 'idle')"
+        },
+        "app_appearances_proactive_delay_seconds_check": {
+          "name": "app_appearances_proactive_delay_seconds_check",
+          "value": "\"app_appearances\".\"proactive_delay_seconds\" between 0 and 300"
         },
         "app_appearances_powered_by_mode_check": {
           "name": "app_appearances_powered_by_mode_check",
@@ -3123,24 +3152,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "ref": {
-          "name": "ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "feedback": {
-          "name": "feedback",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "feedback_at": {
-          "name": "feedback_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -3161,28 +3172,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "cnv_messages_conversation_ref_key": {
-          "name": "cnv_messages_conversation_ref_key",
-          "columns": [
-            {
-              "expression": "conversation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"cnv_messages\".\"ref\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3218,14 +3207,6 @@
         "cnv_messages_user_text_check": {
           "name": "cnv_messages_user_text_check",
           "value": "\"cnv_messages\".\"role\" <> 'user' or char_length(\"cnv_messages\".\"text\") <= 2000"
-        },
-        "cnv_messages_ref_check": {
-          "name": "cnv_messages_ref_check",
-          "value": "\"cnv_messages\".\"ref\" is null or (\"cnv_messages\".\"role\" = 'assistant' and \"cnv_messages\".\"ref\" ~ '^[A-Za-z0-9_-]{32}$')"
-        },
-        "cnv_messages_feedback_check": {
-          "name": "cnv_messages_feedback_check",
-          "value": "(\"cnv_messages\".\"feedback\" is null) = (\"cnv_messages\".\"feedback_at\" is null) and (\"cnv_messages\".\"feedback\" is null or (\"cnv_messages\".\"role\" = 'assistant' and \"cnv_messages\".\"feedback\" in ('positive', 'negative')))"
         }
       },
       "isRLSEnabled": false

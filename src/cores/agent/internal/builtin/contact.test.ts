@@ -72,7 +72,7 @@ const rules = (contactPhone: boolean, externalPersonalData = false) =>
 describe("the contact tools and rules of a turn do not depend on whether the notice was shown (MDL-D26)", () => {
   const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
   const offered = (shownBefore: boolean, fields = form) =>
-    contactTools(turn, fields, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).map(({ name, description, inputSchema }) => ({ name, description, input: z.toJSONSchema(inputSchema as z.ZodType) }));
+    contactTools(turn, fields, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).tools.map(({ name, description, inputSchema }) => ({ name, description, input: z.toJSONSchema(inputSchema as z.ZodType) }));
 
   it("offers the same two tools, described the same, before and after the notice: they are part of the prefix the provider caches", () => {
     const before = offered(false);

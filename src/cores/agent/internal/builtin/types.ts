@@ -26,4 +26,9 @@ export interface TurnTools {
    * agent marks the conversation as having shown it only once the stored answer holds notice.appended() (AGT-D13).
    */
   notice?: NoticeGate;
+  /**
+   * Present when the contact tools are offered: whether a capture of the turn created the conversation's lead (AGT-D20).
+   * Read once the model's call is over; a capture that outlived the bot's tool timeout counts only if it ended by then.
+   */
+  contactCreated?: () => boolean;
 }
