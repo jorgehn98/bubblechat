@@ -137,9 +137,10 @@
   bottom: calc(var(--w-edge) + var(--bc-launcher) + var(--bc-space-3));
   right: var(--w-edge);
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--bc-space-1);
   max-width: min(calc(var(--bc-widget-w) * 0.78), calc(100vw - 2 * var(--w-edge)));
+  max-height: calc(100dvh - var(--w-edge) - var(--bc-launcher) - var(--bc-space-3) - var(--w-edge));
   padding: var(--bc-space-2) var(--bc-space-2) var(--bc-space-2) var(--bc-space-3);
   background: var(--w-bg);
   color: var(--w-text-1);
@@ -152,7 +153,10 @@
 .w-pro-open {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--bc-row-h);
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0;
   border: 0;
   border-radius: var(--bc-radius-sm);
@@ -166,6 +170,7 @@
 }
 .w-pro-x {
   flex: none;
+  align-self: flex-start;
   width: var(--bc-row-h);
   height: var(--bc-row-h);
   border: 0;
@@ -493,7 +498,6 @@
 @media (width < 480px) {
   .w-head { padding: var(--bc-space-3) var(--bc-space-2) var(--bc-space-3) var(--bc-gutter-phone); }
   .w-x, .w-new, .w-lang-button { width: var(--bc-touch); height: var(--bc-touch); }
-  .w-pro-open { min-height: var(--bc-touch); }
   .w-pro-x { width: var(--bc-touch); height: var(--bc-touch); }
   .w-lang-menu button { min-height: var(--bc-touch); font-size: var(--bc-text-base); }
   .w-body { padding: var(--bc-gutter-phone); font-size: var(--bc-text-base); }

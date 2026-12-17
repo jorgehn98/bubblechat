@@ -1989,7 +1989,7 @@ export const en = {
         trigger: "When it appears",
         triggers: { after_delay: "After a delay", idle: "After inactivity" },
         triggerHelp:
-          "After a delay: once the seconds since the page loads have passed. After inactivity: once the seconds without touching, typing or scrolling the page have passed; every interaction restarts the count.",
+          "After a delay: once the seconds since the chat appears on the page have passed. After inactivity: once the seconds without touching, typing or scrolling the page have passed; every interaction restarts the count. If the tab is hidden, the count restarts when it is shown again.",
         delay: "Delay (seconds)",
         delayHelp: "A whole number from 0 to 300. Default: 10.",
       },

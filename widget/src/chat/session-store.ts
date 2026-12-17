@@ -21,9 +21,20 @@ export function createSessionStore(appearanceId: string) {
     }
   }
 
+  /** A session that can be used: a non-empty token and no expiry, or a valid future expiry date. */
+  function usable(session: StoredSession | null): StoredSession | null {
+    if (!session) return null;
+    if (typeof session.token !== "string" || session.token.trim() === "") return null;
+    if (session.expiresAt === null) return session;
+    if (typeof session.expiresAt !== "string") return null;
+    const expires = Date.parse(session.expiresAt);
+    return Number.isFinite(expires) && expires > Date.now() ? session : null;
+  }
+
   /**
-   * The stored session if it is valid, without writing or clearing anything. An expired entry is invisible
-   * here and is only cleaned when the visitor opens the chat (read); blocked storage falls back to memory.
+   * The stored session if it is valid, without writing or clearing anything. An empty token, an invalid or
+   * expired date is invisible here and is only cleaned when the visitor opens the chat (read); blocked storage
+   * falls back to memory.
    */
   function peek(): StoredSession | null {
     let session = memory;
@@ -37,8 +48,7 @@ export function createSessionStore(appearanceId: string) {
     } catch {
       // Blocked storage or a corrupt entry: fall back to memory.
     }
-    if (session?.expiresAt && Date.parse(session.expiresAt) <= Date.now()) return null;
-    return session;
+    return usable(session);
   }
 
   /** The stored session, cleaning an expired entry; called when the chat is opened. */
@@ -49,7 +59,13 @@ export function createSessionStore(appearanceId: string) {
     try {
       const raw = sessionStorage.getItem(key);
       const parsed = raw ? (JSON.parse(raw) as Partial<StoredSession> | null) : null;
-      expired = typeof parsed?.token === "string" && !!parsed.expiresAt && Date.parse(parsed.expiresAt) <= Date.now();
+      const expires = typeof parsed?.expiresAt === "string" ? Date.parse(parsed.expiresAt) : Number.NaN;
+      expired =
+        typeof parsed?.token === "string" &&
+        parsed.token.trim() !== "" &&
+        typeof parsed.expiresAt === "string" &&
+        Number.isFinite(expires) &&
+        expires <= Date.now();
     } catch {
       // Blocked storage or a corrupt entry: leave it rather than writing before the chat opens.
     }

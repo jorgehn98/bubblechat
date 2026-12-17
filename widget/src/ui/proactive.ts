@@ -5,7 +5,7 @@ export type ProactivePlan = { trigger: "after_delay" | "idle"; delaySeconds: num
 
 /** A usable proactive configuration: enabled, known trigger, whole 0–300 s and a non-empty message. */
 export function proactivePlan(config: ProactiveConfig | undefined, message: string | undefined): ProactivePlan | undefined {
-  if (!config?.enabled) return undefined;
+  if (config?.enabled !== true) return undefined;
   if (config.trigger !== "after_delay" && config.trigger !== "idle") return undefined;
   if (!Number.isInteger(config.delaySeconds) || config.delaySeconds < 0 || config.delaySeconds > 300) return undefined;
   const text = typeof message === "string" ? message.trim() : "";

@@ -67,6 +67,23 @@ describe("AppearanceEditorTemplate proactive bubble", () => {
     expect(html).toContain(c.texts.copy.proactiveMessageHelp);
   });
 
+  it("shows the trigger error next to its radio group and the delay error next to its field", () => {
+    const triggerError = "Elige uno de los dos momentos de aparición.";
+    const delayError = "Escribe un número entero de segundos entre 0 y 300.";
+    const html = render(appearance, {
+      errors: { "proactive.trigger": triggerError, "proactive.delaySeconds": delayError },
+    });
+    expect(html).toContain(triggerError);
+    expect(html).toContain(delayError);
+    const describedBy = /<fieldset[^>]*aria-describedby="([^"]+)"[^>]*>/.exec(html)?.[1];
+    expect(describedBy).toBeTruthy();
+    expect(html).toMatch(new RegExp(`<p id="${describedBy}"[^>]*>.*?${triggerError}`, "s"));
+    expect(html).toMatch(/<fieldset[^>]*aria-invalid="true"[^>]*>.*?name="proactive\.trigger"/s);
+    const delay = input(html, "proactive.delaySeconds");
+    expect(delay).toContain('aria-invalid="true"');
+    expect(delay).toMatch(new RegExp(`aria-describedby="[^"]+"`));
+  });
+
   it("shows the edited proactive message in the language field", () => {
     const html = render({
       ...appearance,

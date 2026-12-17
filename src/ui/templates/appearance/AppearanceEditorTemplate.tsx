@@ -9,6 +9,7 @@ import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
 import { CopyButton } from "../../controls/CopyButton";
 import { Field } from "../../controls/Field";
+import fieldStyles from "../../controls/field.module.css";
 import { FileInput } from "../../controls/FileInput";
 import type { FileInputTexts } from "../../controls/FileInput";
 import { IconButton } from "../../controls/IconButton";
@@ -477,6 +478,7 @@ export function AppearanceEditorTemplate({
                 value={values.proactive.trigger}
                 options={(["after_delay", "idle"] as const).map((v) => ({ value: v, label: texts.proactive.triggers[v] }))}
                 onChange={(trigger) => set("proactive", { ...values.proactive, trigger })}
+                error={errors?.["proactive.trigger"]}
               />
               <p className={styles.help}>{texts.proactive.triggerHelp}</p>
               <Field label={texts.proactive.delay} help={texts.proactive.delayHelp} error={errors?.["proactive.delaySeconds"]}>
@@ -591,6 +593,7 @@ function Choice<T extends string>({
   value,
   options,
   onChange,
+  error,
 }: {
   legend: ReactNode;
   legendHidden?: boolean;
@@ -598,9 +601,16 @@ function Choice<T extends string>({
   value: T;
   options: Array<{ value: T; label: ReactNode }>;
   onChange: (value: T) => void;
+  error?: string;
 }) {
+  const errorId = useId();
+  const invalid = error !== undefined;
   return (
-    <fieldset className={styles.choice}>
+    <fieldset
+      className={cx(styles.choice, invalid && fieldStyles.invalid)}
+      aria-describedby={invalid ? errorId : undefined}
+      aria-invalid={invalid || undefined}
+    >
       <legend className={legendHidden ? "bc-sr-only" : styles.label}>{legend}</legend>
       <span className={seg.options}>
         {options.map((o) => (
@@ -617,6 +627,12 @@ function Choice<T extends string>({
           </label>
         ))}
       </span>
+      {invalid && (
+        <p id={errorId} className={fieldStyles.message}>
+          <Icon name="alert" size="sm" />
+          <span>{error}</span>
+        </p>
+      )}
     </fieldset>
   );
 }

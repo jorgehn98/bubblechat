@@ -1991,7 +1991,7 @@ export const es: Messages = {
         trigger: "Cuándo aparece",
         triggers: { after_delay: "Tras un retraso", idle: "Tras inactividad" },
         triggerHelp:
-          "Tras un retraso: pasados los segundos desde que carga la página. Tras inactividad: pasados los segundos sin tocar, escribir ni desplazar la página; cada interacción reinicia la cuenta.",
+          "Tras un retraso: pasados los segundos desde que el chat aparece en la página. Tras inactividad: pasados los segundos sin tocar, escribir ni desplazar la página; cada interacción reinicia la cuenta. Si la pestaña se oculta, la cuenta vuelve a empezar al mostrarla.",
         delay: "Retraso (segundos)",
         delayHelp: "Un número entero de 0 a 300. Por defecto, 10.",
       },

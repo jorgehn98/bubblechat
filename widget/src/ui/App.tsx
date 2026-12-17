@@ -31,13 +31,15 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
   const [open, setOpen] = useState(false);
   // Once the visitor opens the chat or dismisses the bubble it never returns in this mounted widget.
   const [bubbleDone, setBubbleDone] = useState(false);
+  // A session stored in the tab means the visitor opened the chat there; any new one comes from opening it.
+  const [hasSession] = useState(() => store.peek() !== null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const showProactive = useProactive({
     config: config.proactive,
     message: config.texts.proactiveMessage,
     statusActive: config.status.state === "active",
-    hasSession: store.peek() !== null,
+    hasSession,
     consumed: bubbleDone || open,
   });
 
@@ -141,9 +143,10 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
       {showProactive && !open && !bubbleDone && (
         <ProactiveBubble message={config.texts.proactiveMessage.trim()} t={t} onOpen={openChat} onDismiss={dismissBubble} />
       )}
-      <output class="sr-only w-pro-live" aria-live="polite">
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div class="sr-only w-pro-live" role="status" aria-live="polite">
         {showProactive && !open && !bubbleDone ? config.texts.proactiveMessage.trim() : ""}
-      </output>
+      </div>
       <button
         ref={launcherRef}
         class="launcher"

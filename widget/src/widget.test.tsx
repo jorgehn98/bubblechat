@@ -1539,6 +1539,8 @@ describe("proactive bubble", () => {
     ["a delay over 300", () => proactiveConfig({ delaySeconds: 301 })],
     ["a fractional delay", () => proactiveConfig({ delaySeconds: 1.5 })],
     ["a blank message", () => proactiveConfig({}, "   ")],
+    ["enabled as the string false", () => proactiveConfig({ enabled: "false" as never })],
+    ["enabled as one", () => proactiveConfig({ enabled: 1 as never })],
   ])("treats %s as disabled", async (_, config) => {
     routes["GET config"] = () => json(config());
     await mountWithTimers();
@@ -1618,7 +1620,7 @@ describe("proactive bubble", () => {
     expect(bubbleRoot()).not.toBeNull();
   });
 
-  it("with zero seconds appears asynchronously after the launcher paints", async () => {
+  it("with zero seconds appears asynchronously after the launcher is mounted", async () => {
     routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 0 }));
     await mountWithTimers();
     expect(launcher()).not.toBeNull();
@@ -1697,6 +1699,20 @@ describe("proactive bubble", () => {
     expect(bubbleRoot()).toBeNull();
   });
 
+  it.each([
+    ["an empty token", { token: "", expiresAt: null }],
+    ["an invalid expiry date", { token: "tok_broken", expiresAt: "not-a-date" }],
+  ])("ignores a stored entry with %s when deciding the bubble, without touching it", async (_, entry) => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(entry));
+    const writes = recordStorageWrites();
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 1 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bubbleRoot()).not.toBeNull();
+    expect(writes).toEqual([]);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null")).toEqual(entry);
+  });
+
   it("does not show when a valid session is already stored, and writes nothing before opening", async () => {
     const entry = { token: "tok_saved", expiresAt: "2099-01-01T00:00:00Z", language: "es" };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(entry));
@@ -1730,11 +1746,27 @@ describe("proactive bubble", () => {
   });
 
   it("clears its timer and listeners when the host is unmounted", async () => {
-    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }));
+    routes["GET config"] = () => json(proactiveConfig({ trigger: "idle", delaySeconds: 2 }));
     await mountWithTimers();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    const documentRemove = vi.spyOn(document, "removeEventListener");
+    const windowRemove = vi.spyOn(window, "removeEventListener");
     const host = document.querySelector(HOST_TAG);
     host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    // Preact runs unmount effects after the commit, in a later paint turn; let it run without reaching the 2 s bubble.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(0);
+    for (const type of ["pointerdown", "keydown", "scroll", "wheel", "touchstart"]) {
+      expect(documentRemove).toHaveBeenCalledWith(type, expect.any(Function), true);
+      expect(windowRemove).toHaveBeenCalledWith(type, expect.any(Function), true);
+    }
+    expect(documentRemove).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
     expect(bubbleRoot()).toBeNull();
+    documentRemove.mockRestore();
+    windowRemove.mockRestore();
     await vi.advanceTimersByTimeAsync(5000);
     expect(host?.shadowRoot?.childNodes).toHaveLength(0);
   });
