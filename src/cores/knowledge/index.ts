@@ -1,4 +1,4 @@
-export { addFile, addText, deleteDocument, retryDocument, setAgentEnabled } from "./internal/add";
+export { addFile, addFileForIngest, addText, addTextForIngest, deleteDocument, retryDocument, setAgentEnabled } from "./internal/add";
 export {
   AddDocumentError,
   isExtractionError,

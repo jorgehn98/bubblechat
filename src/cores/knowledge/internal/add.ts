@@ -1,9 +1,20 @@
 import { and, count, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { record as audit } from "@/platform/audit";
+import { record as audit, type AuditActor } from "@/platform/audit";
 import { getDb } from "@/platform/db";
-import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
+import {
+  actorOf,
+  assertAdmin,
+  ConflictError,
+  InvalidInputError,
+  isUuid,
+  NotFoundError,
+  parseInput,
+  type AdminScope,
+  type ClientCredential,
+  type Scope,
+} from "@/platform/domain";
 
 import { knoChunks, knoDocuments, knoSettings, knoUploads } from "../schema";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
@@ -11,7 +22,7 @@ import { sendExtract } from "./extraction";
 import { extractFile, prepareText, screenFile, type ExtractedDocument } from "./extract/extract";
 import { markFailed, queueIngest } from "./ingest";
 import { QUEUED_PER_USER } from "./limits";
-import { guarded, lockBot, staleBefore, visibleBot } from "./store";
+import { guarded, lockBot, staleBefore, visibleBot, visibleBotOf } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 import { queueVacuum } from "./vacuum";
 
@@ -23,17 +34,30 @@ const nameSchema = z
   .pipe(z.string().trim().min(1, "required").max(KNOWLEDGE_LIMITS.nameChars, "too_long"));
 
 const textInputSchema = z.strictObject({ botId: z.string().max(128), name: nameSchema, text: z.string() });
-const fileInputSchema = z.strictObject({
-  botId: z.string().max(128),
-  file: z.strictObject({ name: z.string().max(1_000), bytes: z.instanceof(Uint8Array) }),
-});
+const filePayloadSchema = z.strictObject({ name: z.string().max(1_000), bytes: z.instanceof(Uint8Array) });
+const fileInputSchema = z.strictObject({ botId: z.string().max(128), file: filePayloadSchema });
+// The file name's length is checked after cleaning, by nameSchema, and reported under the file field (KNO-D15).
+const ingestFilePayloadSchema = z.strictObject({ name: z.string(), bytes: z.instanceof(Uint8Array) });
+const ingestFileInputSchema = z.strictObject({ botId: z.string().max(128), name: nameSchema.optional(), file: ingestFilePayloadSchema });
 
 const subject = (id: string, clientId: string) => ({ type: "knowledge_document", id, clientId });
+
+/** Who adds a document: a panel user or an ingest key. The author id is the queue bucket and created_by/_key. */
+type Author =
+  | { kind: "user"; id: string; actor: AuditActor }
+  | { kind: "key"; id: string; actor: AuditActor };
+
+const authorOfScope = (scope: Scope): Author => ({ kind: "user", id: scope.userId, actor: actorOf(scope) });
+const authorOfCredential = (credential: ClientCredential): Author => ({
+  kind: "key",
+  id: credential.keyId,
+  actor: { type: "system", id: credential.keyId },
+});
 
 async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<AddedDocument> {
   const { botId, name, text } = parseInput(textInputSchema, input);
   const owner = await visibleBot(scope, botId);
-  return create(scope, botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
+  return create(authorOfScope(scope), botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
 }
 
 async function addFileCommand(scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<AddedDocument> {
@@ -41,20 +65,57 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   // Only the last segment: browsers differ on whether the name carries a path.
   const name = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
   const owner = await visibleBot(scope, botId);
-  const type = screenFile(name, file.bytes);
+  return addFileWith(authorOfScope(scope), botId, owner.clientId, name, name, file.bytes);
+}
+
+async function addTextForIngestCommand(credential: ClientCredential, input: { botId: string; name: string; text: string }): Promise<AddedDocument> {
+  const { botId, name, text } = parseInput(textInputSchema, input);
+  const owner = await visibleBotOf(credential.clientId, botId);
+  return create(authorOfCredential(credential), botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
+}
+
+async function addFileForIngestCommand(
+  credential: ClientCredential,
+  input: { botId: string; name?: string; file: { name: string; bytes: Uint8Array } },
+): Promise<AddedDocument> {
+  const { botId, name, file } = parseInput(ingestFileInputSchema, input);
+  // The type and extraction come from the file's own name; the document name may be overridden.
+  let fileName: string;
+  try {
+    fileName = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
+  } catch (error) {
+    if (error instanceof InvalidInputError) {
+      const code = error.fields.input ?? Object.values(error.fields)[0] ?? "invalid";
+      throw new InvalidInputError({ file: code });
+    }
+    throw error;
+  }
+  const owner = await visibleBotOf(credential.clientId, botId);
+  return addFileWith(authorOfCredential(credential), botId, owner.clientId, name ?? fileName, fileName, file.bytes);
+}
+
+async function addFileWith(
+  author: Author,
+  botId: string,
+  clientId: string,
+  documentName: string,
+  typeFileName: string,
+  bytes: Uint8Array,
+): Promise<AddedDocument> {
+  const type = screenFile(typeFileName, bytes);
   if (type === "pdf" || type === "docx") {
-    return create(scope, botId, owner.clientId, {
-      name,
-      bytes: file.bytes.length,
+    return create(author, botId, clientId, {
+      name: documentName,
+      bytes: bytes.length,
       extracted: { type, text: "", pages: null, pageStarts: null, warnings: [] },
-      upload: file.bytes,
+      upload: bytes,
     });
   }
-  return create(scope, botId, owner.clientId, { name, bytes: file.bytes.length, extracted: await extractFile(name, file.bytes) });
+  return create(author, botId, clientId, { name: documentName, bytes: bytes.length, extracted: await extractFile(typeFileName, bytes) });
 }
 
 async function create(
-  scope: Scope,
+  author: Author,
   botId: string,
   clientId: string,
   { name, bytes, extracted, upload }: { name: string; bytes: number | null; extracted: ExtractedDocument; upload?: Uint8Array },
@@ -76,13 +137,19 @@ async function create(
 
     if (upload) {
       // Reading it takes a turn among the extractions of the instance (KNO-D2): the file is kept until then, so one
-      // user may have only so many waiting; the instance as a whole has no ceiling. Counted and inserted under a lock
-      // of the user, so that two uploads at once cannot both pass (the replaced versions are already gone).
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`kno_queued:${scope.userId}`}, 0))`);
+      // account or key may have only so many waiting; the instance as a whole has no ceiling. Counted and inserted
+      // under a lock of that author, so two uploads at once cannot both pass (the replaced versions are already gone).
+      const bucket = author.kind === "key" ? `kno_queued:ingest:${author.id}` : `kno_queued:${author.id}`;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${bucket}, 0))`);
       const [line] = await tx
         .select({ waiting: count() })
         .from(knoDocuments)
-        .where(and(eq(knoDocuments.status, "queued"), eq(knoDocuments.createdBy, scope.userId)));
+        .where(
+          and(
+            eq(knoDocuments.status, "queued"),
+            author.kind === "key" ? eq(knoDocuments.createdByKey, author.id) : eq(knoDocuments.createdBy, author.id),
+          ),
+        );
       if ((line?.waiting ?? 0) >= QUEUED_PER_USER) throw new AddDocumentError("too_many_queued");
     }
 
@@ -102,13 +169,14 @@ async function create(
         warnings: extracted.warnings,
         status: upload ? "queued" : "processing",
         replacesId: current?.id ?? null,
-        createdBy: scope.userId,
+        createdBy: author.kind === "user" ? author.id : null,
+        createdByKey: author.kind === "key" ? author.id : null,
       })
       .returning({ id: knoDocuments.id });
     if (!row) throw new Error("insert returned no row");
     if (upload) await tx.insert(knoUploads).values({ documentId: row.id, bytes: upload });
     await audit(
-      actorOf(scope),
+      author.actor,
       subject(row.id, clientId),
       { action: current ? "knowledge.replace_document" : "knowledge.add_document", fields: ["name", "type", "text"] },
       tx,
@@ -198,6 +266,16 @@ export const addText = (scope: Scope, input: { botId: string; name: string; text
  */
 export const addFile = (scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<AddedDocument> =>
   guarded(() => addFileCommand(scope, input));
+
+/** Adds pasted text for an ingest key (KNO-D15); the author is the key, never a panel user. */
+export const addTextForIngest = (credential: ClientCredential, input: { botId: string; name: string; text: string }): Promise<AddedDocument> =>
+  guarded(() => addTextForIngestCommand(credential, input));
+
+/** Adds a file for an ingest key (KNO-D15); `name` overrides the document name, the type comes from the file name. */
+export const addFileForIngest = (
+  credential: ClientCredential,
+  input: { botId: string; name?: string; file: { name: string; bytes: Uint8Array } },
+): Promise<AddedDocument> => guarded(() => addFileForIngestCommand(credential, input));
 
 /** Tries a failed document again from its stored text: attempts back to zero and the job queued once more. */
 export const retryDocument = (scope: Scope, documentId: string): Promise<void> => guarded(() => retryDocumentCommand(scope, documentId));

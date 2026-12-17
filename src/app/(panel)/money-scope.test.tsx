@@ -15,7 +15,7 @@ const billing = vi.hoisted(() => ({
   instanceBilling: vi.fn<Double>(),
   clientPricing: vi.fn<Double>(),
 }));
-const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), callsOfConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
+const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), callsOfConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>(), botModelMetrics: vi.fn<Double>() }));
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
 const analytics = vi.hoisted(() => ({
   conversationAnalyses: vi.fn<Double>(),
@@ -217,6 +217,14 @@ const botRecent = async () => {
   return renderToStaticMarkup(<ConversationList rows={props.recent} texts={props.texts.conversation} />);
 };
 
+const modelMetrics = {
+  month: "2026-12-01",
+  totals: { calls: 1, failed: 0, durationSamples: 1, firstTokenSamples: 1, meanDurationMs: 420, maxDurationMs: 420, meanFirstTokenMs: 150, tokensPerSecond: 40, costUsd: "0.001", costPerCallUsd: "0.001", costComplete: true },
+  byModel: [
+    { model: "vendor/model-x", calls: 1, failed: 0, durationSamples: 1, firstTokenSamples: 1, meanDurationMs: 420, maxDurationMs: 420, meanFirstTokenMs: 150, tokensPerSecond: 40, costUsd: "0.001", costPerCallUsd: "0.001", costComplete: true },
+  ],
+};
+
 const render = async (page: Promise<unknown>) => renderToStaticMarkup((await page) as ReactElement);
 
 beforeEach(() => {
@@ -237,6 +245,7 @@ beforeEach(() => {
   // The bot's own figure differs from the client's total, so the one beside it can be told apart.
   metrics.clientMetrics.mockResolvedValue({ ...month, byBot: { b1: { ...month.totals, conversations: 7 } } });
   billing.clientBreakdown.mockResolvedValue({ currency: "EUR", missing: null, amounts: { ai: "2.11" }, splits: { byBot: [{ key: "b1", amount: "2.11" }] } });
+  models.botModelMetrics.mockResolvedValue(modelMetrics);
 });
 
 describe("a client user's money", () => {
@@ -324,8 +333,29 @@ describe("a client user's money", () => {
   it("is not in a bot's month, neither painted nor sent to the page", async () => {
     const { payload, html } = await botSummary();
     expect(html).toContain("Intenciones principales");
-    for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|secret|0\.036|0,036|US\$|€|IA a coste|Coste del mes|OpenRouter/);
+    for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|secret|0\.036|0,036|US\$|€|IA a coste|Coste del mes|OpenRouter|Métricas de modelo|vendor\/model-x|Latencia media/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("gives the admin the model metrics of the month, read after the saved time", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    const { html, payload } = await botSummary();
+    expect(html).toContain("Métricas de modelo");
+    expect(html).toContain("vendor/model-x");
+    expect(payload).toContain("Métricas de modelo");
+    expect(models.botModelMetrics).toHaveBeenCalledWith(auth.scope, { botId: "b1", month: expect.stringMatching(/^\d{4}-\d{2}-01$/) });
+    expect(metrics.botMetrics.mock.invocationCallOrder[0]).toBeLessThan(metrics.botTimeSaved.mock.invocationCallOrder[0]!);
+    expect(metrics.botTimeSaved.mock.invocationCallOrder[0]).toBeLessThan(models.botModelMetrics.mock.invocationCallOrder[0]!);
+  });
+
+  it("keeps the rest of the bot summary when the model metrics cannot be read", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    models.botModelMetrics.mockRejectedValue(new Error("boom"));
+    const { html } = await botSummary();
+    expect(html).toContain("No se han podido leer las métricas de modelo.");
+    expect(html).toContain("Intenciones principales");
+    log.mockRestore();
   });
 
   it("comes with the time the assistant saved, and with the names of its tools neither painted nor sent to the page", async () => {
