@@ -92,6 +92,8 @@ type PublicConfig = {
   };
   imageHosts: string[]; // the only hosts whose images the widget loads in an answer (exact, lowercase, no port); usually empty
   poweredBy: { show: boolean; label?: string; url?: string };
+  // Present only when the appearance allows persistent conversations (APP-D18); absent in the panel's Try view.
+  conversationPersistence?: { days: number };
   status: PublicStatus;
 };
 
@@ -112,7 +114,7 @@ type SessionRequest = { appearanceId: string; language: string };
 type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
 ```
 
-`token` is opaque and `expiresAt` is an ISO 8601 timestamp. When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+`token` is opaque and `expiresAt` is an ISO 8601 timestamp. It is 24 hours after opening, or 30 days when the appearance's `conversationPersistence` is present; test sessions from the panel's Try view stay at 24 hours. When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
 
 ### `GET /api/widget/history`
 

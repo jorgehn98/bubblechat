@@ -89,6 +89,14 @@ describe("openSession", () => {
     expect(session.expiresAt.getTime() - (row?.createdAt.getTime() ?? 0)).toBe(24 * 3_600_000);
   });
 
+  it("honours the requested ttlHours, such as 30 days for an appearance with conversation persistence", async () => {
+    const ids = { clientId: await newClient(), botId: `bot_${++seq}`, appearanceId: `app_${seq}` };
+    const session = await openSession({ ...ids, language: "es", ttlHours: 720 }, db);
+    const row = await conversationRow(session.conversationId);
+    expect(session.expiresAt.getTime() - (row?.createdAt.getTime() ?? 0)).toBe(720 * 3_600_000);
+    expect(row?.expiresAt.getTime()).toBe(session.expiresAt.getTime());
+  });
+
   it("issues a different token for every session", async () => {
     const [a, b] = [await open(), await open()];
     expect(a.token).not.toBe(b.token);
@@ -99,6 +107,8 @@ describe("openSession", () => {
     ["a language that is not a tag", { language: "Español" }],
     ["a free-text client id", { clientId: "Ana García" }],
     ["an identifier that is not a client id", { clientId: "cli_x" }],
+    ["a ttl of zero hours", { ttlHours: 0 }],
+    ["a ttl over the maximum", { ttlHours: 745 }],
   ])("rejects %s", async (_, change) => {
     await expect(openSession({ clientId: randomUUID(), botId: "bot_x", appearanceId: "app_x", language: "es", ...change }, db)).rejects.toThrow(
       InvalidRecordError,

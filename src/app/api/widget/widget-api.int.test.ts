@@ -90,6 +90,15 @@ describe("GET /api/widget/config", () => {
     expect(JSON.stringify(body)).not.toMatch(new RegExp(`${clientId}|${botId}|acme.example|openai/gpt-x`));
   });
 
+  it("includes conversationPersistence only when the appearance enables it", async () => {
+    const { appearanceId } = await seed();
+    const off = (await (await config(appearanceId)).json()) as Record<string, unknown>;
+    expect(off).not.toHaveProperty("conversationPersistence");
+    await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const on = (await (await config(appearanceId)).json()) as Record<string, unknown>;
+    expect(on.conversationPersistence).toEqual({ days: 30 });
+  });
+
   it("picks the first candidate of a list that fits the bot's languages, with its texts, else the bot's default", async () => {
     const { appearanceId, botId } = await seed();
     await setBotLanguages(admin, botId, { languages: ["es", "en", "fr"], defaultLanguage: "es" });
@@ -243,6 +252,16 @@ describe("POST /api/widget/session", () => {
     expect(await rows(sql`select client_id, bot_id, appearance_id, language from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([
       { client_id: clientId, bot_id: botId, appearance_id: appearanceId, language: "en" },
     ]);
+  });
+
+  it("opens a 30-day session when the appearance enables conversation persistence", async () => {
+    const { appearanceId } = await seed();
+    await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const before = Date.now();
+    const body = (await (await session({ appearanceId, language: "es" })).json()) as { expiresAt: string };
+    const span = new Date(body.expiresAt).getTime() - before;
+    expect(span).toBeGreaterThan(30 * 24 * 3_600_000 - 5_000);
+    expect(span).toBeLessThan(30 * 24 * 3_600_000 + 5_000);
   });
 
   it("stores the appearance's id, not the spelling the body used", async () => {

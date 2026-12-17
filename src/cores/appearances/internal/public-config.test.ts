@@ -14,6 +14,7 @@ const source = (change: Partial<PublicSource> = {}): PublicSource => ({
   theme: "dark",
   position: "left",
   radius: "lg",
+  conversationPersistence: false,
   languages: ["es", "en"],
   defaultLanguage: "es",
   texts: initialTexts(),
@@ -197,6 +198,12 @@ describe("toPublicConfig", () => {
     expect(poweredBy("inherit")).toEqual({ show: true, label: "BubbleChat", url: DEFAULTS.url });
     expect(poweredBy("override")).toEqual({ show: true, label: "Studio", url: "https://studio.example/" });
     expect(poweredBy("hide")).toEqual({ show: false });
+  });
+
+  it("includes the conversation persistence policy only when the appearance enables it", () => {
+    const enabled = toPublicConfig(source({ conversationPersistence: true }), DEFAULTS, "es", PUBLIC_URL);
+    expect(enabled.conversationPersistence).toEqual({ days: 30 });
+    expect("conversationPersistence" in toPublicConfig(source(), DEFAULTS, "es", PUBLIC_URL)).toBe(false);
   });
 
   it("exposes nothing beyond the contract, whatever the source carries", () => {

@@ -13,7 +13,7 @@ import { actorOf, assertAdmin, ConflictError, ForbiddenError, InvalidInputError,
 import { validateImage, type ImageType } from "@/platform/validation";
 
 import { originMatches } from "./internal/domains";
-import { fitLanguage, toPublicConfig, type AppearancePublicConfig, type ImageKind, type PoweredByMode } from "./internal/public-config";
+import { CONVERSATION_PERSISTENCE_DAYS, fitLanguage, toPublicConfig, type AppearancePublicConfig, type ImageKind, type PoweredByMode } from "./internal/public-config";
 import {
   appearancePatchSchema,
   createAppearanceSchema,
@@ -45,6 +45,7 @@ export interface Appearance {
   theme: "light" | "dark" | "auto";
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
+  conversationPersistence: boolean;
   /** The bot's active languages, the default first (BOT-D14): the editor's tabs, in this order. */
   languages: Language[];
   /** The texts of each active language as the visitor reads them: the stored ones, or the defaults if never saved. */
@@ -174,7 +175,7 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
     await record(
       actorOf(scope),
       subject(created.id, owner.clientId),
-      { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "poweredBy", "texts"] },
+      { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "conversationPersistence", "poweredBy", "texts"] },
       tx,
     );
     return { id: created.id };
@@ -199,6 +200,7 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
       theme: row.theme,
       position: row.position,
       radius: row.radius,
+      conversationPersistence: row.conversationPersistence,
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
       // Complete, so texts saved before a field existed do not count as changed when the editor posts it empty.
       texts: completeTexts(row.texts),
@@ -210,6 +212,7 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
       theme: values.theme ?? current.theme,
       position: values.position ?? current.position,
       radius: values.radius ?? current.radius,
+      conversationPersistence: values.conversationPersistence ?? current.conversationPersistence,
       poweredBy: values.poweredBy ?? current.poweredBy,
       texts: mergeTexts(current.texts, values.texts),
     };
@@ -224,6 +227,7 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
         theme: next.theme,
         position: next.position,
         radius: next.radius,
+        conversationPersistence: next.conversationPersistence,
         poweredByMode: next.poweredBy.mode,
         poweredByName: next.poweredBy.name,
         poweredByUrl: next.poweredBy.url,
@@ -363,6 +367,7 @@ export async function getAppearance(scope: Scope, id: string): Promise<Appearanc
     theme: row.theme,
     position: row.position,
     radius: row.radius,
+    conversationPersistence: row.conversationPersistence,
     languages: active.languages,
     texts: Object.fromEntries(active.languages.map((language) => [language, textsOf(row.texts, language)])),
     poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
@@ -453,6 +458,7 @@ export async function publicConfig(appearanceId: string, language: string): Prom
       theme: row.theme,
       position: row.position,
       radius: row.radius,
+      conversationPersistence: row.conversationPersistence,
       ...active,
       texts: row.texts,
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
@@ -463,6 +469,19 @@ export async function publicConfig(appearanceId: string, language: string): Prom
     language,
     getEnv().BUBBLECHAT_PUBLIC_URL,
   );
+}
+
+/**
+ * The conversation persistence policy of an appearance for the widget session route: the token lifetime in days
+ * when enabled, or null when disabled, unknown or malformed. Read by id, with no scope, like `brandFor` (APP-D18).
+ */
+export async function conversationPersistenceOf(appearanceId: string): Promise<{ days: number } | null> {
+  if (!isUuid(appearanceId)) return null;
+  const [row] = await getDb()
+    .select({ conversationPersistence: appAppearances.conversationPersistence })
+    .from(appAppearances)
+    .where(eq(appAppearances.id, appearanceId));
+  return row?.conversationPersistence ? { days: CONVERSATION_PERSISTENCE_DAYS } : null;
 }
 
 /**

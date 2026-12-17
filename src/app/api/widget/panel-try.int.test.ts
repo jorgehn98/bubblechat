@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import type * as access from "@/cores/access";
+import { updateAppearance } from "@/cores/appearances";
 import { setAdminStatus } from "@/cores/bots";
 import { countConversations } from "@/cores/conversations";
 import { settleCallJob } from "@/cores/models";
@@ -144,6 +145,20 @@ describe("the panel's origin", () => {
     // The same appearance from its site is still a visitor's.
     await tokenOf(await session(seeded.appearanceId, { origin: ORIGIN, site: "cross-site" }));
     expect(await testFlags(seeded.appearanceId)).toEqual([true, true, false]);
+  });
+
+  it("never offers conversation persistence, and test sessions keep the 24-hour token, even when the appearance enables it", async () => {
+    const seeded = await seed();
+    await updateAppearance(admin, seeded.appearanceId, { conversationPersistence: true });
+    const cookie = signedIn(admin);
+    const configured = (await (await config(seeded.appearanceId, { cookie })).json()) as Record<string, unknown>;
+    expect(configured).not.toHaveProperty("conversationPersistence");
+    const before = Date.now();
+    const response = await session(seeded.appearanceId, { cookie });
+    const { expiresAt } = (await response.json()) as { expiresAt: string };
+    const span = new Date(expiresAt).getTime() - before;
+    expect(span).toBeGreaterThan(24 * 3_600_000 - 5_000);
+    expect(span).toBeLessThan(24 * 3_600_000 + 5_000);
   });
 
   it("takes the panel's Origin without Sec-Fetch-Site (an old browser, a client that is not one) as the panel's: the session decides", async () => {

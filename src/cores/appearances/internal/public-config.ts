@@ -5,6 +5,9 @@ import { defaultTexts, textsOf, type AppearanceTexts, type Language } from "./te
 export type PoweredByMode = "inherit" | "override" | "hide";
 export type ImageKind = "logo" | "avatar";
 
+/** Lifetime of a persistent conversation session: fixed, not sliding (APP-D18). */
+export const CONVERSATION_PERSISTENCE_DAYS = 30;
+
 /**
  * What the widget receives, without `status` (added by publication). It mirrors
  * `PublicConfig` of widget/src/api/types.ts, which a core may not import: a test
@@ -31,6 +34,8 @@ export interface AppearancePublicConfig {
   };
   imageHosts: string[];
   poweredBy: { show: boolean; label?: string; url?: string };
+  /** Present only when the appearance allows persistent conversations (and never in the panel's Try view). */
+  conversationPersistence?: { days: number };
 }
 
 /** The languages of the appearance's bot (BOT-D14): the active ones, the default first. */
@@ -47,6 +52,7 @@ export interface PublicSource extends ActiveLanguages {
   theme: "light" | "dark" | "auto";
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
+  conversationPersistence: boolean;
   texts: AppearanceTexts;
   poweredBy: { mode: PoweredByMode; name: string | null; url: string | null };
   /** Version of each image that exists, null for one that does not. */
@@ -129,6 +135,7 @@ export function toPublicConfig(
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
     imageHosts: [...source.imageHosts],
+    ...(source.conversationPersistence ? { conversationPersistence: { days: CONVERSATION_PERSISTENCE_DAYS } } : {}),
     poweredBy:
       mode === "hide"
         ? { show: false }

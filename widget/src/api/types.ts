@@ -46,6 +46,8 @@ export type PublicConfig = {
   /** The only hosts whose images the widget loads in an answer; from any other, an image is a link. */
   imageHosts: string[];
   poweredBy: { show: boolean; label?: string; url?: string };
+  /** Present only when the appearance allows persistent conversations; absent in the panel's Try view. */
+  conversationPersistence?: { days: number };
   status: PublicStatus;
 };
 

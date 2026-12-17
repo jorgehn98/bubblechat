@@ -26,6 +26,8 @@ const openSchema = z.strictObject({
   appearanceId: idSchema,
   language: languageSchema,
   test: z.boolean().default(false),
+  /** Session lifetime in hours (CNV-D2): 24 by default, 720 for an appearance with conversation persistence. */
+  ttlHours: z.number().int().min(1).max(744).default(24),
 });
 
 const authenticateSchema = z.strictObject({
@@ -70,21 +72,21 @@ export async function holdConversation(tx: Executor, conversationId: string): Pr
 }
 
 /**
- * Opens a widget session and its conversation, valid for 24 hours from now
- * (not sliding). Call it only when the visitor opens the chat: nothing is
- * created before that (the widget API route enforces it). `test` marks the
- * conversation of the panel's «Probar» view (CNV-D18).
+ * Opens a widget session and its conversation, valid for 24 hours from now by default
+ * (not sliding); an appearance with conversation persistence asks for 30 days (CNV-D2, APP-D18).
+ * Call it only when the visitor opens the chat: nothing is created before that (the widget API
+ * route enforces it). `test` marks the conversation of the panel's «Probar» view (CNV-D18).
  */
 export async function openSession(
-  input: { clientId: string; botId: string; appearanceId: string; language: string; test?: boolean },
+  input: { clientId: string; botId: string; appearanceId: string; language: string; test?: boolean; ttlHours?: number },
   db?: Db,
 ): Promise<OpenedSession> {
-  const session = parseRecord(openSchema, input, "session");
+  const { ttlHours, ...session } = parseRecord(openSchema, input, "session");
   const token = randomBytes(32).toString("base64url");
   const [row] = await guarded(() =>
     (db ?? getDb())
       .insert(cnvConversations)
-      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + interval '24 hours'` })
+      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + make_interval(hours => ${ttlHours})` })
       .returning({ conversationId: cnvConversations.id, expiresAt: cnvConversations.expiresAt }),
   );
   if (!row) throw new Error("Session insert returned no row");

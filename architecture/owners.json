@@ -503,6 +503,7 @@
         "contactNotice",
         "statusMessages",
         "publicConfig",
+        "conversationPersistenceOf",
         "embedSnippet",
         "defaultTexts",
         "widgetDefaultsFor",

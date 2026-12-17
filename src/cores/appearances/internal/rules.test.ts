@@ -17,6 +17,7 @@ describe("createAppearanceSchema", () => {
       theme: "auto",
       position: "right",
       radius: "lg",
+      conversationPersistence: false,
       poweredBy: { mode: "inherit", name: null, url: null },
     });
   });
@@ -28,6 +29,7 @@ describe("createAppearanceSchema", () => {
     ["a CSS accent", { accent: "red; background:url(x)" }, [["accent", "invalid"]]],
     ["no domains", { domains: [] }, [["domains", "required"]]],
     ["an unknown theme", { theme: "sepia" }, [["theme", "invalid"]]],
+    ["a non-boolean persistence", { conversationPersistence: "yes" }, [["conversationPersistence", "invalid"]]],
     ["an unknown field", { density: "compact" }, [["", "invalid"]]],
   ])("rejects %s", (_, change, expected) => {
     expect(issues(createAppearanceSchema, { ...valid, ...change })).toEqual(expected);

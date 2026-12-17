@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`, `botLanguages`, `botImageHosts`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos de serie de los seis idiomas, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` (aviso de dominio compartido, APP-D16), `widgetDefaultsFor` (el nombre del lanzador y el texto del campo que usa el widget cuando la apariencia los deja vacíos, para el editor y su vista previa).
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`, `botLanguages`, `botImageHosts`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `conversationPersistenceOf` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos de serie de los seis idiomas, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` (aviso de dominio compartido, APP-D16), `widgetDefaultsFor` (el nombre del lanzador y el texto del campo que usa el widget cuando la apariencia los deja vacíos, para el editor y su vista previa).
 
 ## APP-D1. Los idiomas son los del bot; los textos se guardan solo de los idiomas editados
 
@@ -89,6 +89,16 @@ Una entrada autoriza todos sus subdominios (APP-D2), así que `github.io` dejar�
 ## APP-D17. «Probar» desde el editor
 
 El editor de una apariencia guardada enlaza la vista «Probar» ([0019](../decisions/0019-panel-probar-widget-real.md)), que monta el widget real con lo último guardado. `authorizeOrigin` no cambia: la API del widget nunca lo llama para el origen del propio panel, que solo se atiende con una sesión de panel cuyo usuario ve la apariencia (`getAppearance` con su ámbito). Una apariencia que liste el dominio de la instancia no hace de él un origen de sitio.
+
+## APP-D18. Persistencia de conversación opcional por apariencia
+
+**Decisión de Jorge del 2026-12-17 (mejora `conversation-persistence`).** `app_appearances.conversation_persistence` (booleano, `false` por defecto) activa la posibilidad de que el widget guarde el token de sesión en `localStorage` entre pestañas y visitas, siempre con opt-in explícito del visitante (la lógica de almacén es del widget; ver `docs/widget-api.md`). Es un campo de estilo: solo el admin lo cambia, el usuario cliente recibe `ForbiddenError` como con cualquier clave distinta de `texts`, y la auditoría anota `conversationPersistence` en `appearance.create`/`appearance.update` cuando cambia. `getAppearance` lo devuelve al editor.
+
+- **Caducidad fija de 30 días, no deslizante** (`CONVERSATION_PERSISTENCE_DAYS`). No es configurable en esta versión. La ruta de sesión pide la política con el canal `conversationPersistenceOf(appearanceId)` (por id, sin ámbito, `null` si está desactivada, desconocida o mal formada; `{ days: 30 }` si está activada) y abre el token con 30 días; sin persistencia o en sesiones de prueba sigue siendo de 24 horas. Las sesiones ya abiertas conservan su `expires_at`; desactivar la opción no revoca tokens ya emitidos (caducan solos o se borra la conversación).
+- **`publicConfig`:** emite `conversationPersistence: { days: 30 }` solo si el campo está activado; si no, omite la clave. La ruta `GET /api/widget/config` la omite siempre cuando la petición es de la vista «Probar» del panel (sesión de prueba), igual que la ruta de sesión abre esas sesiones con 24 horas. Así un token de prueba no se persiste en el navegador del panel.
+- **Nada se guarda antes de abrir el chat:** el widget solo escribe en `localStorage` tras el opt-in y con la sesión ya abierta; el servidor no cambia el contrato de `session` salvo la duración de `expiresAt`.
+- **Compatibilidad:** campo opcional en `PublicConfig` (`widget/src/api/types.ts` y `tests/unit/public-config-contract.test.ts`); widget antiguo ignora el campo y sigue usando `sessionStorage`; widget nuevo contra servidor antiguo lo lee ausente y no persiste. La purga diaria tarda más en retirar las sesiones vacías de una apariencia persistente porque su `expires_at` es mayor; se acepta.
+- **Privacidad:** la persistencia en `localStorage` se apoya en consentimiento del visitante (no en la exención de identificador de sesión del art. 22.2 LSSI); los textos legales y la ADR 0014 se actualizan en la misma mejora. El informe de borrado (`browserSession`) menciona ambos almacenes.
 
 ## Fuera de alcance ahora
 
