@@ -200,7 +200,8 @@ async function handleSession(req: IncomingMessage, origin: string, res: ServerRe
     return sendJson(res, 200, response, headers);
   }
   const token = randomUUID();
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const ttlMs = appearance.conversationPersistence ? appearance.conversationPersistence.days * 24 * 60 * 60 * 1000 : SESSION_TTL_MS;
+  const expiresAt = Date.now() + ttlMs;
   sessions.set(token, { appearance, language, expiresAt, messages: [] });
   const response: SessionResponse = { token, expiresAt: new Date(expiresAt).toISOString(), status };
   sendJson(res, 200, response, headers);

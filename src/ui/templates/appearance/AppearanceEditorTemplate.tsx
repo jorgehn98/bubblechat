@@ -61,6 +61,7 @@ export type AppearanceValues = {
   theme: WidgetTheme;
   position: "left" | "right";
   radius: WidgetRadius;
+  conversationPersistence: boolean;
   /** By locale code, e.g. { es: …, en: … }. */
   texts: Record<string, AppearanceLocaleTexts>;
   poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
@@ -115,6 +116,8 @@ export type AppearanceEditorTexts = {
     positions: { left: string; right: string };
     radius: string;
     radii: Record<WidgetRadius, string>;
+    conversationPersistence: string;
+    conversationPersistenceHelp: string;
   };
   images: {
     title: string;
@@ -209,15 +212,16 @@ export type AppearanceEditorTemplateProps = {
   /**
    * Saves everything. Fields: name, domains[], coat, theme, position, radius,
    * texts.<code>.<key>, texts.<code>.buttons.<i>.{label,kind,value},
-   * poweredBy.{mode,name,url}, and the Images card: logo and avatar (files:
+   * poweredBy.{mode,name,url}, conversationPersistence ("on" when checked, absent otherwise),
+   * and the Images card: logo and avatar (files:
    * PNG, JPEG or WebP), logo.remove and avatar.remove ("on" when checked,
    * absent otherwise, and only present while there is a current image).
    * A file replaces the image and wins over its remove checkbox; an empty file
    * input (no file chosen) means "keep it".
    * With `canEditStyle=false` the identity, style and signature fieldsets are
-   * disabled and do not submit name, domains, coat, theme, position, radius or
-   * poweredBy.*: the server must ignore their absence (keep the stored
-   * values), never read it as "cleared". Texts and images stay editable.
+   * disabled and do not submit name, domains, coat, theme, position, radius,
+   * conversationPersistence or poweredBy.*: the server must ignore their absence
+   * (keep the stored values), never read it as "cleared". Texts and images stay editable.
    */
   action: FormAction;
   /** Server-side errors by field name (the names above, e.g. `logo`, `avatar`, `radius`). */
@@ -240,12 +244,12 @@ export type AppearanceEditorTemplateProps = {
  * choice. The reset is cancelled; what belongs to the form alone, the chosen files and the "remove
  * the current one" ticks, is cleared by hand, as a reset would have.
  */
-function keepControlledFields(event: FormEvent<HTMLFormElement>) {
+function keepControlledFields(event: FormEvent<HTMLFormElement>, conversationPersistence: boolean) {
   event.preventDefault();
   for (const field of event.currentTarget.elements) {
     if (!(field instanceof HTMLInputElement)) continue;
     if (field.type === "file") field.value = "";
-    else if (field.type === "checkbox") field.checked = false;
+    else if (field.type === "checkbox") field.checked = field.name === "conversationPersistence" ? conversationPersistence : false;
   }
 }
 
@@ -375,7 +379,7 @@ export function AppearanceEditorTemplate({
 
         {/* The server validates and says which field to fix: the browser's own check would block the
             submit with no message when the bad value sits in a hidden language tab. */}
-        <form action={action} onReset={keepControlledFields} noValidate className={styles.form}>
+        <form action={action} onReset={(event) => keepControlledFields(event, values.conversationPersistence)} noValidate className={styles.form}>
           <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
           {!canEditStyle && <InlineAlert tone="info">{texts.readOnly}</InlineAlert>}
 
@@ -433,6 +437,13 @@ export function AppearanceEditorTemplate({
                 value={values.radius}
                 options={(["sm", "md", "lg"] as const).map((v) => ({ value: v, label: s.radii[v] }))}
                 onChange={(v) => set("radius", v)}
+              />
+              <Checkbox
+                name="conversationPersistence"
+                checked={values.conversationPersistence}
+                onChange={(e) => set("conversationPersistence", e.target.checked)}
+                label={s.conversationPersistence}
+                description={s.conversationPersistenceHelp}
               />
             </fieldset>
           </Card>

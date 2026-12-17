@@ -47,6 +47,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
           theme: "visitor",
           position: "right",
           radius: "lg",
+          conversationPersistence: false,
           texts,
           poweredBy: { mode: "inherit", name: "", url: "" },
         }}

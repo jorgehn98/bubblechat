@@ -1169,6 +1169,187 @@ describe("new conversation", () => {
   });
 });
 
+const rememberBox = () => shadow().querySelector<HTMLInputElement>("#bc-remember");
+const localEntry = () => JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Record<string, unknown> | null;
+const enabledConfig = () => makeConfig({ conversationPersistence: { days: 30 } });
+
+describe("conversation persistence", () => {
+  it("offers no control and writes no localStorage when the appearance leaves persistence off", async () => {
+    await openWidget();
+    await waitForField();
+    expect(rememberBox()).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("offers an unchecked opt-in only after the chat is ready, and stores nothing before opening", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const localWrites: string[] = [];
+    const realLocal = localStorage;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => realLocal.getItem(key),
+      setItem: (key: string, value: string) => {
+        localWrites.push(key);
+        realLocal.setItem(key, value);
+      },
+      removeItem: (key: string) => {
+        localWrites.push(key);
+        realLocal.removeItem(key);
+      },
+      clear: () => realLocal.clear(),
+      key: (index: number) => realLocal.key(index),
+      get length() {
+        return realLocal.length;
+      },
+    });
+
+    await mountWidget();
+    expect(rememberBox()).toBeNull();
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(localWrites).toEqual([]);
+
+    launcher()?.click();
+    await waitForField();
+    const box = rememberBox();
+    expect(box).not.toBeNull();
+    expect(box?.checked).toBe(false);
+    expect(box?.getAttribute("aria-describedby")).toBe("bc-remember-hint");
+    expect(shadow().querySelector("#bc-remember-hint")?.textContent).toContain("30 días");
+    expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("moves the current session to localStorage when ticked, resumes it on another visit, and moves it back when unticked", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const heard = await openWidget().then(async () => {
+      await waitForField();
+      const announcements = recordAnnouncements();
+      rememberBox()?.click();
+      await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
+      expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+      expect(rememberBox()?.checked).toBe(true);
+      await vi.waitFor(() => expect(announcements).toContain("Esta conversación se recordará en este dispositivo."));
+      return announcements;
+    });
+    expect(heard).toContain("Esta conversación se recordará en este dispositivo.");
+
+    // A later visit (clean page) resumes the remembered conversation and shows the control ticked.
+    for (const host of hosts()) {
+      if (host.shadowRoot) render(null, host.shadowRoot);
+      host.remove();
+    }
+    calls = [];
+    routes["GET history"] = () =>
+      json({
+        messages: [{ role: "user", text: "Pregunta anterior", at: "2026-12-08T10:00:00Z", complete: true }],
+        status: { state: "active" },
+      });
+    await openWidget();
+    await vi.waitFor(() => expect(text()).toContain("Pregunta anterior"));
+    expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_1");
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(rememberBox()?.checked).toBe(true);
+
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull());
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(rememberBox()?.checked).toBe(false);
+  });
+
+  it("starts a new conversation in sessionStorage with the opt-in unchecked, even after remembering", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    await openWidget();
+    await waitForField();
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(rememberBox()?.checked).toBe(false);
+  });
+
+  it("clears a remembered expired or corrupt entry and starts a new session unremembered", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = () => session("tok_new");
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2000-01-01T00:00:00Z" }));
+    await openWidget();
+    await waitForField();
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_new");
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(rememberBox()?.checked).toBe(false);
+
+    localStorage.setItem(SESSION_KEY, "{broken");
+    sessionStorage.clear();
+    for (const host of hosts()) {
+      if (host.shadowRoot) render(null, host.shadowRoot);
+      host.remove();
+    }
+    await openWidget();
+    await waitForField();
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_new");
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("retires a stale localStorage entry when the appearance no longer offers persistence", async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["POST session"] = () => session("tok_new");
+    await openWidget();
+    await waitForField();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_new");
+    expect(rememberBox()).toBeNull();
+  });
+
+  it("keeps the opt-in off and announces the failure when localStorage cannot be written", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const realLocal = localStorage;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => realLocal.getItem(key),
+      setItem: () => {
+        throw new Error("quota");
+      },
+      removeItem: (key: string) => realLocal.removeItem(key),
+      clear: () => realLocal.clear(),
+      key: (index: number) => realLocal.key(index),
+      get length() {
+        return realLocal.length;
+      },
+    });
+    await openWidget();
+    await waitForField();
+    const announcements = recordAnnouncements();
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(announcements).toContain("No se ha podido recordar esta conversación en este dispositivo."));
+    expect(rememberBox()?.checked).toBe(false);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_1");
+  });
+
+  it.each([
+    ["es", "Recordar esta conversación en este dispositivo"],
+    ["en", "Remember this conversation on this device"],
+    ["fr", "Se souvenir de cette conversation sur cet appareil"],
+    ["pt", "Lembrar esta conversa neste dispositivo"],
+    ["de", "Diese Unterhaltung auf diesem Gerät merken"],
+    ["it", "Ricorda questa conversazione su questo dispositivo"],
+  ])("explains the opt-in in %s", async (lang, label) => {
+    routes["GET config"] = () => json(makeConfig({ language: lang, conversationPersistence: { days: 30 } }));
+    await openWidget();
+    await waitForField();
+    expect(shadow().querySelector("label[for=bc-remember] b")?.textContent).toBe(label);
+  });
+
+  it("does not offer the control or write localStorage in the panel's Try view (config without the field)", async () => {
+    await openWidget();
+    await waitForField();
+    expect(rememberBox()).toBeNull();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+});
+
 describe("welcome buttons", () => {
   const buttons: PublicConfig["texts"]["buttons"] = [
     { label: "Ver catálogo", kind: "link", value: "https://acme.example/catalogo" },

@@ -85,7 +85,7 @@ Devuelve:
     analyticsProvider: boolean, // alguna de esas conversaciones se había analizado: el proveedor del modelo de analítica recibió su transcripción (PRV-D8)
     backups: true, backupDays: 27, // las copias de seguridad de Railway conservan lo borrado hasta 27 días
     idRecords: true, // plt_events, plt_audit_log y mdl_calls solo llevan ids
-    browserSession: true, // el sessionStorage del navegador del visitante
+    browserSession: true, // el token del navegador del visitante: sessionStorage o, con opt-in, localStorage
   },
 }
 ```

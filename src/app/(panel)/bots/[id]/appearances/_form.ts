@@ -79,6 +79,7 @@ export function readStyle(formData: FormData): Omit<AppearancePatch, "texts"> | 
     theme: oneOf(theme === "visitor" ? "auto" : theme, ["light", "dark", "auto"]),
     position: oneOf(text(formData, "position"), ["left", "right"]),
     radius: oneOf(text(formData, "radius"), ["sm", "md", "lg"]),
+    conversationPersistence: formData.get("conversationPersistence") === "on",
     // Name and link post only while the mode is "override".
     poweredBy: mode && { mode, name: text(formData, "poweredBy.name"), url: text(formData, "poweredBy.url") },
   };

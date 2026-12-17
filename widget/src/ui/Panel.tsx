@@ -43,6 +43,7 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
   const poweredByUrl = httpsUrl(config.poweredBy.url);
   // A cached widget can outlive a server rolled back to a version without this field.
   const imageHosts = config.imageHosts ?? [];
+  const persistence = config.conversationPersistence;
   const visitorHasWritten = chat.items.some((item) => item.kind === "user");
 
   // Modal where it covers the page, so the focus cannot go behind it. Switching mode needs a
@@ -197,6 +198,21 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                 )}
               </p>
             </div>
+            {persistence && chat.phase === "ready" && (
+              <div class="w-remember">
+                <input
+                  id="bc-remember"
+                  type="checkbox"
+                  checked={chat.remembered}
+                  onChange={(event) => chat.remember(event.currentTarget.checked)}
+                  aria-describedby="bc-remember-hint"
+                />
+                <label for="bc-remember">
+                  <b>{t.rememberConversation}</b>
+                  <span id="bc-remember-hint">{t.rememberHint(persistence.days)}</span>
+                </label>
+              </div>
+            )}
             <p class="msg msg-bot">
               <Speaker name={t.assistant} />
               {texts.welcome}

@@ -22,6 +22,7 @@ const style: Array<[string, string]> = [
   ["theme", "visitor"],
   ["position", "left"],
   ["radius", "md"],
+  ["conversationPersistence", "on"],
   ["poweredBy.mode", "override"],
   ["poweredBy.name", "Agencia"],
   ["poweredBy.url", "https://agencia.example"],
@@ -46,8 +47,14 @@ describe("appearancePatch", () => {
       theme: "auto",
       position: "left",
       radius: "md",
+      conversationPersistence: true,
       poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
     });
+  });
+
+  it("reads the persistence checkbox as false when it is absent, and never carries it for a client user", () => {
+    expect(appearancePatch("admin", form(style.filter(([name]) => name !== "conversationPersistence")))).toMatchObject({ conversationPersistence: false });
+    expect(appearancePatch("client", form([...style, ...texts]))).not.toHaveProperty("conversationPersistence");
   });
 
   it("sends an emptied domain list as empty, because an admin form always posts its name", () => {

@@ -136,7 +136,7 @@ A client user never receives the data of other clients or the admin-only fields:
 An appearance is one widget configuration of a bot, for one site. The administrator creates it from the bot page (**New appearance**):
 
 - **Identity**: visible name and **Allowed domains** (at least one, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
-- **Style** (administrator only): coat colour, light/dark/visitor's theme, launcher position and corner rounding.
+- **Style** (administrator only): coat colour, light/dark/visitor's theme, launcher position, corner rounding and whether to offer remembering the conversation between tabs and visits (off by default; opt-in inside the widget, 30 days, only the session token is stored in the browser, never messages).
 - **Images**: logo and avatar, PNG, JPEG or WebP up to 256 KB. The client user can change these.
 - **Texts by language** (Spanish and English): welcome message and buttons, the AI notice (required, it cannot be removed), the first privacy layer, the **notice before asking for contact details** and the status messages. The client user can edit these.
 - **Powered by**: the instance's signature, another one, or none. Hiding it does not hide the AI notice.
@@ -146,7 +146,7 @@ An appearance is one widget configuration of a bot, for one site. The administra
 <script src="https://chat.example.com/widget.js" data-appearance="<appearance id>" async></script>
 ```
 
-The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visitor's browser until they open the chat.
+The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visitor's browser until they open the chat. With conversation persistence enabled for the appearance, a visitor who ticks the opt-in control keeps the conversation token in `localStorage` for up to 30 days; the client's privacy policy must mention it ([texts](docs/legal/textos-privacidad-en-capas.md)).
 
 **Try** (on a saved appearance, for the administrator and the client's users) opens the real widget with that appearance's saved colours, texts, notice and buttons, in the panel's language, and talks to the bot for real. Conversations started there are listed in **Conversations** with a **Test** label and do not count in the figures, the analysis or the unanswered questions; their model cost is real and counts in the spend and the bot's cap. A contact left there is stored with the **Test** label and sent to the webhook like any other, with `"test": true` added to its body (see [the webhook](#contacts-and-the-webhook)), so it is also the way to try the webhook. A paused bot or one at its cap shows the same message as to a visitor. The panel's own address never becomes an allowed domain: only a signed-in user who can open the appearance can use the widget from it, and only on the exact origin of `BUBBLECHAT_PUBLIC_URL`; on another domain of the same instance (a `*.up.railway.app` one next to your own, say) no conversation starts (decision [0019](docs/decisions/0019-panel-probar-widget-real.md)). The wire contract of the widget is in [`docs/widget-api.md`](docs/widget-api.md); the cores are described in [appearances](docs/cores/appearances.md) and [bots](docs/cores/bots.md).
 

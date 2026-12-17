@@ -24,6 +24,8 @@ export type MockAppearance = {
   /** Visitor-facing status message per language, used when `state` is not `active`. */
   stateMessage?: Record<Language, string>;
   origins: string[];
+  /** Present only when the appearance enables persistent conversations (APP-D18). */
+  conversationPersistence?: { days: number };
 };
 
 const poweredBy: PublicConfig["poweredBy"] = {
@@ -172,6 +174,17 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       origins: [allowedOrigin],
     },
     {
+      id: "persist",
+      languages: ["es", "en"],
+      theme: "light",
+      style: { accent: "#0f766e", radius: "lg", position: "right" },
+      brand: { name: "Acme Account" },
+      texts: texts("Acme Account"),
+      state: "active",
+      origins: [allowedOrigin],
+      conversationPersistence: { days: 30 },
+    },
+    {
       id: "paused",
       languages: ["es", "en"],
       theme: "light",
@@ -225,6 +238,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     texts: appearance.texts[language],
     imageHosts: [IMAGE_HOST],
     poweredBy,
+    ...(appearance.conversationPersistence ? { conversationPersistence: appearance.conversationPersistence } : {}),
     status: publicStatus(appearance, language),
   };
 }

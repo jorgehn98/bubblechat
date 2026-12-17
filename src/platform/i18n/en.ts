@@ -1978,6 +1978,9 @@ export const en = {
         positions: { left: "Left", right: "Right" },
         radius: "Corner rounding",
         radii: { sm: "Small", md: "Medium", lg: "Large" },
+        conversationPersistence: "Remember the conversation between visits",
+        conversationPersistenceHelp:
+          "Off by default. The widget then offers the visitor to remember the conversation on this device (never their messages, only the identifier); if they accept, it resumes for up to 30 days in other tabs and visits. The client's privacy policy must mention it.",
       },
       images: {
         title: "Images",

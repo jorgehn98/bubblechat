@@ -78,10 +78,18 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 ## 5. Información sobre el almacenamiento en el navegador
 
-Texto para la política de cookies / de privacidad del CLIENTE (art. 22.2 LSSI):
+El CLIENTE debe publicar en su política de cookies / de privacidad el texto que corresponda a cada apariencia (art. 22.2 LSSI).
+
+### 5.1 Apariencia sin persistencia de conversación (por defecto)
 
 > **Almacenamiento del chat.** El asistente no guarda nada en tu dispositivo hasta que abres el chat. Al abrirlo, guarda en el almacenamiento de sesión (`sessionStorage`) del navegador un identificador de la conversación, necesario para que el chat funcione y para que puedas continuar donde lo dejaste. Desaparece al cerrar la pestaña. No se usa para publicidad ni para seguirte entre webs.
 
-Si el bot tiene servidores de imágenes, comprobar que no ponen cookies al servir una foto (`curl -sL -D - -o /dev/null <url>` de una de ellas, sin ningún `Set-Cookie`): si las ponen, este texto y la exención de abajo dejan de valer.
+**Por qué no hace falta banner de consentimiento (solo en este caso).** Es un identificador solo de sesión, estrictamente necesario para prestar el servicio que el usuario pide al abrir el chat; encaja en la exención del art. 22.2 LSSI según la guía de cookies de la AEPD (mayo de 2024). Esto solo vale mientras el chat no use nada más: **si el CLIENTE añade al chat analítica, publicidad o cualquier otro identificador, este texto y la exención dejan de valer.** (La analítica de conversaciones del propio asistente se hace en el servidor y no guarda nada más en el navegador.) [REVISAR.]
 
-**Por qué no hace falta banner de consentimiento.** Es un identificador solo de sesión, estrictamente necesario para prestar el servicio que el usuario pide al abrir el chat; encaja en la exención del art. 22.2 LSSI según la guía de cookies de la AEPD (mayo de 2024). Esto solo vale mientras el chat no use nada más: **si el CLIENTE añade al chat analítica, publicidad o cualquier otro identificador, este texto y la exención dejan de valer.** (La analítica de conversaciones del propio asistente se hace en el servidor y no guarda nada más en el navegador.) [REVISAR.]
+### 5.2 Apariencia con persistencia de conversación (opt-in del visitante)
+
+La persistencia se activa por apariencia y está desactivada por defecto. No es un identificador «únicamente de sesión»: no se ampara en la exención del art. 22.2 LSSI, sino en el consentimiento previo, informado, específico y reversible del visitante, que se recoge con un control desmarcado por defecto en el propio widget y debe reflejarse en la política del CLIENTE. Si la apariencia usa persistencia, el CLIENTE sustituye el texto de 5.1 por el de 5.2 y revisa con un profesional si necesita además el banner o la configuración de consentimiento de su web. [REVISAR.]
+
+> **Recordar la conversación.** El asistente no guarda nada en tu dispositivo hasta que abres el chat. Al abrirlo, guarda en el almacenamiento de sesión (`sessionStorage`) del navegador el identificador de la conversación, necesario para que el chat funcione. Además, si esta web ha activado la opción de recordar la conversación, el chat te ofrece un control desmarcado por defecto; solo si lo activas se guardará en el almacenamiento local (`localStorage`) de este navegador el identificador de la conversación, su fecha de caducidad y, si eliges una, tu idioma, durante un máximo de 30 días, para que puedas continuar la conversación en otra pestaña o al volver. No se guarda el texto de tus mensajes ni tus datos de contacto: siguen en el servidor. Puedes desactivarlo en cualquier momento; al caducar, al iniciar una conversación nueva o si la web desactiva la opción se borra ese identificador. No se usa para publicidad ni para seguirte entre webs.
+
+Si el bot tiene servidores de imágenes, comprobar que no ponen cookies al servir una foto (`curl -sL -D - -o /dev/null <url>` de una de ellas, sin ningún `Set-Cookie`): si las ponen, los textos de arriba dejan de valer y hay que revisar el consentimiento.

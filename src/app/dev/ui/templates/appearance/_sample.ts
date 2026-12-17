@@ -10,6 +10,7 @@ export const appearance: AppearanceValues = {
   theme: "light",
   position: "right",
   radius: "md",
+  conversationPersistence: false,
   texts: {
     es: {
       welcome: "Hola, soy Faro. ¿En qué te ayudo?",

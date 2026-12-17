@@ -74,6 +74,17 @@ describe("saveAppearanceAction", () => {
     expect(saved).toMatchObject({ name: "Acme", domains: ["acme.example"], radius: "lg", texts: { es: { aiNotice: "A client text." } }, imageVersions: { avatar: 1 } });
   });
 
+  it("saves the admin's conversation persistence tick and ignores it when a client user posts it", async () => {
+    const { id, clientId } = await seed();
+    expect((await getAppearance(admin, id))?.conversationPersistence).toBe(false);
+    const state = await saveAppearanceAction(id, {}, form([...style({ conversationPersistence: "on" }), ...aiNotice()]));
+    expect(state.notice?.tone).toBe("success");
+    expect((await getAppearance(admin, id))?.conversationPersistence).toBe(true);
+    current = { kind: "client", userId: randomUUID(), clientId };
+    await saveAppearanceAction(id, {}, form([...style({ conversationPersistence: "on" }), ...aiNotice("A client text.")]));
+    expect((await getAppearance(admin, id))?.conversationPersistence).toBe(true);
+  });
+
   it("keeps the style of an admin form that did not post it, instead of clearing it", async () => {
     const { id } = await seed();
     await saveAppearanceAction(id, {}, form(aiNotice("Only texts.")));

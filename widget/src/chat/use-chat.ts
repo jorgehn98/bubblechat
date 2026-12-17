@@ -52,6 +52,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
+  const [remembered, setRemembered] = useState(() => store.isRemembered());
   // A new object each time, so the same text is heard again.
   const announce = (text: string) => setNotice({ text });
   // Refs: async flows must see the latest values, not the render they started in.
@@ -102,6 +103,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     announce(words.loading);
     try {
       const saved = store.read();
+      setRemembered(store.isRemembered());
       if (saved) {
         try {
           const history = await api.history(saved.token);
@@ -116,6 +118,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         } catch (error) {
           if (!isUnauthorized(error)) throw error;
           store.clear();
+          setRemembered(false);
         }
       }
       // A new conversation passes its language; otherwise the interface's when asking, so one picked meanwhile counts.
@@ -154,6 +157,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     setBusy(false);
     store.clear();
     store.choose(undefined);
+    setRemembered(false);
     tokenRef.current = null;
     setItems([]);
     setStatus(null);
@@ -210,6 +214,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
         if (epochRef.current !== epoch) return;
         store.clear();
+        setRemembered(false);
         if (!(await newSession(epoch, language))) return patch(replyId, () => null);
         body = await turn();
       }
@@ -284,7 +289,17 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  return { phase, status, items, busy, notice, failure, start, send, restart, notify };
+  /** Visitor's opt-in for persistent storage: off until they tick it, and lost when the entry is cleared. */
+  function remember(on: boolean): void {
+    if (!store.remember(on)) {
+      if (on) announce(t.rememberFailed);
+      return;
+    }
+    setRemembered(on);
+    announce(on ? t.remembered : t.forgotten);
+  }
+
+  return { phase, status, items, busy, notice, failure, remembered, start, send, restart, remember, notify };
 }
 
 export type Chat = ReturnType<typeof useChat>;

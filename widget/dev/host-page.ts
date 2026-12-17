@@ -62,6 +62,7 @@ function variants(appearances: Map<string, MockAppearance>): Variant[] {
     { label: "multi with lang=ja and a Japanese browser: the default, English", query: "?a=multi&lang=ja&browser=ja-JP" },
     { label: "solo (only it): no language picker", query: "?a=solo" },
     { label: "dark (es, en, de) with lang=de", query: "?a=dark&lang=de" },
+    { label: "persist: conversation persistence enabled (30 days)", query: "?a=persist" },
     { label: "script included twice (must mount once)", query: "?a=demo&twice=1" },
     { label: "unknown appearance (403 origin_denied)", query: "?a=missing" },
   ];
