@@ -382,6 +382,25 @@
 /* No percentage here: it would let a crowded table shrink the column, and the picture with it. */
 .w-md :is(td, th) .md-img { width: calc(var(--bc-launcher) * 1.5); max-width: none; }
 
+/* Answer feedback: two icon buttons under a stored assistant answer. */
+.w-feedback { display: flex; flex-direction: column; gap: var(--bc-space-1); margin-top: var(--bc-space-2); }
+.w-feedback-group { display: flex; gap: var(--bc-space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+.w-feedback button {
+  display: grid;
+  place-items: center;
+  min-width: var(--w-quick);
+  min-height: var(--w-quick);
+  padding: var(--bc-space-1);
+  border: var(--bc-border-width) solid var(--w-border);
+  border-radius: var(--bc-radius-sm);
+  background: var(--w-bg);
+  color: var(--w-text-2);
+  transition: border-color var(--bc-dur-micro) var(--bc-ease), color var(--bc-dur-micro) var(--bc-ease);
+}
+.w-feedback button:not([aria-disabled="true"]):hover { border-color: var(--w-text-2); color: var(--w-text-1); }
+.w-feedback button[aria-pressed="true"] { border-color: var(--w-text-1); background: var(--w-surface); color: var(--w-text-1); }
+.w-feedback button[aria-disabled="true"] { border-color: var(--w-border); color: var(--w-text-3); }
+
 .w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
 .w-quick :is(button, a) {
   display: inline-flex;

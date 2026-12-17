@@ -50,7 +50,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const session = (token = "tok_1") => json({ token, expiresAt: "2099-01-01T00:00:00Z", status: { state: "active" } });
 
 /** A reply stream the test feeds chunk by chunk. */
-function controlledStream() {
+function controlledStream(ref?: string) {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const state = { cancelled: false };
   const body = new ReadableStream<Uint8Array>({
@@ -60,7 +60,11 @@ function controlledStream() {
   const encoder = new TextEncoder();
   return {
     state,
-    response: () => new Response(body, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+    response: () =>
+      new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8", ...(ref === undefined ? {} : { "X-BubbleChat-Message-Ref": ref }) },
+      }),
     push: (text: string) => controller.enqueue(encoder.encode(text)),
     end: () => controller.close(),
     fail: () => controller.error(new Error("connection lost")),
@@ -161,6 +165,10 @@ function activate(button: HTMLButtonElement | null | undefined) {
 const sendButton = () => shadow().querySelector<HTMLButtonElement>("button[type=submit]");
 const buttonNamed = (name: string) =>
   [...shadow().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === name);
+const feedbackButtons = () => [...shadow().querySelectorAll<HTMLButtonElement>(".w-feedback button")];
+const feedbackGroup = () => shadow().querySelector<HTMLElement>(".w-feedback-group");
+const replyWith = (answer: string, ref: string) => () =>
+  new Response(answer, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8", "X-BubbleChat-Message-Ref": ref } });
 
 async function mountWidget() {
   start(document);
@@ -1965,6 +1973,242 @@ describe("taken away by the page, for the page's API", () => {
     await vi.waitFor(() => expect(dialog()).not.toBeNull());
     expect(names(heard)).toEqual(["ready", "ready", "opened"]);
     expect(callsTo("POST session")).toHaveLength(1);
+  });
+});
+
+describe("answer feedback", () => {
+  const REF = "r".repeat(32);
+
+  it("shows nothing with an old config without the setting", async () => {
+    const { feedbackEnabled: _off, ...oldConfig } = makeConfig();
+    routes["GET config"] = () => json(oldConfig);
+    routes["POST turn"] = replyWith("Hola.", REF);
+    await openWidget();
+    await sendMessage("Pregunta");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    expect(feedbackButtons()).toHaveLength(0);
+    expect(callsTo("POST feedback")).toHaveLength(0);
+  });
+
+  it("shows nothing when the setting is off", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: false }));
+    routes["POST turn"] = replyWith("Hola.", REF);
+    await openWidget();
+    await sendMessage("Pregunta");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    expect(feedbackButtons()).toHaveLength(0);
+    expect(callsTo("POST feedback")).toHaveLength(0);
+  });
+
+  it("shows nothing when the server does not send a reference with the turn", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST turn"] = textReply("Sin ref.");
+    await openWidget();
+    await sendMessage("Pregunta");
+    await vi.waitFor(() => expect(text()).toContain("Sin ref."));
+    expect(feedbackButtons()).toHaveLength(0);
+    expect(callsTo("POST feedback")).toHaveLength(0);
+  });
+
+  it("paints the feedback group on stored assistant answers from history, with the stored choice", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true, ref: REF, feedback: "positive" },
+          { role: "assistant", text: "Respuesta antigua.", at: "2026-12-08T10:00:03Z", complete: true },
+        ],
+        status: { state: "active" },
+      });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    expect(feedbackGroup()?.getAttribute("aria-label")).toBe("Valora esta respuesta");
+    expect(feedbackButtons().map((button) => [button.getAttribute("aria-label"), button.getAttribute("aria-pressed")])).toEqual([
+      ["Respuesta útil", "true"],
+      ["Respuesta no útil", "false"],
+    ]);
+    // Only the one stored answer gets feedback controls: not the welcome message or visitor bubbles.
+    expect(shadow().querySelectorAll(".w-feedback")).toHaveLength(1);
+    expect(log()?.querySelectorAll(".msg-me .w-feedback")).toHaveLength(0);
+  });
+
+  it("reads the turn reference, shows the controls only after streaming, and sends, changes and removes the rating", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    const stream = controlledStream(REF);
+    routes["POST turn"] = () => stream.response();
+    routes["POST feedback"] = () => json({ value: "positive" });
+    await openWidget();
+
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(text()).toContain("Escribiendo…"));
+    expect(feedbackButtons()).toHaveLength(0);
+    stream.push("Hola, ");
+    await vi.waitFor(() => expect(text()).toContain("Hola, "));
+    expect(feedbackButtons()).toHaveLength(0);
+    stream.push("¿qué tal?");
+    stream.end();
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+
+    activate(feedbackButtons()[0] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(1));
+    const first = callsTo("POST feedback")[0];
+    expect(bodyOf(first)).toEqual({ ref: REF, value: "positive" });
+    expect(authOf(first)).toBe("Bearer tok_1");
+    await vi.waitFor(() => expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("true"));
+    await vi.waitFor(() => expect(feedbackButtons()[0]?.getAttribute("aria-disabled")).toBeNull());
+
+    routes["POST feedback"] = () => json({ value: "negative" });
+    activate(feedbackButtons()[1] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(2));
+    expect(bodyOf(callsTo("POST feedback")[1])).toEqual({ ref: REF, value: "negative" });
+    await vi.waitFor(() => expect(feedbackButtons()[1]?.getAttribute("aria-pressed")).toBe("true"));
+    expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("false");
+    await vi.waitFor(() => expect(feedbackButtons()[1]?.getAttribute("aria-disabled")).toBeNull());
+
+    routes["POST feedback"] = () => json({ value: null });
+    activate(feedbackButtons()[1] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(3));
+    expect(bodyOf(callsTo("POST feedback")[2])).toEqual({ ref: REF, value: null });
+    await vi.waitFor(() => expect(feedbackButtons()[1]?.getAttribute("aria-pressed")).toBe("false"));
+  });
+
+  it("keeps the focus on the pressed button while saving and ignores a second press", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST turn"] = replyWith("Hola.", REF);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    routes["POST feedback"] = async () => {
+      await pending;
+      return json({ value: "positive" });
+    };
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+
+    const pressed = feedbackButtons()[0] ?? null;
+    activate(pressed);
+    await vi.waitFor(() => expect(pressed?.getAttribute("aria-disabled")).toBe("true"));
+    expect(focused()).toBe(pressed);
+    expect(pressed?.disabled).toBe(false);
+    pressed?.click();
+    expect(callsTo("POST feedback")).toHaveLength(1);
+
+    release();
+    await vi.waitFor(() => expect(pressed?.getAttribute("aria-pressed")).toBe("true"));
+    await vi.waitFor(() => expect(pressed?.getAttribute("aria-disabled")).toBeNull());
+    expect(focused()).toBe(pressed);
+  });
+
+  it.each([401, 404])("does not ask to retry when the rating endpoint answers %s", async (status) => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST turn"] = replyWith("Hola.", REF);
+    routes["POST feedback"] = () => json({ error: { code: status === 401 ? "unauthorized" : "not_found" } }, status);
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+
+    activate(feedbackButtons()[0] ?? null);
+
+    const unavailable = "Esta respuesta ya no se puede valorar.";
+    await vi.waitFor(() => expect(text()).toContain(unavailable));
+    expect(text()).not.toContain("Inténtalo de nuevo.");
+    await vi.waitFor(() => expect(announced()).toContain(unavailable));
+    expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("false");
+    expect(feedbackButtons()[0]?.getAttribute("aria-disabled")).toBe("true");
+    feedbackButtons()[0]?.click();
+    expect(callsTo("POST feedback")).toHaveLength(1);
+  });
+
+  it("reverts the choice, shows the error and announces it when saving fails, without adding a turn error", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST turn"] = replyWith("Hola.", REF);
+    routes["POST feedback"] = () => json({ error: { code: "internal" } }, 500);
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+
+    activate(feedbackButtons()[0] ?? null);
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido guardar la valoración. Inténtalo de nuevo."));
+    expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("false");
+    expect(feedbackButtons()[0]?.getAttribute("aria-disabled")).toBeNull();
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(log()?.querySelectorAll(".w-error")).toHaveLength(0);
+    await vi.waitFor(() => expect(announced()).toContain("No se ha podido guardar la valoración."));
+  });
+
+  it("rates a stored answer recovered after a broken stream, and clears the controls with a new conversation", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame", at: stamp(), complete: true },
+          { role: "assistant", text: "Respuesta guardada", at: stamp(), complete: false, ref: REF },
+        ],
+        status: { state: "active" },
+      });
+    routes["POST feedback"] = () => json({ value: "positive" });
+    await openWidget();
+    await sendMessage("Cuéntame");
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Respuesta guardada"));
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    activate(feedbackButtons()[0] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(1));
+
+    activate(newButton());
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(0));
+    expect(log()?.children).toHaveLength(0);
+  });
+
+  it("ignores a failed rating that arrives after starting a new conversation", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = replyWith("Hola.", REF);
+    let fail!: () => void;
+    const pending = new Promise<void>((resolve) => (fail = resolve));
+    let reached = false;
+    routes["POST feedback"] = async () => {
+      await pending;
+      reached = true;
+      return json({ error: { code: "internal" } }, 500);
+    };
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    activate(feedbackButtons()[0] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(1));
+
+    const heard = recordAnnouncements();
+    activate(newButton());
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    fail();
+    await vi.waitFor(() => expect(reached).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(heard.join(" ")).not.toContain("No se ha podido guardar la valoración.");
+    expect(log()?.children).toHaveLength(0);
+  });
+
+  it("shows the controls with translated labels in another widget language", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET config"] = () => json(makeConfig({ language: "fr", feedbackEnabled: true }));
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "assistant", text: "Oui.", at: stamp(), complete: true, ref: REF }], status: { state: "active" } });
+    await openWidget();
+
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    expect(feedbackGroup()?.getAttribute("aria-label")).toBe("Évaluer cette réponse");
+    expect(feedbackButtons().map((button) => button.getAttribute("aria-label"))).toEqual(["Réponse utile", "Réponse peu utile"]);
   });
 });
 

@@ -1889,7 +1889,7 @@ export const en = {
       feedback: {
         title: "Answer feedback",
         meta: "Only the admin changes it",
-        note: "Enables visitor rating of answers. Off by default; ratings are stored with the conversation.",
+        note: "With feedback on, the widget shows thumbs up and thumbs down under each assistant answer. The visitor can change or remove it. Off by default; ratings are stored with the conversation.",
         label: "Let visitors rate the bot's answers in the widget",
         help: "The change applies to every appearance of this bot.",
         save: "Save feedback",

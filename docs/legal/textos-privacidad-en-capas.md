@@ -42,6 +42,8 @@ El texto por defecto no identifica al responsable ni los derechos. Se propone am
 
 **Si la analítica de conversaciones está activada**, añadir a la primera capa, antes de la frase de los derechos: «Un sistema de IA analiza además las conversaciones (por ejemplo, el tema, el tono del texto y si quedó resuelta) para informar a [NOMBRE DEL CLIENTE], sin decidir nada sobre ti.» / "An AI system also analyses conversations (for example the topic, the tone of the text and whether it was resolved) to inform [CLIENT NAME], without deciding anything about you." Los textos por defecto del widget **no** mencionan la analítica.
 
+**Si la valoración de respuestas está activada**, añadir a la primera capa, antes de la frase de los derechos: «También guardamos tu valoración de las respuestas (útil o no útil) junto a la conversación.» / "We also store your rating of the answers (helpful or not helpful) with the conversation." Los textos por defecto del widget **no** mencionan la valoración.
+
 Ajustar los plazos al valor real configurado en el bot. Los enlaces a política de privacidad y aviso legal salen de `privacyUrl` y `legalUrl`, no del texto.
 
 ## 3. Aviso antes de recoger datos de contacto (campo `contactNotice`)
