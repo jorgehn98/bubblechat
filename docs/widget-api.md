@@ -45,7 +45,7 @@ The widget fires `CustomEvent`s on its element with `bubbles: true`, so the page
 | Event | When |
 | --- | --- |
 | `bubblechat:ready` | Once per mount, when the config loaded and the launcher shows, also with the bot paused or out of service. Not fired if the config does not load. The methods exist from then on. |
-| `bubblechat:opened` | Every time the chat opens: launcher, method. |
+| `bubblechat:opened` | Every time the chat opens: launcher, proactive bubble, method. Opening it by any of them also uses up the proactive bubble. |
 | `bubblechat:closed` | Every time it closes: ×, Escape, launcher, method. |
 | `bubblechat:conversation-started` | The server accepted (`200` on `turn`) the first visitor message of a conversation. Not for a resumed conversation that already has visitor messages (a reload in the same tab); again with the first message after «New conversation», or of the new conversation that an expired session opens. Opening the chat without writing is not a conversation. |
 | `bubblechat:contact-saved` | The server created the conversation's contact (lead) in a turn that ended cleanly, as the epilogue of `turn` says. At most once per conversation; a later correction of the contact does not fire it. If that turn fails (a cut, «New conversation», the visitor leaves) the page does not hear of it, though the lead is saved and shows in the panel. Needs an instance whose `turn` sends the epilogue. |
@@ -148,10 +148,12 @@ type PublicConfig = {
     legalUrl?: string;
     welcome: string;
     inputPlaceholder: string;  // never empty (the appearance's text for the language, or a default)
+    proactiveMessage: string;   // never empty; the proactive bubble's text for the language
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   imageHosts: string[]; // the only hosts whose images the widget loads in an answer (exact, lowercase, no port); usually empty
   poweredBy: { show: boolean; label?: string; url?: string };
+  proactive: { enabled: boolean; trigger: "after_delay" | "idle"; delaySeconds: number }; // off by default
   status: PublicStatus;
 };
 
@@ -192,12 +194,27 @@ type HistoryResponse = {
 Header `Authorization: Bearer <token>`.
 
 ```ts
-type TurnRequest = { text: string; language: string }; // text: 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
+type TurnRequest = {
+  text: string;      // 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
+  language: string;
+  epilogue?: true;   // ask for the epilogue at the end of a whole answer (below); any other value is not asking
+};
 ```
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
 
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated (a URL goes out whole, once it ends); the widget renders it progressively.
+
+**Epilogue.** A request with `epilogue: true` may get, after a whole answer and right before the clean close, the character U+001E (record separator) followed by one JSON object in UTF-8, and then the end of the body. Today its only key is `contact: "created"`, sent when the turn created the conversation's contact (the first time it is saved; a later correction does not send it again):
+
+```text
+Thanks, I have your details.\u001E{"contact":"created"}
+```
+
+- With nothing to say, nothing is written, not even the separator. An answer that ends in error (see below) never has one, even if the contact was created in that turn.
+- When the epilogue is asked for, the server removes every U+001E the model writes from the body, so the only one there starts the epilogue; an answer left with no text once they are removed is treated like one without any text, never closed cleanly. The stored answer, and what `history` returns, keep the model's text as written.
+- Without `epilogue: true` the body is exactly the answer, with no separator and nothing removed. A server that predates the field ignores it and never sends one.
+- The epilogue is a signal for the client, never part of the answer: a client that asks for it must cut it off before it renders, announces or keeps anything, and must ignore the keys it does not know, so later versions can add their own.
 
 If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. It treats the same way a `200` whose stream ends without any text. It does not cut a reply that is slow or goes quiet: a model that reasons can take minutes before its first word, and the widget waits for it (owner decision of 2026-12-10, which replaces the earlier cut after 30 seconds without text). Only a failed request or a broken stream ends a turn, and the visitor can always leave a hung reply with «New conversation». The server always stores the visitor's message before answering, so a failed turn never loses it, and it stores the answer so far (incomplete) when the connection breaks.
 
@@ -210,7 +227,8 @@ The server limits are fixed and kept in memory, per IP address (an IPv6 address 
 ## Widget rules
 
 - **Requests.** Every call uses `credentials: "same-origin"` (the token travels in `Authorization`) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. From a site the API is another origin, so no cookie is ever sent; only on the instance's own panel, which is the same origin as the API, does the panel session go with the request (see [the instance's own origin](#the-instances-own-origin-probar)). Authorization relies on `Origin`, which the browser still sends, and no response allows credentials.
-- **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session goes in `sessionStorage` under `bubblechat:<appearanceId>:session` as `{ token, expiresAt, language? }`, so it lives only as long as the tab. `language` is there only when the visitor picked one with the language button: a detected language is never stored. No cookies.
+- **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session goes in `sessionStorage` under `bubblechat:<appearanceId>:session` as `{ token, expiresAt, language? }`, so it lives only as long as the tab. `language` is there only when the visitor picked one with the language button: a detected language is never stored. No cookies. An expired entry is only cleaned when the visitor opens the chat: reading whether a session exists before that (to decide the proactive bubble) writes nothing.
+- **Proactive bubble.** `/config` may ask the widget for a one-time bubble next to the launcher. It is shown only when `proactive.enabled` is true with a known `trigger`, an integer `delaySeconds` from 0 to 300 and a non-blank `texts.proactiveMessage`; missing, old-shaped or out-of-range values disable it. It also requires `status.state === "active"` from that initial config response (the status is a snapshot: the widget does not poll for a pause or cap reached later), no valid stored session in the tab, and a visitor who has not opened the chat or dismissed the bubble in this mounted widget. `after_delay` counts `delaySeconds` from when the config is painted and interaction does not reset it. `idle` counts from the visitor's last keyboard, pointer-press, scroll, wheel or touch interaction with the page or the widget; pointer movement alone does not reset it. A hidden tab pauses the countdown and shows nothing; returning to visible restarts the full delay. With 0 seconds the bubble appears asynchronously once the launcher is mounted, never before the launcher. The bubble is two sibling buttons—the message, which opens the chat like the launcher, and a dismiss icon with a localized `aria-label`—with the message announced in a polite status region always mounted in the widget root, never stealing focus; dismissing returns focus to the launcher. Showing or dismissing the bubble writes nothing to browser storage; opening the chat, from the bubble or the launcher, runs the normal session flow and stores the session token (and may clean an expired stored entry). After dismissing, opening the chat (even when `/session` fails) or unmounting it never returns in that mounted widget, and a new mount counts as a new page load.
 - **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in the widget's language) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
 - **Epilogue.** Every turn asks for the epilogue (`epilogue: true`). From the first U+001E on, the body is never shown, announced, kept in an incomplete answer or compared with the history: the visitor sees and hears only the text before it, also while it arrives and when the stream breaks. The widget reads the epilogue only after a clean end, ignores keys it does not know and an epilogue it cannot read, and turns `contact: "created"` into `bubblechat:contact-saved` (see [JavaScript API](#javascript-api)).
@@ -241,7 +259,7 @@ The host page applies deliberately hostile CSS to check the Shadow DOM isolation
 
 | Parameter | Values |
 | --- | --- |
-| `a` | Appearance id: `demo` (light, neutral accent, right; `es`, `en`), `multi` (`en`, `es`, `fr`, `de`, default `en`: the language button with a default that is not the catalogue's first), `solo` (only `it`: no language button), `coat` (auto theme, left; `es`, `en`, `pt`), `dark` (dark theme; `es`, `en`, `de`), `paused`; any other id tests the unknown-appearance answer (`403 origin_denied`). |
+| `a` | Appearance id: `demo` (light, neutral accent, right; `es`, `en`), `multi` (`en`, `es`, `fr`, `de`, default `en`: the language button with a default that is not the catalogue's first), `solo` (only `it`: no language button), `coat` (auto theme, left; `es`, `en`, `pt`), `dark` (dark theme; `es`, `en`, `de`), `paused`, `proactive` (proactive after a 2 s delay, right; `es`, `en`), `proactive-idle` (proactive after 2 s of inactivity, left and dark; `es`, `en`); any other id tests the unknown-appearance answer (`403 origin_denied`). |
 | `lang` | `lang` attribute of the page. Empty means no attribute, to test the browser's languages (`navigator.languages`). |
 | `browser` | Replaces the browser's languages (`navigator.languages`, and `navigator.language` with the first) with a comma-separated list, such as `?browser=fr-FR,en`; without it the browser's own are used. |
 | `host` | `light` or `dark` background of the page itself. |

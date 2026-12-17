@@ -13,6 +13,11 @@ export function editorValues(appearance: Appearance): AppearanceValues {
     theme: appearance.theme === "auto" ? "visitor" : appearance.theme,
     position: appearance.position,
     radius: appearance.radius,
+    proactive: {
+      enabled: appearance.proactive.enabled,
+      trigger: appearance.proactive.trigger,
+      delaySeconds: String(appearance.proactive.delaySeconds),
+    },
     texts: appearance.texts,
     poweredBy: {
       mode: appearance.poweredBy.mode,

@@ -39,6 +39,16 @@ const theme = z.enum(["light", "dark", "auto"]);
 const position = z.enum(["left", "right"]);
 const radius = z.enum(["sm", "md", "lg"]);
 
+/** The proactive bubble: off by default, shown after a delay or after visitor inactivity. */
+export const proactiveSchema = z.strictObject({
+  enabled: z.boolean(),
+  trigger: z.enum(["after_delay", "idle"]),
+  delaySeconds: z.number().int("invalid").min(0, "invalid").max(300, "invalid"),
+});
+export type ProactiveConfig = z.output<typeof proactiveSchema>;
+
+export const DEFAULT_PROACTIVE: ProactiveConfig = { enabled: false, trigger: "after_delay", delaySeconds: 10 };
+
 export const createAppearanceSchema = z.strictObject({
   name: nameSchema,
   domains: domainsSchema,
@@ -48,12 +58,13 @@ export const createAppearanceSchema = z.strictObject({
   // lg is the widget's own default radius (--w-radius).
   radius: radius.default("lg"),
   poweredBy: poweredBySchema.default({ mode: "inherit", name: null, url: null }),
+  proactive: proactiveSchema.default(DEFAULT_PROACTIVE),
   /** Laid over the default texts, as in an update: what it leaves out keeps the default. */
   texts: textsPatchSchema.optional(),
 });
 
 /** The fields only the admin may change. */
-export const styleKeys = ["name", "domains", "accent", "theme", "position", "radius", "poweredBy"] as const;
+export const styleKeys = ["name", "domains", "accent", "theme", "position", "radius", "poweredBy", "proactive"] as const;
 
 /** Absent keys keep the stored value; a client user may send `texts` and nothing else. */
 export const appearancePatchSchema = z.strictObject({
@@ -64,6 +75,7 @@ export const appearancePatchSchema = z.strictObject({
   position: position.optional(),
   radius: radius.optional(),
   poweredBy: poweredBySchema.optional(),
+  proactive: proactiveSchema.optional(),
   texts: textsPatchSchema.optional(),
 });
 

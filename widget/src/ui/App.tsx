@@ -9,6 +9,8 @@ import { type PageEventName, type PageLink, visitorActivated } from "../page-api
 import { coatAccent, useColorScheme } from "./appearance";
 import { Icon } from "./icons";
 import { Panel } from "./Panel";
+import { ProactiveBubble } from "./ProactiveBubble";
+import { useProactive } from "./proactive";
 
 type Props = {
   /** The config the page loaded with; the language picker and a new conversation replace it. */
@@ -51,15 +53,28 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
   // Set when the first open starts the chat: `chat.phase` is still idle until the next render, and the page
   // can open, close and open again before it (`open(); close(); send()`), which would start two sessions.
   const startedRef = useRef(false);
+  // Once the visitor opens the chat or dismisses the bubble it never returns in this mounted widget.
+  const [bubbleDone, setBubbleDone] = useState(false);
+  // A session stored in the tab means the visitor opened the chat there; any new one comes from opening it.
+  const [hasSession] = useState(() => store.peek() !== null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const showProactive = useProactive({
+    config: config.proactive,
+    message: config.texts.proactiveMessage,
+    statusActive: config.status.state === "active",
+    hasSession,
+    consumed: bubbleDone || open,
+  });
 
-  /** Every way to open or close: the launcher, the ×, Escape and the page's methods. */
+  /** Every way to open or close: the launcher, the ×, Escape, the proactive bubble and the page's methods. */
   const show = (next: boolean) => {
     if (next === openRef.current) return;
     openRef.current = next;
     // Closed before the chat was ready: the visitor no longer waits for it.
     if (!next) queuedRef.current = null;
+    // Opening the chat, by any way, uses up the bubble for this mounted widget.
+    if (next) setBubbleDone(true);
     // Nothing is stored until this first open; before it, only the page load read a conversation already there.
     if (next && !startedRef.current) {
       startedRef.current = true;
@@ -69,6 +84,12 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
     emit(next ? "opened" : "closed");
   };
   const close = () => show(false);
+  const openChat = () => show(true);
+
+  const dismissBubble = () => {
+    setBubbleDone(true);
+    launcherRef.current?.focus();
+  };
 
   // After every render, so the host's methods see this render's chat. A layout effect: it runs within
   // `render`, before boot gives the page the methods.
@@ -197,6 +218,13 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
           onPickLanguage={(next) => void pickLanguage(next)}
         />
       )}
+      {showProactive && !open && !bubbleDone && (
+        <ProactiveBubble message={config.texts.proactiveMessage.trim()} t={t} onOpen={openChat} onDismiss={dismissBubble} />
+      )}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div class="sr-only w-pro-live" role="status" aria-live="polite">
+        {showProactive && !open && !bubbleDone ? config.texts.proactiveMessage.trim() : ""}
+      </div>
       <button
         ref={launcherRef}
         class="launcher"
