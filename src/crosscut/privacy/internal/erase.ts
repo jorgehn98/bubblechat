@@ -34,7 +34,7 @@ export interface ErasureReport {
     backupDays: 27;
     /** `plt_events`, `plt_audit_log` and `mdl_calls` carry ids and codes only, and stay. */
     idRecords: true;
-    /** The visitor's browser keeps its session token in `sessionStorage` until the tab closes. */
+    /** The visitor's browser keeps its session token in `sessionStorage`, or in `localStorage` until it expires when they opted into persistence. */
     browserSession: true;
   };
 }

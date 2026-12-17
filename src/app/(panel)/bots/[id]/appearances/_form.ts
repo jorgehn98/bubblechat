@@ -78,6 +78,8 @@ export function readStyle(formData: FormData): Omit<AppearancePatch, "texts"> | 
   // A form cached from the previous release posts no proactive field: absent means keep what is stored.
   const hasProactive =
     formData.has("proactive.enabled") || formData.has("proactive.trigger") || formData.has("proactive.delaySeconds");
+  // An older cached editor posts neither marker nor checkbox: absent means keep what is stored.
+  const hasPersistenceField = formData.has("conversationPersistence.present") || formData.has("conversationPersistence");
   return {
     name: text(formData, "name"),
     domains: formData.getAll("domains").filter((domain) => typeof domain === "string"),
@@ -85,6 +87,7 @@ export function readStyle(formData: FormData): Omit<AppearancePatch, "texts"> | 
     theme: oneOf(theme === "visitor" ? "auto" : theme, ["light", "dark", "auto"]),
     position: oneOf(text(formData, "position"), ["left", "right"]),
     radius: oneOf(text(formData, "radius"), ["sm", "md", "lg"]),
+    ...(hasPersistenceField && { conversationPersistence: formData.get("conversationPersistence") === "on" }),
     // Empty, decimal or non-numeric delays go on as NaN so the core refuses them instead of reading 0.
     ...(hasProactive && {
       proactive: {

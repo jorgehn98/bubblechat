@@ -10,6 +10,7 @@ export const appearance: AppearanceValues = {
   theme: "light",
   position: "right",
   radius: "md",
+  conversationPersistence: false,
   proactive: { enabled: false, trigger: "after_delay", delaySeconds: "10" },
   texts: {
     es: {

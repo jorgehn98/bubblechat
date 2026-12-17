@@ -65,8 +65,8 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
 
   const api = createApi(apiOrigin);
   const store = createSessionStore(appearanceId);
-  // Only a conversation the visitor opened in this tab has an entry. The language picked in it goes first;
-  // if the bot no longer offers it, the server goes on to the page's and the browser's.
+  // A conversation the visitor opened here (or chose to remember) has an entry. Peeks without writing or clearing
+  // (the proactive bubble relies on that); the language picked in it goes first, else the page's and the browser's.
   const picked = store.peek()?.language;
   let config;
   try {
@@ -77,6 +77,8 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   }
   // The page took the widget away while the config loaded: nothing to mount.
   if (unmounted || !host.isConnected) return;
+  // The config decides whether localStorage is allowed at all; a stale entry is retired here when it is not.
+  store.configure(config.conversationPersistence);
   if (picked && config.language === picked) store.choose(picked);
 
   // Only the copy that mounts gets here, so the page gets one set of methods and one `ready` per mount.

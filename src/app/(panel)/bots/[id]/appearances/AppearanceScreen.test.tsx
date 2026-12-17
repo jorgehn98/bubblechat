@@ -84,6 +84,40 @@ const addDomain = (value: string) =>
   });
 const warnings = () => [...host.querySelectorAll("[role=status]")].map((node) => node.textContent ?? "").filter((text) => text.includes("github.io"));
 
+describe("AppearanceScreen conversation persistence checkbox", () => {
+  it("starts unchecked and keeps its ticked state after a save action", async () => {
+    const box = host.querySelector<HTMLInputElement>("input[type=checkbox][name=conversationPersistence]");
+    expect(box).not.toBeNull();
+    expect(box?.checked).toBe(false);
+    await act(async () => box?.click());
+    expect(box?.checked).toBe(true);
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(host.querySelector<HTMLInputElement>("input[type=checkbox][name=conversationPersistence]")?.checked).toBe(true);
+  });
+
+  it("is disabled for a client user", async () => {
+    await act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="client-persistence"
+          title="Faro"
+          canEditStyle={false}
+          initial={appearance}
+          sharedSuffixes={["github.io"]}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => next}
+        />,
+      );
+    });
+    const box = host.querySelector<HTMLInputElement>("input[type=checkbox][name=conversationPersistence]");
+    expect(box?.closest("fieldset")?.disabled).toBe(true);
+  });
+});
+
 describe("AppearanceScreen domains on shared hosting", () => {
   it("warns while the entry is the suffix itself, keeps it in what is saved, and drops the warning with it", async () => {
     await addDomain("me.github.io");

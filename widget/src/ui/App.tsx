@@ -153,6 +153,8 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
     }
     if (!latest()) return undefined;
     setConfig(next);
+    // Apply the appearance's current policy to the store before any language choice or further action.
+    chat.applyConfig(next.conversationPersistence);
     return next.language;
   }
 
@@ -160,7 +162,7 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
   async function pickLanguage(next: string): Promise<void> {
     try {
       const picked = await loadConfig([next]);
-      if (picked) store.choose(picked);
+      if (picked) chat.chooseLanguage(picked);
     } catch {
       chat.notify(t.languageError);
     }

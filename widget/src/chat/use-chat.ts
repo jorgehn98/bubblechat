@@ -79,6 +79,10 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
+  const [remembered, setRemembered] = useState(false);
+  const [remembering, setRemembering] = useState(false);
+  const [canRemember, setCanRemember] = useState(() => store.canPersist());
+  const rememberingRef = useRef(false);
   // A new object each time, so the same text is heard again.
   const announce = (text: string) => setNotice({ text });
   // Refs: async flows must see the latest values, not the render they started in.
@@ -87,6 +91,9 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
+  // True while the pending start must open a new conversation: a failed fresh start or renewal retries
+  // in clean, never reading another tab's remembered conversation.
+  const pendingFreshRef = useRef(false);
   // Items with a rating request in flight: a second press in the same render is ignored.
   const feedbackPendingRef = useRef(new Set<number>());
   // Per conversation: the page hears of each once (a resumed one with messages has started already).
@@ -122,6 +129,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     startedRef.current = false;
     contactRef.current = false;
     store.write({ token: session.token, expiresAt: session.expiresAt });
+    setRemembered(false);
     return true;
   }
 
@@ -129,34 +137,46 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
    * First open in this page: resume the tab's conversation or create one. True when the chat is ready.
    * `startLanguage` is the interface's unless a new conversation changes it (it re-detects).
    */
-  async function start(startLanguage?: string): Promise<boolean> {
+  async function start(startLanguage?: string, fresh = false): Promise<boolean> {
     // The texts of the language the conversation starts in, not of the render that called it.
     const words = startLanguage === undefined || startLanguage === language ? t : messagesFor(startLanguage);
     setPhase("loading");
     announce(words.loading);
     try {
-      const saved = store.read();
-      if (saved) {
-        try {
-          const history = await api.history(saved.token);
-          tokenRef.current = saved.token;
-          if (history.status.state !== "active") {
-            showStatus(history.status, words);
-            return false;
+      if (fresh || pendingFreshRef.current) {
+        // A fresh start or the retry of a failed one never reads the store: another tab may have remembered a conversation.
+        pendingFreshRef.current = true;
+        setRemembered(false);
+      } else {
+        const saved = store.read();
+        setRemembered(saved ? store.isRemembered(saved.token) : false);
+        if (saved) {
+          try {
+            const history = await api.history(saved.token);
+            tokenRef.current = saved.token;
+            pendingFreshRef.current = false;
+            if (history.status.state !== "active") {
+              showStatus(history.status, words);
+              return false;
+            }
+            setItems(history.messages.map(fromHistory));
+            // Any message means it started: an answer too long for the history comes back without its question.
+            startedRef.current = history.messages.length > 0;
+            contactRef.current = false;
+            setPhase("ready");
+            return true;
+          } catch (error) {
+            if (!isUnauthorized(error)) throw error;
+            store.clear(saved.token);
+            setRemembered(false);
           }
-          setItems(history.messages.map(fromHistory));
-          // Any message means it started: an answer too long for the history comes back without its question.
-          startedRef.current = history.messages.length > 0;
-          contactRef.current = false;
-          setPhase("ready");
-          return true;
-        } catch (error) {
-          if (!isUnauthorized(error)) throw error;
-          store.clear();
         }
+        // No resumable conversation: the retry after a failed creation must not pick up a stored one either.
+        pendingFreshRef.current = true;
       }
       // A new conversation passes its language; otherwise the interface's when asking, so one picked meanwhile counts.
       if (!(await newSession(epochRef.current, startLanguage))) return false;
+      pendingFreshRef.current = false;
       setPhase("ready");
       return true;
     } catch (error) {
@@ -189,15 +209,19 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     stopTurnRef.current = null;
     busyRef.current = false;
     setBusy(false);
-    store.clear();
+    // Only this conversation's entries are retired; another tab's remembered conversation stays.
+    if (tokenRef.current !== null) store.clear(tokenRef.current);
     store.choose(undefined);
+    setRemembered(false);
+    pendingFreshRef.current = true;
     tokenRef.current = null;
     setItems([]);
     setStatus(null);
     setPhase("loading");
     const startLanguage = (await nextLanguage) ?? languageRef.current;
     if (epochRef.current !== epoch) return;
-    if (await start(startLanguage)) announce(messagesFor(startLanguage).restarted);
+    // A new conversation never resumes whatever is stored: it opens a fresh session without reading the store.
+    if (await start(startLanguage, true)) announce(messagesFor(startLanguage).restarted);
   }
 
   /** Shows and announces a failure that has nothing to retry; it goes away with the next turn. */
@@ -237,6 +261,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       reader?.cancel().catch(() => {});
     };
     stopTurnRef.current = stop;
+    let activeEpoch = epoch;
     const turn = () => api.turn(tokenRef.current ?? "", { text, language, epilogue: true }, abort.signal);
     let liveRef: string | undefined;
     const begin = async (): Promise<ReadableStream<Uint8Array>> => {
@@ -255,13 +280,18 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       } catch (error) {
         if (!isUnauthorized(error)) throw error;
         // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
-        if (epochRef.current !== epoch) return;
-        store.clear();
-        if (!(await newSession(epoch, language))) return patch(replyId, () => null);
+        if (epochRef.current !== activeEpoch) return;
+        const failedToken = tokenRef.current;
+        if (failedToken === null) return;
+        // Renew through the shared replacement path; a persistence renewal already in progress advanced
+        // the epoch and left this turn out at the check above.
+        const renewed = await renewSession(failedToken, true);
+        if (!renewed.ok) return patch(replyId, () => null);
+        activeEpoch = renewed.epoch;
         body = await begin();
       }
       // The 200 is the server taking the message: the conversation exists for the page from here on.
-      if (epochRef.current === epoch && !startedRef.current) {
+      if (epochRef.current === activeEpoch && !startedRef.current) {
         startedRef.current = true;
         onConversationStarted?.();
       }
@@ -275,7 +305,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         const sofar = replyText(received);
         patch(replyId, (item) => ({ ...item, text: sofar }));
       }
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== activeEpoch) return;
       received += decoder.decode();
       const reply = replyText(received);
       // A clean end with no text is a failed generation, not an empty answer.
@@ -289,7 +319,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         onContactSaved?.();
       }
     } catch (error) {
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== activeEpoch) return;
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
         patch(replyId, () => null);
@@ -298,7 +328,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       // Refused before the visitor's message was stored: nothing to look up.
       const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
       const stored = refused ? { visitor: false } : await readStored(text, sentAt);
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== activeEpoch) return;
       if (stored?.answer) {
         // Stored already: show it as the history would, and never offer to pay for it twice.
         const { text: answer, complete, ref, feedback } = stored.answer;
@@ -318,6 +348,12 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
       setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
       announce(partial ? `${t.incomplete}. ${message}` : message);
+    } finally {
+      if (stopTurnRef.current === stop) {
+        stopTurnRef.current = null;
+        busyRef.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -338,12 +374,29 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     setItems((list) =>
       list.map((item) => (item.id === id && item.kind === "assistant" ? { ...item, feedback: next, feedbackSaving: true, feedbackError: undefined } : item)),
     );
+    // A renewal replaced the conversation while the rating was in flight: revoke the optimistic vote and
+    // disable the rating, because the answer's reference belongs to the previous conversation.
+    const abandon = () => {
+      if (!itemsRef.current.some((item) => item.id === id && item.kind === "assistant")) return;
+      patch(id, (item) =>
+        item.kind === "assistant"
+          ? { ...item, feedback: previous, feedbackSaving: false, feedbackError: "unavailable" }
+          : item,
+      );
+      announce(t.feedbackUnavailable);
+    };
     try {
       await api.feedback(token, { ref, value: next });
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== epoch) {
+        abandon();
+        return;
+      }
       patch(id, (item) => (item.kind === "assistant" ? { ...item, feedbackSaving: false } : item));
     } catch (error) {
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== epoch) {
+        abandon();
+        return;
+      }
       const unavailable = error instanceof ApiError && (error.httpStatus === 401 || error.httpStatus === 404);
       patch(id, (item) =>
         item.kind === "assistant"
@@ -374,16 +427,152 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       return retryOf === undefined ? [...kept, { id: newId(), kind: "user", text }, reply] : [...kept, reply];
     });
     const epoch = epochRef.current;
-    void runTurn(text, replyId, epoch).finally(() => {
-      if (epochRef.current !== epoch) return;
-      stopTurnRef.current = null;
-      busyRef.current = false;
-      setBusy(false);
-    });
+    void runTurn(text, replyId, epoch);
     return true;
   }
 
-  return { phase, status, items, busy, notice, failure, start, send, restart, notify, rate };
+  /**
+   * Replaces a session that ended (401 or a confirmed past expiry) with a fresh 24-hour, unremembered one.
+   * Invalidates the previous generation (pending turns, streams and persistence replies), drops the
+   * rejected token, stops the turn, clears the history and shows loading before a single new session.
+   * A failure leaves the chat in the normal failed state with its retry, never using the old token.
+   */
+  async function renewSession(failedToken: string, preserveTurn = false): Promise<{ ok: true; epoch: number } | { ok: false }> {
+    if (tokenRef.current !== failedToken) return { ok: false };
+    const epoch = ++epochRef.current;
+    pendingFreshRef.current = true;
+    if (!preserveTurn) {
+      stopTurnRef.current?.();
+      stopTurnRef.current = null;
+      busyRef.current = false;
+      setBusy(false);
+      setItems([]);
+      setStatus(null);
+      setPhase("loading");
+      announce(t.loading);
+    }
+    // Retire X before the first await: no other flow may renew it or reuse it while this one opens a session.
+    store.clear(failedToken);
+    tokenRef.current = null;
+    setRemembered(false);
+    try {
+      const opened = await newSession(epoch, languageRef.current);
+      if (!opened || epochRef.current !== epoch) return { ok: false };
+      pendingFreshRef.current = false;
+      setPhase("ready");
+      return { ok: true, epoch };
+    } catch (error) {
+      if (epochRef.current !== epoch) return { ok: false };
+      if (preserveTurn) {
+        setItems([]);
+        setStatus(null);
+        stopTurnRef.current = null;
+        busyRef.current = false;
+        setBusy(false);
+      }
+      const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
+      if (inactive) {
+        showStatus(inactive);
+        return { ok: false };
+      }
+      const limited = error instanceof ApiError && error.httpStatus === 429;
+      const text = limited ? t.startLimited(error.retryAfter) : t.startError;
+      const wait = limited ? error.retryAfter : undefined;
+      setFailure({ text, retry: !wait });
+      if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
+      setPhase("failed");
+      announce(text);
+      return { ok: false };
+    }
+  }
+
+  /** Applies a new public config to the store before any language choice, reconciling the opt-in state. */
+  function applyConfig(persistence?: { days: number }): void {
+    store.configure(persistence);
+    setCanRemember(store.canPersist());
+    setRemembered(store.isRemembered(tokenRef.current ?? undefined));
+  }
+
+  /** The visitor picked a language: only this conversation's stored entry gets it. */
+  function chooseLanguage(next: string | undefined): void {
+    store.choose(next, tokenRef.current ?? undefined);
+  }
+
+  /**
+   * Visitor's opt-in for persistent storage: asks the server for the new fixed expiry, and only moves
+   * the entry of this conversation (or updates its expiry) after the server answers. Unticking removes
+   * localStorage for this token synchronously, before awaiting the server, and always retires it even
+   * if the request fails. A 401 or a confirmed past expiry ends the session and opens a fresh 24-hour one.
+   */
+  async function remember(on: boolean): Promise<void> {
+    if (rememberingRef.current) return;
+    const token = tokenRef.current;
+    if (token === null) return;
+    rememberingRef.current = true;
+    setRemembering(true);
+    const epoch = epochRef.current;
+    // The gesture retires localStorage immediately: closing the page before the POST finishes must not
+    // leave a persistent identifier behind.
+    if (!on) {
+      store.unremember(token);
+      setRemembered(false);
+    }
+    try {
+      let expiresAt: string;
+      try {
+        ({ expiresAt } = await api.persistence(token, { remember: on }));
+      } catch (error) {
+        if (epochRef.current !== epoch) return;
+        if (isUnauthorized(error)) {
+          if (tokenRef.current === token) {
+            const renewed = await renewSession(token);
+            if (renewed.ok) announce(on ? t.rememberFailed : t.forgotten);
+          }
+          return;
+        }
+        if (on) {
+          announce(t.rememberFailed);
+          return;
+        }
+        store.remember(false, token);
+        setRemembered(false);
+        announce(t.forgotten);
+        return;
+      }
+      if (epochRef.current !== epoch) return;
+      const parsedExpiry = Date.parse(expiresAt);
+      if (!Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
+        if (tokenRef.current === token) {
+          const renewed = await renewSession(token);
+          if (renewed.ok) announce(on ? t.rememberFailed : t.forgotten);
+        }
+        return;
+      }
+      if (on) {
+        if (!store.remember(true, token, expiresAt)) {
+          // localStorage could not take it: undo the server extension so no long-lived token remains.
+          try {
+            await api.persistence(token, { remember: false });
+          } catch {
+            // The token keeps its 24-hour default or the extension, but is not stored in the browser.
+          }
+          if (epochRef.current === epoch) announce(t.rememberFailed);
+          return;
+        }
+        setRemembered(true);
+        announce(t.remembered);
+        return;
+      }
+      store.remember(false, token, expiresAt);
+      setRemembered(false);
+      announce(t.forgotten);
+    } finally {
+      rememberingRef.current = false;
+      setRemembering(false);
+    }
+  }
+
+  return { phase, status, items, busy, notice, failure, remembered, remembering, canRemember, start, send, restart, remember, notify, rate, applyConfig, chooseLanguage };
 }
 
 export type Chat = ReturnType<typeof useChat>;

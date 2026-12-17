@@ -23,6 +23,8 @@ const style: Array<[string, string]> = [
   ["theme", "visitor"],
   ["position", "left"],
   ["radius", "md"],
+  ["conversationPersistence.present", "1"],
+  ["conversationPersistence", "on"],
   ["poweredBy.mode", "override"],
   ["poweredBy.name", "Agencia"],
   ["poweredBy.url", "https://agencia.example"],
@@ -50,9 +52,18 @@ describe("appearancePatch", () => {
       theme: "auto",
       position: "left",
       radius: "md",
+      conversationPersistence: true,
       poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
       proactive: { enabled: true, trigger: "after_delay", delaySeconds: 15 },
     });
+  });
+
+  it("reads the persistence checkbox from its hidden marker: off by default, on when ticked, absent for an older cached editor and never carried for a client user", () => {
+    expect(appearancePatch("admin", form(style.filter(([name]) => name !== "conversationPersistence")))).toMatchObject({ conversationPersistence: false });
+    expect(appearancePatch("admin", form(style.filter(([name]) => !name.startsWith("conversationPersistence"))))).not.toHaveProperty(
+      "conversationPersistence",
+    );
+    expect(appearancePatch("client", form([...style, ...texts]))).not.toHaveProperty("conversationPersistence");
   });
 
   it("reads the proactive switch, trigger and integer delay, and treats empty or malformed values as invalid instead of 0", () => {

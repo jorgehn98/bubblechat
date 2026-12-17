@@ -2133,6 +2133,9 @@ export const es: Messages = {
         positions: { left: "Izquierda", right: "Derecha" },
         radius: "Redondeo de las esquinas",
         radii: { sm: "Pequeño", md: "Medio", lg: "Grande" },
+        conversationPersistence: "Recordar la conversación entre visitas",
+        conversationPersistenceHelp:
+          "Desactivado por defecto. El widget ofrece entonces al visitante recordar la conversación en este dispositivo (nunca sus mensajes, solo el identificador); si lo acepta, se retoma hasta 30 días en otras pestañas y visitas. La política de privacidad del cliente debe mencionarlo.",
       },
       proactive: {
         title: "Burbuja proactiva",

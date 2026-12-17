@@ -72,6 +72,9 @@ const es = {
       positions: { left: "Izquierda", right: "Derecha" },
       radius: "Redondeo de las esquinas",
       radii: { sm: "Pequeño", md: "Medio", lg: "Grande" },
+      conversationPersistence: "Recordar la conversación entre visitas",
+      conversationPersistenceHelp:
+        "Desactivado por defecto. El widget ofrece al visitante recordar la conversación en este dispositivo (solo el identificador, nunca sus mensajes) hasta 30 días.",
     },
     proactive: {
       title: "Burbuja proactiva",
@@ -212,6 +215,9 @@ const en: typeof es = {
       positions: { left: "Left", right: "Right" },
       radius: "Corner rounding",
       radii: { sm: "Small", md: "Medium", lg: "Large" },
+      conversationPersistence: "Remember the conversation between visits",
+      conversationPersistenceHelp:
+        "Off by default. The widget offers the visitor to remember the conversation on this device (only the identifier, never their messages) for up to 30 days.",
     },
     proactive: {
       title: "Proactive bubble",

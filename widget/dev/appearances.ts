@@ -26,6 +26,8 @@ export type MockAppearance = {
   /** Show thumbs up/down under stored assistant answers (default false). */
   feedbackEnabled?: boolean;
   origins: string[];
+  /** Present only when the appearance enables persistent conversations (APP-D19). */
+  conversationPersistence?: { days: number };
   /** Missing means the default: off, after_delay, 10 s. */
   proactive?: PublicConfig["proactive"];
 };
@@ -208,6 +210,17 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       origins: [allowedOrigin],
     },
     {
+      id: "persist",
+      languages: ["es", "en"],
+      theme: "light",
+      style: { accent: "#0f766e", radius: "lg", position: "right" },
+      brand: { name: "Acme Account" },
+      texts: texts("Acme Account"),
+      state: "active",
+      origins: [allowedOrigin],
+      conversationPersistence: { days: 30 },
+    },
+    {
       id: "paused",
       languages: ["es", "en"],
       theme: "light",
@@ -262,6 +275,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     imageHosts: [IMAGE_HOST],
     feedbackEnabled: appearance.feedbackEnabled === true,
     poweredBy,
+    ...(appearance.conversationPersistence ? { conversationPersistence: appearance.conversationPersistence } : {}),
     proactive: appearance.proactive ?? { enabled: false, trigger: "after_delay", delaySeconds: 10 },
     status: publicStatus(appearance, language),
   };
