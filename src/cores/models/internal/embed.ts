@@ -7,7 +7,7 @@ import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
-import { boundedCost, boundedCount, boundedName, safeRecord, upsertCalls, type CallRow } from "./calls";
+import { boundedCost, boundedCount, boundedName, monotonicClock, safeRecord, timingSince, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { embedInputSchema, type EmbedInput } from "./input";
 import { providerPreferences } from "./routing";
@@ -31,6 +31,8 @@ interface Deps {
   transport?: Transport;
   /** Longest an embedding request may take; tests shorten it. */
   timeoutMs?: number;
+  /** Monotonic clock for the duration; tests pass a fake. */
+  now?: () => number;
 }
 
 const EMBED_TIMEOUT_MS = 60_000;
@@ -44,7 +46,7 @@ export function embed(input: EmbedInput, db?: Db): Promise<EmbedResult> {
   return startEmbed(input, { db: db ?? getDb() });
 }
 
-export async function startEmbed(rawInput: EmbedInput, { db, transport: given, timeoutMs = EMBED_TIMEOUT_MS }: Deps): Promise<EmbedResult> {
+export async function startEmbed(rawInput: EmbedInput, { db, transport: given, timeoutMs = EMBED_TIMEOUT_MS, now = monotonicClock }: Deps): Promise<EmbedResult> {
   const input = parseRecord(embedInputSchema, rawInput, "embed input");
   const { clientId, botId, dimensions } = input;
   const transport = given ?? (await transportFor(clientId, db));
@@ -70,6 +72,7 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport: given, t
   let embeddings: number[][] | undefined;
   let failure: ModelCallError | undefined;
   const timeout = AbortSignal.timeout(timeoutMs);
+  const startedAt = now();
   try {
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     const result = await embedMany({
@@ -100,13 +103,14 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport: given, t
       costState: costUsd !== null ? "known" : "unavailable",
       errorCode: failedWith,
       settledAt: new Date(),
+      ...timingSince(startedAt, now()),
     };
     if (failedWith === null && ordered !== null) embeddings = ordered;
     else failure = new ModelCallError(failedWith ?? "order_mismatch");
   } catch (error) {
     const aborted = input.abortSignal?.aborted === true;
     const errorCode = aborted ? "aborted" : timeout.aborted ? "timeout" : modelErrorCode(error);
-    row = { ...call, outcome: aborted ? "aborted" : "failed", costState: "unavailable", errorCode: aborted ? null : errorCode, settledAt: new Date() };
+    row = { ...call, outcome: aborted ? "aborted" : "failed", costState: "unavailable", errorCode: aborted ? null : errorCode, settledAt: new Date(), ...timingSince(startedAt, now()) };
     failure = new ModelCallError(errorCode);
   }
 

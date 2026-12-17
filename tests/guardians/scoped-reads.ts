@@ -75,6 +75,7 @@ import {
   testWebhook,
 } from "@/cores/leads";
 import {
+  botModelMetrics,
   botSpendCap,
   callsOfConversation,
   cappedBots,
@@ -1199,6 +1200,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "leads.retentionImpact", call: (scope) => leadsRetentionImpact(scope, randomUUID(), 3) },
   // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
   { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
+  { name: "models.botModelMetrics", call: (scope) => botModelMetrics(scope, { botId: `bot_${randomUUID()}`, month: "2026-01-01" }) },
   { name: "models.botSpendCap", call: (scope) => botSpendCap(scope, `bot_${randomUUID()}`) },
   { name: "models.cappedBots", call: (scope) => cappedBots(scope, [`bot_${randomUUID()}`]) },
   { name: "models.capStates", call: (scope) => capStates(scope, [`bot_${randomUUID()}`]) },

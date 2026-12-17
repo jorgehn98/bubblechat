@@ -8,7 +8,7 @@ import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
 import { capReachedWith } from "./budget";
-import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
+import { boundedCost, boundedCount, boundedName, GENERATION_ID, monotonicClock, queueSettle, safeRecord, timingSince, upsertCalls, type CallRow, type CallTiming } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
 import { providerPreferences } from "./routing";
@@ -48,6 +48,10 @@ interface Deps {
   db: Db;
   /** Which key and endpoint to use; by default the client's own (`transportFor`). Tests pass a fake. */
   transport?: Transport;
+  /** Monotonic clock for step latencies; tests pass a fake. */
+  now?: () => number;
+  /** The streaming implementation; tests inject one that fails synchronously. */
+  stream?: typeof streamText;
 }
 
 type CallAttribution = Pick<CallRow, "turnId" | "clientId" | "botId" | "conversationId" | "appearanceId" | "purpose" | "keyMode" | "modelRequested">;
@@ -76,6 +80,7 @@ interface StepResult {
   inputTokens: number | null;
   outputTokens: number | null;
   costUsd: string | null;
+  timing: CallTiming;
 }
 
 /**
@@ -87,7 +92,7 @@ export function streamChat(input: ChatInput, db?: Db): Promise<ChatStream> {
   return startChat(input, { db: db ?? getDb() });
 }
 
-export async function startChat(rawInput: ChatInput, { db, transport: given }: Deps): Promise<ChatStream> {
+export async function startChat(rawInput: ChatInput, { db, transport: given, now = monotonicClock, stream = streamText }: Deps): Promise<ChatStream> {
   const input = parseRecord(chatInputSchema, rawInput, "chat input");
   const transport = given ?? (await transportFor(input.clientId, db));
   const { apiKey } = transport;
@@ -121,6 +126,15 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
 
   const abort = new AbortController();
   let startedSteps = 0;
+  // Start of each step, by step number: prepareStep is the fallback, onStepStart is the real start.
+  const stepStarts = new Map<number, number>();
+  // End of each model response, before client-side tools run (onLanguageModelCallEnd).
+  const stepEnds = new Map<number, number>();
+  // The SDK's call id is per streamText call; steps run one after another, so it maps to the step now running.
+  const callSteps = new Map<string, number>();
+  // First non-empty text delta of each step, by step number.
+  const stepFirstTokens = new Map<number, number>();
+  const callStartedAt = now();
   let signal: AbortSignal;
   let result: ReturnType<typeof streamText>;
   let toolRuntime: ReturnType<typeof createToolRuntime> | undefined;
@@ -128,7 +142,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
     signal = input.abortSignal ? AbortSignal.any([abort.signal, input.abortSignal]) : abort.signal;
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     toolRuntime = input.tools?.length ? createToolRuntime(input.tools, turnId, signal) : undefined;
-    result = streamText({
+    result = stream({
       model: openrouter(input.model.primary, {
         models: input.model.fallbacks,
         // The data policy and the bot's pinned provider (MDL-D5, MDL-D27).
@@ -158,6 +172,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
               if (stepNumber > 0) {
                 await db.insert(mdlCalls).values({ ...call, step: stepNumber, outcome: "started", costState: "pending" }).onConflictDoNothing();
                 startedSteps = Math.max(startedSteps, stepNumber + 1);
+                stepStarts.set(stepNumber, now());
               }
               // With a step cap, its last step must answer with text: another tool call would end the call with none.
               if (input.maxSteps !== undefined && stepNumber === input.maxSteps - 1) return { toolChoice: "none" as const };
@@ -176,13 +191,21 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
       onError: ({ error }) => {
         console.error(`Model call ${turnId} stream error: ${modelErrorCode(error)}`);
       },
-      onStepStart: ({ stepNumber }) => {
+      onStepStart: ({ stepNumber, callId }) => {
         startedSteps = Math.max(startedSteps, stepNumber + 1);
+        stepStarts.set(stepNumber, now());
+        callSteps.set(callId, stepNumber);
+      },
+      // Fires after the model response is parsed and before client-side tools execute, so their time is excluded.
+      onLanguageModelCallEnd: ({ callId }) => {
+        const stepNumber = callSteps.get(callId);
+        if (stepNumber !== undefined) stepEnds.set(stepNumber, now());
       },
     });
   } catch (error) {
     const live = { error };
-    await settle(db, call, "failed", [{ step: 0, outcome: "failed", live, inputTokens: null, outputTokens: null, costUsd: null }], error);
+    const timing = timingSince(callStartedAt, now());
+    await settle(db, call, "failed", [{ step: 0, outcome: "failed", live, inputTokens: null, outputTokens: null, costUsd: null, timing }], error);
     throw new ModelCallError(modelErrorCode(error));
   }
 
@@ -242,6 +265,8 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
         if (part.type === "raw") observeRaw(live, part.rawValue);
         else if (part.type === "text-delta") {
           if (part.text === "") continue;
+          const stepNumber = steps.length;
+          if (!stepFirstTokens.has(stepNumber)) stepFirstTokens.set(stepNumber, now());
           emit(separateNextText ? `\n\n${part.text}` : part.text);
           separateNextText = false;
         } else if (part.type === "tool-call") stepCalls.push(part.toolCallId);
@@ -260,13 +285,16 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           finishReason = part.finishReason === "other" && (part.rawFinishReason ?? "error") === "error" ? "error" : part.finishReason;
           model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
+          const stepNumber = steps.length;
+          const endedAt = stepEnds.get(stepNumber) ?? now();
           steps.push({
-            step: steps.length,
+            step: stepNumber,
             outcome: live.error === undefined ? "completed" : "failed",
             live,
             inputTokens: boundedCount(part.usage.inputTokens),
             outputTokens: boundedCount(part.usage.outputTokens),
             costUsd: isRecord(usage) ? boundedCost(usage.cost) : null,
+            timing: timingSince(stepStarts.get(stepNumber) ?? callStartedAt, endedAt, stepFirstTokens.get(stepNumber)),
           });
           live = {};
         }
@@ -284,7 +312,17 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
     notify();
     // The step that was running when the call ended, or step 0 if none finished.
     if (steps.length === 0 || startedSteps > steps.length) {
-      steps.push({ step: steps.length, outcome, live, inputTokens: null, outputTokens: null, costUsd: null });
+      const stepNumber = steps.length;
+      const endedAt = stepEnds.get(stepNumber) ?? now();
+      steps.push({
+        step: stepNumber,
+        outcome,
+        live,
+        inputTokens: null,
+        outputTokens: null,
+        costUsd: null,
+        timing: timingSince(stepStarts.get(stepNumber) ?? callStartedAt, endedAt, stepFirstTokens.get(stepNumber)),
+      });
     }
     await settle(db, call, outcome, steps, firstError, rejected);
     return { turnId, outcome, text, finishReason, model };
@@ -334,7 +372,7 @@ async function settle(
   const { turnId, clientId, botId } = call;
   const event = { clientId, subjectType: "model_call", subjectId: turnId } as const;
   const settledAt = new Date();
-  const rows: CallRow[] = steps.map(({ step, outcome: stepOutcome, live, inputTokens, outputTokens, costUsd }) => ({
+  const rows: CallRow[] = steps.map(({ step, outcome: stepOutcome, live, inputTokens, outputTokens, costUsd, timing }) => ({
     ...call,
     step,
     outcome: stepOutcome,
@@ -347,6 +385,7 @@ async function settle(
     costState: costUsd !== null ? "known" : live.generationId ? "pending" : "unavailable",
     errorCode: stepOutcome === "failed" ? modelErrorCode(live.error ?? firstError) : null,
     settledAt,
+    ...timing,
   }));
 
   try {
