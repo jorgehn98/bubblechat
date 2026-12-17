@@ -57,6 +57,15 @@ describe("TranscriptTemplate messages", () => {
     expect(render([])).not.toContain(c.texts.system.privacy);
   });
 
+  it("shows the rating label on rated assistant answers only", () => {
+    const positive = render([{ kind: "message", id: "1", from: "assistant", text: "Sí.", feedback: "positive" }]);
+    expect(positive).toContain(c.texts.thread.feedback.helpful);
+    const negative = render([{ kind: "message", id: "2", from: "assistant", text: "No.", feedback: "negative" }]);
+    expect(negative).toContain(c.texts.thread.feedback.notHelpful);
+    expect(render([{ kind: "message", id: "3", from: "assistant", text: "Sin valorar." }])).not.toContain(c.texts.thread.feedback.helpful);
+    expect(render([{ kind: "message", id: "4", from: "visitor", text: "Hola" }])).not.toContain(c.texts.thread.feedback.helpful);
+  });
+
   it("keeps the visitor's text literal", () => {
     const html = render([{ kind: "message", id: "1", from: "visitor", text: "**x** <b>y</b>" }]);
     expect(html).toContain("**x** &lt;b&gt;y&lt;/b&gt;");

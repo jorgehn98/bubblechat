@@ -44,6 +44,7 @@ import { getClient, getClients, listClients } from "@/cores/clients";
 import {
   conversationClient,
   countConversations,
+  countFeedback,
   countMessages,
   erasePerson as eraseConversations,
   exportPerson as exportConversations,
@@ -977,6 +978,36 @@ export const scopedLookups: ScopedLookup[] = [
         everyAppearance: await every("appearance"),
         ofBot: await countMessages(as, { by: "appearance", since, botId: id }),
         ofClient: await countMessages(as, { by: "bot", since, clientId: id }),
+      };
+    },
+  },
+  {
+    // As conversations.countMessages, over the visitor's rating of one assistant answer per client.
+    name: "conversations.countFeedback",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) {
+        await seedGroupedConversation(db, clientId);
+        await db`
+          update cnv_messages m set feedback = 'positive', feedback_at = now()
+          from cnv_conversations c
+          where m.conversation_id = c.id and c.bot_id = ${clientId} and m.role = 'assistant'`;
+      }
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    async lookup(_db, scope, id) {
+      const since = new Date(Date.now() - 86_400_000);
+      const as = clientScope(scope);
+      const named = (by: "client" | "bot" | "appearance") => countFeedback(as, { by, since, ids: [id] });
+      const every = (by: "client" | "bot" | "appearance") => countFeedback(as, { by, since });
+      return {
+        client: await named("client"),
+        bot: await named("bot"),
+        appearance: await named("appearance"),
+        everyClient: await every("client"),
+        everyBot: await every("bot"),
+        everyAppearance: await every("appearance"),
+        ofBot: await countFeedback(as, { by: "appearance", since, botId: id }),
+        ofClient: await countFeedback(as, { by: "bot", since, clientId: id }),
       };
     },
   },

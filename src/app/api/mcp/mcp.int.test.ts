@@ -89,6 +89,7 @@ beforeAll(async () => {
   seeded.clientId = (await createClient(admin, { name: `MCP ${randomUUID().slice(0, 8)}` })).id;
   Object.assign(seeded, await seedBot("Bot", secret.prompt));
   seeded.conversationId = await seedConversation(visitor);
+  await getDb().execute(sql`update cnv_messages set feedback = 'positive', feedback_at = now() where conversation_id = ${seeded.conversationId} and role = 'assistant'`);
   await recordToolCall({
     conversationId: seeded.conversationId,
     turnId: randomUUID(),
@@ -455,7 +456,7 @@ describe("the eight tools", () => {
     // The saved time is beside the totals, for a client and for a bot, and without the tools it comes from.
     for (const subject of [{ clientId: seeded.clientId }, { botId: seeded.botId }]) {
       const { output } = await call(token, "get_metrics", subject);
-      expect(output).toMatchObject({ timeSavedMinutes: 5 });
+      expect(output).toMatchObject({ timeSavedMinutes: 5, feedback: { positive: 1, negative: 0 } });
       expect(JSON.stringify(output)).not.toContain("search_catalogue");
     }
 

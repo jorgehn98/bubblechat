@@ -920,7 +920,7 @@ export const en = {
       },
       texts: {
         back: "Conversations",
-        thread: { title: "Conversation", visitor: "Visitor" },
+        thread: { title: "Conversation", visitor: "Visitor", feedback: { helpful: "Helpful", notHelpful: "Not helpful" } },
         system: { aiNotice: "AI", privacy: "Privacy:" },
         tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", interrupted: "Interrupted", notSaved: "Not saved", details: "Details" },
         markdown: { table: "Table", newTab: "(opens in a new tab)" },
@@ -1889,7 +1889,7 @@ export const en = {
       feedback: {
         title: "Answer feedback",
         meta: "Only the admin changes it",
-        note: "With feedback on, the widget shows thumbs up and thumbs down under each assistant answer. The visitor can change or remove it. Off by default; ratings are stored with the conversation.",
+        note: "With feedback on, the widget shows thumbs up and thumbs down under each assistant answer. The visitor can change or remove it. Off by default; ratings are stored with the conversation and count in the metrics and in the conversation analysis.",
         label: "Let visitors rate the bot's answers in the widget",
         help: "The change applies to every appearance of this bot.",
         save: "Save feedback",
@@ -2009,6 +2009,7 @@ export const en = {
           },
           resolvedNote: "Unclear ones, not counted: {n}",
           unansweredNote: "Conversations with at least one",
+          feedback: { title: "Answer feedback", label: "Helpful answers", note: "Helpful: {positive} · Not helpful: {negative}" },
           sentimentNote: "{figure} on a scale from −1 to 1",
           intents: { title: "Top intents", intent: "Intent", conversations: "Conversations", share: "Of the total" },
           sentiment: { title: "Sentiment", sentiment: "Sentiment", conversations: "Conversations", share: "Of the total" },
