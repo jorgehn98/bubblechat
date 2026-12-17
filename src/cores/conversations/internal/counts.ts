@@ -22,9 +22,11 @@ const groupedShape = {
 
 const countSchema = z.strictObject({ ...groupedShape, date: z.enum(["created", "last_message"]).default("last_message") });
 const messagesSchema = z.strictObject(groupedShape);
+const feedbackSchema = z.strictObject(groupedShape);
 
 export type CountConversationsInput = z.input<typeof countSchema>;
 export type CountMessagesInput = z.input<typeof messagesSchema>;
+export type CountFeedbackInput = z.input<typeof feedbackSchema>;
 
 const toolUsesSchema = z.strictObject({ botId: z.string().max(128), since: z.date(), until: z.date() });
 
@@ -127,6 +129,49 @@ export async function countMessages(scope: Scope, input: CountMessagesInput): Pr
       .groupBy(column),
   );
   return byKey(rows);
+}
+
+/** Counts of visitor ratings of assistant answers, by their `feedback_at`, grouped by the conversation's client, bot or appearance. */
+export interface FeedbackCount {
+  positive: number;
+  negative: number;
+}
+
+/**
+ * Counts the current ratings of assistant answers whose `feedback_at` is in `[since, until)` (or from `since` on),
+ * grouped by the client, bot or appearance of their conversation. Scope, `ids`, `botId`, `clientId`, malformed
+ * ids, absent groups and test conversations as in `countMessages`. A group with only positive ratings has
+ * `negative: 0`, and a group with none is absent. Changing or removing a rating moves or removes the count.
+ */
+export async function countFeedback(scope: Scope, input: CountFeedbackInput): Promise<Record<string, FeedbackCount>> {
+  const parsed = parseInput(feedbackSchema, input);
+  const filter = conversationFilter(scope, parsed);
+  if (!filter) return {};
+  const { by, since, until } = parsed;
+  const column = groupColumn[by];
+  const rows = await guarded(() =>
+    getDb()
+      .select({ key: column, feedback: cnvMessages.feedback, total: count() })
+      .from(cnvMessages)
+      .innerJoin(cnvConversations, eq(cnvConversations.id, cnvMessages.conversationId))
+      .where(
+        and(
+          isNotNull(cnvMessages.feedback),
+          isNotNull(cnvMessages.feedbackAt),
+          gte(cnvMessages.feedbackAt, since),
+          until === undefined ? undefined : lt(cnvMessages.feedbackAt, until),
+          filter.where,
+        ),
+      )
+      .groupBy(column, cnvMessages.feedback),
+  );
+  const groups: Record<string, FeedbackCount> = {};
+  for (const row of rows) {
+    if (row.feedback !== "positive" && row.feedback !== "negative") continue;
+    const group = (groups[row.key] ??= { positive: 0, negative: 0 });
+    group[row.feedback] = row.total;
+  }
+  return groups;
 }
 
 /**

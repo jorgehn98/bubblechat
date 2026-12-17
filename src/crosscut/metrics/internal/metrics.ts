@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { botInsights, clientInsights, type BotInsights } from "@/cores/analytics";
-import { countConversations, countMessages, minutesSavedByTools, toolUses, type ToolUse } from "@/cores/conversations";
+import { countConversations, countFeedback, countMessages, minutesSavedByTools, toolUses, type FeedbackCount, type ToolUse } from "@/cores/conversations";
 import { countLeads, deliveredContacts, minutesSavedByContacts, type DeliveredContacts } from "@/cores/leads";
 import { tokenUsage } from "@/cores/models";
 import { isUuid, parseInput, type Scope } from "@/platform/domain";
@@ -24,6 +24,8 @@ export interface BotMetrics {
   totals: Figures;
   /** The minutes of work that the bot's flows reported as saved in the month, an estimate of theirs. Not split by appearance (MET-D5). */
   timeSavedMinutes: number;
+  /** Visitor ratings of assistant answers given in the month, by `feedback_at`; not split by appearance. */
+  feedback: FeedbackCount;
   /** By appearance id; `""` holds the tokens of the calls that have none (embeddings, and rows older than the column). A group with nothing is absent. */
   byAppearance: Record<string, Figures>;
   /** The conversations analysed in the month, by the moment of the analysis. */
@@ -58,6 +60,12 @@ function windowOf(month: string): { since: Date; until: Date } {
 }
 
 const nothing = (): Figures => ({ conversations: 0, messages: 0, contacts: 0, inputTokens: 0, outputTokens: 0 });
+
+const totalFeedback = (groups: Record<string, FeedbackCount>): FeedbackCount =>
+  Object.values(groups).reduce((total, group) => ({ positive: total.positive + group.positive, negative: total.negative + group.negative }), {
+    positive: 0,
+    negative: 0,
+  });
 
 /** The four grouped reads of the cores, one row per group with some figure above zero. The scope is theirs to apply. */
 async function figuresBy(
@@ -107,25 +115,27 @@ async function minutesSaved(scope: Scope, subject: { clientId: string } | { botI
 export async function clientMetrics(scope: Scope, input: { clientId: string; month: string }): Promise<ClientMetrics> {
   const { clientId, month } = parseInput(clientSchema, input);
   const window = windowOf(month);
-  const [byBot, byAppearance, insights] = await Promise.all([
+  const [byBot, byAppearance, insights, feedbackGroups] = await Promise.all([
     figuresBy(scope, "bot", { clientId }, window),
     figuresBy(scope, "appearance", { clientId }, window),
     clientInsights(scope, { clientId, from: window.since, to: window.until }),
+    countFeedback(scope, { by: "appearance", clientId, ...window }),
   ]);
   const timeSavedMinutes = await minutesSaved(scope, { clientId }, window);
-  return { month, totals: totalOf(byAppearance), timeSavedMinutes, byBot, byAppearance, insights };
+  return { month, totals: totalOf(byAppearance), timeSavedMinutes, feedback: totalFeedback(feedbackGroups), byBot, byAppearance, insights };
 }
 
 /** The month of one bot, as `clientMetrics` without the split by bot; another client's bot answers as an unknown one. */
 export async function botMetrics(scope: Scope, input: { botId: string; month: string }): Promise<BotMetrics> {
   const { botId, month } = parseInput(botSchema, input);
   const window = windowOf(month);
-  const [byAppearance, insights] = await Promise.all([
+  const [byAppearance, insights, feedbackGroups] = await Promise.all([
     figuresBy(scope, "appearance", { botId }, window),
     botInsights(scope, { botId, from: window.since, to: window.until }),
+    countFeedback(scope, { by: "appearance", botId, ...window }),
   ]);
   const timeSavedMinutes = await minutesSaved(scope, { botId }, window);
-  return { month, totals: totalOf(byAppearance), timeSavedMinutes, byAppearance, insights };
+  return { month, totals: totalOf(byAppearance), timeSavedMinutes, feedback: totalFeedback(feedbackGroups), byAppearance, insights };
 }
 
 /**

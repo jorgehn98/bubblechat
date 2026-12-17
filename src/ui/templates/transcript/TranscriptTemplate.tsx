@@ -16,7 +16,7 @@ import type { TranscriptAnalysisProps } from "./AnalysisCard";
 import styles from "./transcript.module.css";
 
 export type TranscriptItem =
-  | { kind: "message"; id: string; from: "assistant" | "visitor"; text: string; time?: string }
+  | { kind: "message"; id: string; from: "assistant" | "visitor"; text: string; time?: string; feedback?: "positive" | "negative" }
   | {
       kind: "tool";
       id: string;
@@ -65,7 +65,7 @@ export type TranscriptTexts = {
   /** The third resolution ("No está claro"); without it an `unclear` conversation has no pill. */
   unclear?: string;
   back?: string;
-  thread: { title: string; meta?: string; visitor: string };
+  thread: { title: string; meta?: string; visitor: string; feedback: { helpful: string; notHelpful: string } };
   /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
   system: { aiNotice: string; privacy: string };
   tool: { ok: string; error: string; waiting: string; interrupted: string; notSaved: string; details: string };
@@ -244,6 +244,11 @@ export function TranscriptTemplate({
                     <p className={styles.who}>
                       <b>{item.from === "assistant" ? bot : texts.thread.visitor}</b>
                       {item.time !== undefined && <span>{item.time}</span>}
+                      {item.from === "assistant" && item.feedback !== undefined && (
+                        <StatusPill tone={item.feedback === "positive" ? "ok" : "danger"}>
+                          {item.feedback === "positive" ? texts.thread.feedback.helpful : texts.thread.feedback.notHelpful}
+                        </StatusPill>
+                      )}
                     </p>
                     {item.from === "assistant" ? (
                       // renderMarkdown escapes the whole text first and builds every tag itself:

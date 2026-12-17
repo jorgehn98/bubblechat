@@ -270,6 +270,7 @@
         "admitTurn",
         { "name": "analysisInput", "consumers": ["analytics"] },
         "appendAssistantMessage",
+        "countFeedback",
         "setMessageFeedback",
         "appendVisitorMessage",
         "authenticate",

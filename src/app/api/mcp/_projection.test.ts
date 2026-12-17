@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { ClientBreakdown } from "@/cores/billing";
+import type { BotMetrics } from "@/crosscut/metrics";
 
-import { projectClientBreakdown } from "./_projection";
+import { projectClientBreakdown, projectFeedback } from "./_projection";
+
+describe("projectFeedback", () => {
+  it("projects only the two counts", () => {
+    const metrics = { feedback: { positive: 3, negative: 1 }, timeSavedMinutes: 0 } as unknown as BotMetrics;
+    expect(projectFeedback(metrics)).toEqual({ positive: 3, negative: 1 });
+  });
+});
 
 describe("projectClientBreakdown", () => {
   it("names the month and the earlier ones as YYYY-MM, which the tools take back", () => {
