@@ -2054,7 +2054,7 @@ describe("proactive bubble", () => {
     }
   });
 
-  it("tells the page when the bubble opens the chat, as the launcher does, and is used up by the page's open()", async () => {
+  it("tells the page when the bubble opens the chat, as the launcher does", async () => {
     routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }));
     const heard = recordPageEvents();
     await mountWithTimers();
@@ -2084,6 +2084,8 @@ describe("proactive bubble", () => {
     expect(bubbleRoot()).toBeNull();
     expect(widget()?.close?.()).toBe(true);
     await vi.waitFor(() => expect(dialog()).toBeNull());
+    // Well past the delay again: a bubble that could come back would be showing by now.
+    await vi.advanceTimersByTimeAsync(10_000);
 
     expect(bubbleRoot()).toBeNull();
     expect(names(heard)).toEqual(["ready", "opened", "closed"]);
