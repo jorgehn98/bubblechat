@@ -1,5 +1,5 @@
 {
-  "id": "09b5ecb9-418a-4fcb-86de-65c9d60b91a6",
+  "id": "b77a62c2-baf2-4a4e-8ade-32fa92ac9b54",
   "prevId": "b86d3cf4-fc98-4bcf-8565-163e6a7c3b36",
   "version": "7",
   "dialect": "postgresql",
@@ -1203,6 +1203,27 @@
           "notNull": true,
           "default": "'lg'"
         },
+        "proactive_enabled": {
+          "name": "proactive_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "proactive_trigger": {
+          "name": "proactive_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'after_delay'"
+        },
+        "proactive_delay_seconds": {
+          "name": "proactive_delay_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
         "texts": {
           "name": "texts",
           "type": "jsonb",
@@ -1300,6 +1321,14 @@
         "app_appearances_radius_check": {
           "name": "app_appearances_radius_check",
           "value": "\"app_appearances\".\"radius\" in ('sm', 'md', 'lg')"
+        },
+        "app_appearances_proactive_trigger_check": {
+          "name": "app_appearances_proactive_trigger_check",
+          "value": "\"app_appearances\".\"proactive_trigger\" in ('after_delay', 'idle')"
+        },
+        "app_appearances_proactive_delay_seconds_check": {
+          "name": "app_appearances_proactive_delay_seconds_check",
+          "value": "\"app_appearances\".\"proactive_delay_seconds\" between 0 and 300"
         },
         "app_appearances_powered_by_mode_check": {
           "name": "app_appearances_powered_by_mode_check",
@@ -3811,78 +3840,6 @@
           "value": "\"inf_usage_daily\".\"quantity\" >= 0"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.ing_endpoints": {
-      "name": "ing_endpoints",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key_hash": {
-          "name": "key_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prefix": {
-          "name": "prefix",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "ing_endpoints_client_key": {
-          "name": "ing_endpoints_client_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "client_id"
-          ]
-        },
-        "ing_endpoints_key_hash_key": {
-          "name": "ing_endpoints_key_hash_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "key_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.ins_settings": {

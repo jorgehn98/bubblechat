@@ -1,6 +1,6 @@
 {
-  "id": "bf333f8b-6347-4440-bde9-4820f47fae5c",
-  "prevId": "09b5ecb9-418a-4fcb-86de-65c9d60b91a6",
+  "id": "4c8b00d9-9a4f-44f2-bfd1-040f38cccc1d",
+  "prevId": "b77a62c2-baf2-4a4e-8ade-32fa92ac9b54",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1203,6 +1203,27 @@
           "notNull": true,
           "default": "'lg'"
         },
+        "proactive_enabled": {
+          "name": "proactive_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "proactive_trigger": {
+          "name": "proactive_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'after_delay'"
+        },
+        "proactive_delay_seconds": {
+          "name": "proactive_delay_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
         "texts": {
           "name": "texts",
           "type": "jsonb",
@@ -1300,6 +1321,14 @@
         "app_appearances_radius_check": {
           "name": "app_appearances_radius_check",
           "value": "\"app_appearances\".\"radius\" in ('sm', 'md', 'lg')"
+        },
+        "app_appearances_proactive_trigger_check": {
+          "name": "app_appearances_proactive_trigger_check",
+          "value": "\"app_appearances\".\"proactive_trigger\" in ('after_delay', 'idle')"
+        },
+        "app_appearances_proactive_delay_seconds_check": {
+          "name": "app_appearances_proactive_delay_seconds_check",
+          "value": "\"app_appearances\".\"proactive_delay_seconds\" between 0 and 300"
         },
         "app_appearances_powered_by_mode_check": {
           "name": "app_appearances_powered_by_mode_check",
@@ -4285,12 +4314,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "created_by_key": {
-          "name": "created_by_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4370,22 +4393,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "kno_documents_queued_key_idx": {
-          "name": "kno_documents_queued_key_idx",
-          "columns": [
-            {
-              "expression": "created_by_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"kno_documents\".\"status\" = 'queued'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {},
@@ -4428,10 +4435,6 @@
         "kno_documents_replaces_check": {
           "name": "kno_documents_replaces_check",
           "value": "\"kno_documents\".\"replaces_id\" is null or \"kno_documents\".\"replaces_id\" <> \"kno_documents\".\"id\""
-        },
-        "kno_documents_author_check": {
-          "name": "kno_documents_author_check",
-          "value": "\"kno_documents\".\"created_by\" is null or \"kno_documents\".\"created_by_key\" is null"
         }
       },
       "isRLSEnabled": false
