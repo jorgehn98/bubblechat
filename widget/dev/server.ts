@@ -94,8 +94,8 @@ function corsHeaders(origin: string): OutgoingHttpHeaders {
   return {
     "Access-Control-Allow-Origin": origin,
     Vary: "Origin",
-    // Without this a cross-origin fetch cannot read Retry-After on 429.
-    "Access-Control-Expose-Headers": "Retry-After",
+    // Without this a cross-origin fetch cannot read Retry-After on 429 or the message reference of a turn.
+    "Access-Control-Expose-Headers": "Retry-After, X-BubbleChat-Message-Ref",
   };
 }
 
@@ -156,6 +156,7 @@ async function streamText(
   headers: OutgoingHttpHeaders,
   text: string,
   cutHalfway: boolean,
+  messageRef: string,
   epilogue?: Record<string, string>,
 ): Promise<boolean> {
   res.writeHead(200, {
@@ -163,6 +164,7 @@ async function streamText(
     "Content-Type": "text/plain; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Accel-Buffering": "no",
+    "X-BubbleChat-Message-Ref": messageRef,
   });
   const chunks = toChunks(text);
   const stopAt = cutHalfway ? Math.ceil(chunks.length / 2) : chunks.length;
@@ -282,10 +284,27 @@ async function handleTurn(req: IncomingMessage, origin: string, res: ServerRespo
   // `/epilogue` carries a key the widget does not know, which it must ignore.
   const epilogue: Record<string, string> | undefined =
     text === "/contact" && !session.contactCreated ? { contact: "created" } : text === "/epilogue" ? { unknown: "ignored" } : undefined;
-  const completed = await streamText(req, res, headers, reply, text === "/fail", wantsEpilogue ? epilogue : undefined);
+  const messageRef = randomUUID().replaceAll("-", "");
+  const completed = await streamText(req, res, headers, reply, text === "/fail", messageRef, wantsEpilogue ? epilogue : undefined);
   // Only once the widget heard of it: a turn that did not ask leaves the next `/contact` to say it.
   if (completed && wantsEpilogue && text === "/contact") session.contactCreated = true;
-  if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true });
+  if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true, ref: messageRef });
+}
+
+async function handleFeedback(req: IncomingMessage, origin: string, res: ServerResponse): Promise<void> {
+  const headers = corsHeaders(origin);
+  const auth = authenticate(req);
+  if (!auth) return sendError(res, 401, "unauthorized", headers);
+  if (!auth.session.appearance.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
+  const body = await readJson(req);
+  if (!isRecord(body) || typeof body.ref !== "string" || !(body.value === null || body.value === "positive" || body.value === "negative")) {
+    return sendError(res, 400, "invalid", headers, { message: "Expected { ref, value }." });
+  }
+  const message = auth.session.messages.find((item) => item.role === "assistant" && item.ref === body.ref);
+  if (!message) return sendError(res, 404, "not_found", headers);
+  if (body.value === null) delete message.feedback;
+  else message.feedback = body.value;
+  sendJson(res, 200, { value: body.value }, headers);
 }
 
 async function serveBundle(res: ServerResponse): Promise<void> {
@@ -327,6 +346,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<voi
       return handleHistory(req, origin, res);
     case "POST /api/widget/turn":
       return handleTurn(req, origin, res);
+    case "POST /api/widget/feedback":
+      return handleFeedback(req, origin, res);
     default:
       return sendError(res, 404, "not_found", corsHeaders(origin));
   }

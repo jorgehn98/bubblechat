@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { MAX_TURN_CHARS, type PublicConfig } from "../api/types";
+import { MAX_TURN_CHARS, type FeedbackValue, type PublicConfig } from "../api/types";
 import type { Chat, ChatItem, Notice } from "../chat/use-chat";
 import { type Messages, statusMessage } from "../i18n/messages";
 import { renderMarkdown } from "../../../src/markdown/render";
@@ -223,7 +223,15 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
             {/* Not live: it would read the visitor's own message and every partial reply. LiveRegion does it. */}
             <div class="w-log" role="log" aria-live="off" aria-label={t.conversation} aria-busy={chat.busy ? "true" : undefined}>
               {chat.items.map((item) => (
-                <Item key={item.id} item={item} imageHosts={imageHosts} t={t} onRetry={(text) => send(text, item.id)} />
+                <Item
+                  key={item.id}
+                  item={item}
+                  imageHosts={imageHosts}
+                  feedbackEnabled={config.feedbackEnabled === true}
+                  t={t}
+                  onRetry={(text) => send(text, item.id)}
+                  onRate={(id, value) => void chat.rate(id, value)}
+                />
               ))}
             </div>
             {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
@@ -316,7 +324,21 @@ function Speaker({ name }: { name: string }) {
   return <span class="sr-only">{name} </span>;
 }
 
-function Item({ item, imageHosts, t, onRetry }: { item: ChatItem; imageHosts: string[]; t: Messages; onRetry: (text: string) => void }) {
+function Item({
+  item,
+  imageHosts,
+  feedbackEnabled,
+  t,
+  onRetry,
+  onRate,
+}: {
+  item: ChatItem;
+  imageHosts: string[];
+  feedbackEnabled: boolean;
+  t: Messages;
+  onRetry: (text: string) => void;
+  onRate: (id: number, value: FeedbackValue) => void;
+}) {
   if (item.kind === "user") {
     return (
       <p class="msg msg-me">
@@ -350,6 +372,35 @@ function Item({ item, imageHosts, t, onRetry }: { item: ChatItem; imageHosts: st
         )
       )}
       {item.incomplete && <span class="w-note">{t.incomplete}</span>}
+      {feedbackEnabled && !item.streaming && item.ref && (
+        <div class="w-feedback">
+          <fieldset class="w-feedback-group" aria-label={t.feedbackGroup}>
+            <button
+              type="button"
+              aria-label={t.feedbackHelpful}
+              title={t.feedbackHelpful}
+              aria-pressed={item.feedback === "positive"}
+              aria-disabled={item.feedbackSaving || item.feedbackError === "unavailable" || undefined}
+              onClick={() => onRate(item.id, "positive")}
+            >
+              <Icon name="thumbUp" />
+            </button>
+            <button
+              type="button"
+              aria-label={t.feedbackNotHelpful}
+              title={t.feedbackNotHelpful}
+              aria-pressed={item.feedback === "negative"}
+              aria-disabled={item.feedbackSaving || item.feedbackError === "unavailable" || undefined}
+              onClick={() => onRate(item.id, "negative")}
+            >
+              <Icon name="thumbDown" />
+            </button>
+          </fieldset>
+          {item.feedbackError && (
+            <span class="w-note">{item.feedbackError === "unavailable" ? t.feedbackUnavailable : t.feedbackError}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
