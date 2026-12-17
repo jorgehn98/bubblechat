@@ -23,6 +23,7 @@ import {
   getBot,
   listAgentVersions,
   listBots,
+  restoreAgentVersion,
 } from "@/cores/bots";
 import {
   applyImport,
@@ -1173,6 +1174,8 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "bots.listAgentVersions", call: (scope) => listAgentVersions(scope, { botId: randomUUID(), limit: 10 }) },
   { name: "bots.getAgentVersion", call: (scope) => getAgentVersion(scope, randomUUID(), "1") },
+  // The placeholder bot does not exist: NotFoundError after the scope check.
+  { name: "bots.restoreAgentVersion", call: (scope) => restoreAgentVersion(scope, randomUUID(), "1") },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "infra.connection", call: (scope) => connection(scope) },
   { name: "infra.lastSync", call: (scope) => lastSync(scope) },
@@ -1306,7 +1309,6 @@ export const scopedExempt: Record<string, string> = {
   "bots.createBot": "admin-only (assertAdmin): creates a bot for a client; returns only its id",
   "bots.setAdminStatus": "admin-only (assertAdmin): pauses or reactivates a bot; returns nothing",
   "bots.updateAgentConfig": "admin-only (assertAdmin): changes a bot's prompt and models; returns nothing",
-  "bots.restoreAgentVersion": "admin-only (assertAdmin): restores a bot's agent configuration from a version; returns nothing",
   "bots.setBotLanguages": "admin-only (assertAdmin): sets a bot's visitor languages and default; returns nothing",
   "catalogue.deleteRow": `a client user may delete rows of its own catalogue; another client's bot is NotFoundError and nothing is deleted, ${provedBy(foreignCatalogue)}; returns nothing`,
   "catalogue.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the catalogue; returns nothing",

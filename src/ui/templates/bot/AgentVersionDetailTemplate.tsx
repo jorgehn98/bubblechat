@@ -6,9 +6,10 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { StatusSlot } from "../../feedback/StatusSlot";
 import { PageHeader } from "../../layout/PageHeader";
-import type { DiffLine } from "@/app/(panel)/bots/[id]/versions/_diff";
 import type { FormAction } from "../form-action";
 import styles from "./versions.module.css";
+
+export type DiffLine = { kind: "same" | "removed" | "added"; text: string };
 
 export type VersionsDetailTexts = {
   actor: string;
@@ -27,6 +28,8 @@ export type VersionsDetailTexts = {
   diffAdded: string;
   diffFallback: string;
   fullPrompt: string;
+  fullPromptLabel: string;
+  diffLabel: string;
   configTitle: string;
   restore: string;
   restoreTitle: string;
@@ -125,7 +128,9 @@ export function AgentVersionDetailTemplate({
               </h3>
               <p className={styles.sectionNote}>{texts.promptChanged}</p>
               {diffFallback && <InlineAlert tone="warn">{texts.diffFallback}</InlineAlert>}
-              <section className={styles.diff} aria-labelledby="version-prompt-diff">
+              {/* A named region, focusable so keyboard users can scroll it when it overflows. */}
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+              <section className={styles.diff} tabIndex={0} aria-label={texts.diffLabel}>
                 {promptDiff.map((line, index) => (
                   <div key={index} className={cx(styles.diffLine, styles[line.kind])}>
                     <span className={styles.diffPrefix} aria-hidden="true">
@@ -176,7 +181,11 @@ export function AgentVersionDetailTemplate({
           {!promptChanged && <p className={styles.sectionNote}>{texts.promptSame}</p>}
           <details className={styles.fullPrompt}>
             <summary className={styles.summary}>{texts.fullPrompt}</summary>
-            <pre className={styles.promptFull}>{promptFull}</pre>
+            {/* A named region, focusable so keyboard users can scroll it when it overflows. */}
+            {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <pre className={styles.promptFull} tabIndex={0} aria-label={texts.fullPromptLabel}>
+              {promptFull}
+            </pre>
           </details>
         </Card>
         <Card title={texts.configTitle}>

@@ -2,21 +2,21 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
-import { getAgentSettings, getAgentVersion, getBot } from "@/cores/bots";
+import { getAgentSettings, getAgentVersion, getBot, type AgentSettings } from "@/cores/bots";
 import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin } from "../../../../_auth/access";
 import { PanelShell } from "../../../../_shell/PanelShell";
 import { restoreVersionAction } from "../actions";
-import { actorLabel, actorNames, AGENT_FIELDS, fieldLabel, formatValue, originLabel, timeFormat } from "../_labels";
+import { actorLabel, actorNames, AGENT_FIELDS, fieldLabel, formatProvider, formatValue, originLabel, timeFormat, type AgentFieldKey } from "../_labels";
 import { diffPrompt } from "../_diff";
 import { VersionDetailScreen } from "./VersionDetailScreen";
 
 export async function generateMetadata(): Promise<Metadata> {
   await requireAdmin();
   const m = dictionary(await getLocale());
-  return { title: m.bots.versions.title };
+  return { title: m.bots.versions.detail.metaTitle };
 }
 
 /** One agent configuration version of a bot, compared with the current one. Admin only: a client user gets a 404. */
@@ -38,22 +38,29 @@ export default async function BotVersionPage({ params }: { params: Promise<{ id:
   const time = timeFormat(locale);
   const formattedTime = time.format(version.createdAt);
   const changedKeys = AGENT_FIELDS.filter((field) => JSON.stringify(version.settings[field]) !== JSON.stringify(current[field]));
+  const matchesCurrent = changedKeys.length === 0;
   const promptChanged = changedKeys.includes("systemPrompt");
   const promptDiff = promptChanged ? diffPrompt(current.systemPrompt, version.settings.systemPrompt) : { lines: [], fallback: false };
-  const changedRows = changedKeys
-    .filter((field) => field !== "systemPrompt")
+  const compareFields = AGENT_FIELDS.filter((field) => field !== "systemPrompt" && field !== "providerOnly");
+  const providerChanged = changedKeys.includes("provider") || changedKeys.includes("providerOnly");
+  const fieldChanged = (field: AgentFieldKey) => changedKeys.includes(field) || (field === "provider" && providerChanged);
+  const displayValue = (field: AgentFieldKey, settings: AgentSettings) =>
+    field === "provider" ? formatProvider(m, settings.provider, settings.providerOnly) : formatValue(m, field, settings[field]);
+  const changedRows = compareFields
+    .filter(fieldChanged)
     .map((field) => ({
       key: field,
       label: fieldLabel(m, field),
-      current: formatValue(m, field, current[field]),
-      version: formatValue(m, field, version.settings[field]),
+      current: displayValue(field, current),
+      version: displayValue(field, version.settings),
     }));
-  const fields = AGENT_FIELDS.filter((field) => field !== "systemPrompt").map((field) => ({
+  const fields = compareFields.map((field) => ({
     key: field,
     label: fieldLabel(m, field),
-    value: formatValue(m, field, version.settings[field]),
-    changed: changedKeys.includes(field),
+    value: displayValue(field, version.settings),
+    changed: fieldChanged(field),
   }));
+  const changedFieldLabels = compareFields.filter(fieldChanged).map((field) => fieldLabel(m, field));
 
   return (
     <PanelShell signed={signed} section="bots" path={`/bots/${bot.id}/versions/${version.id}`}>
@@ -66,8 +73,8 @@ export default async function BotVersionPage({ params }: { params: Promise<{ id:
         dateTime={version.createdAt.toISOString()}
         actor={actorLabel(version.actor, names, m)}
         origin={originLabel(m, version.origin)}
-        matchesCurrent={version.matchesCurrent}
-        changedFields={changedKeys.map((field) => fieldLabel(m, field))}
+        matchesCurrent={matchesCurrent}
+        changedFields={changedFieldLabels}
         changedRows={changedRows}
         fields={fields}
         promptChanged={promptChanged}

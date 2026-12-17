@@ -22,7 +22,7 @@ export {
   type BotsOfClientsInput,
   type ListBotsInput,
 } from "./bots";
-export type { AgentConfigField, AgentConfigPatch, BotLanguagesInput, CreateBotInput } from "./internal/rules";
+export type { AgentConfigPatch, BotLanguagesInput, CreateBotInput } from "./internal/rules";
 export { getAgentVersion, listAgentVersions, restoreAgentVersion } from "./internal/versions";
 export type { AgentVersion, AgentVersionOrigin, AgentVersionSummary, ListAgentVersionsInput } from "./internal/versions";
 export { renderSystemPrompt } from "./internal/prompt";

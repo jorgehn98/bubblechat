@@ -66,8 +66,12 @@ describe("version detail screen", () => {
     });
     expect(host.textContent).toContain(d.diffRemoved);
     expect(host.textContent).toContain(d.diffAdded);
-    expect(host.textContent).toContain("-");
-    expect(host.textContent).toContain("+");
+    const diffBox = host.querySelector<HTMLElement>(`section[aria-label="${d.diffLabel}"]`)!;
+    expect(diffBox.tabIndex).toBe(0);
+    expect([...diffBox.querySelectorAll("span[aria-hidden='true']")].map((span) => span.textContent)).toEqual(["-", "+"]);
+    const fullPrompt = host.querySelector<HTMLPreElement>("pre")!;
+    expect(fullPrompt.tabIndex).toBe(0);
+    expect(fullPrompt.getAttribute("aria-label")).toBe(d.fullPromptLabel);
     expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes(d.restore))).toBe(true);
   });
 
@@ -90,6 +94,9 @@ describe("version detail screen", () => {
     const button = (name: string) => [...host!.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
     await act(async () => button(d.restore)!.click());
     expect(button(d.restoreConfirm)).toBeTruthy();
+    const dialog = host.querySelector("dialog")!;
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(d.restoreTitle);
+    expect(document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent).toBe(d.restoreDescription);
     await act(async () => {
       button(d.restoreConfirm)!.closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
@@ -108,7 +115,7 @@ describe("version detail screen", () => {
         <AgentVersionsListTemplate
           title={m.bots.versions.title}
           subtitle="Configuración del agente de Faro"
-          backHref="/bots/b/versions"
+          backHref="/bots/b?tab=agent"
           backLabel={m.bots.versions.backToList}
           rows={[]}
           previousHref="/bots/b/versions?cursor=next"
@@ -119,7 +126,8 @@ describe("version detail screen", () => {
     });
     expect(host.textContent).toContain(texts.empty);
     expect(host.querySelector('a[href="/bots/b/versions?cursor=next"]')?.textContent).toContain(texts.previous);
-    expect(host.querySelector('a[href="/bots/b/versions"]')?.textContent).toBeTruthy();
+    expect(host.querySelector('a[href="/bots/b/versions"]')?.textContent).toContain(texts.first);
+    expect(host.querySelector('a[href="/bots/b?tab=agent"]')?.textContent).toContain(m.bots.versions.backToList);
   });
 
   it("offers no restore button when the version already matches the current configuration", async () => {

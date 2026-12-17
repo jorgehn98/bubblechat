@@ -24,12 +24,17 @@ export async function restoreVersionAction(
   const { scope } = await requireAdmin();
   const m = dictionary(await getLocale());
   try {
-    await restoreAgentVersion(scope, botId, versionId);
+    const result = await restoreAgentVersion(scope, botId, versionId);
+    refresh();
+    return {
+      notice: {
+        tone: "success",
+        text: result.changed ? m.bots.versions.detail.restoreSaved : m.bots.versions.detail.restoreUnchanged,
+      },
+    };
   } catch (error) {
     const described = describeError(m, error, []);
     if (described === null) throw error;
     return { notice: { tone: "danger", text: described.form ?? m.bots.versions.detail.restoreError } };
   }
-  refresh();
-  return { notice: { tone: "success", text: m.bots.versions.detail.restoreSaved } };
 }

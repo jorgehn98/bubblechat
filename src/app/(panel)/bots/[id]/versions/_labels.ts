@@ -76,6 +76,12 @@ export function formatValue(m: Messages, field: AgentFieldKey, value: AgentSetti
   return String(value);
 }
 
+/** Provider and its mode shown together as one value (BOT-D16). */
+export function formatProvider(m: Messages, provider: string | null, providerOnly: boolean): string {
+  if (provider === null) return m.bots.versions.detail.notSet;
+  return `${provider} · ${providerOnly ? m.bots.agent.provider.mode.only : m.bots.agent.provider.mode.prefer}`;
+}
+
 export function actorLabel(
   actor: { type: "admin" | "system"; id: string },
   names: ReadonlyMap<string, string> | null,

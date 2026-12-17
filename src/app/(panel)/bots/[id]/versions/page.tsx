@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listAgentVersions } from "@/cores/bots";
+import { InvalidCursorError } from "@/platform/db";
 import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import { AgentVersionsListTemplate } from "@/ui/templates/bot/AgentVersionsListTemplate";
@@ -13,6 +14,22 @@ import { PanelShell } from "../../../_shell/PanelShell";
 import { actorLabel, actorNames, fieldLabel, originLabel, timeFormat } from "./_labels";
 
 const PAGE_SIZE = 25;
+
+/**
+ * One page of versions. A cursor that does not decode (edited or garbage) or leaves no rows starts again from the
+ * first page, as the activity log does, instead of breaking the screen.
+ */
+async function pageOf(scope: Parameters<typeof listAgentVersions>[0], botId: string, cursor: string | undefined) {
+  const read = (next: string | undefined) => listAgentVersions(scope, { botId, cursor: next, limit: PAGE_SIZE });
+  try {
+    const page = await read(cursor);
+    if (page.items.length === 0 && cursor !== undefined) return { page: await read(undefined), cursor: undefined };
+    return { page, cursor };
+  } catch (error) {
+    if (!(error instanceof InvalidCursorError)) throw error;
+    return { page: await read(undefined), cursor: undefined };
+  }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   await requireAdmin();
@@ -29,8 +46,8 @@ export default async function BotVersionsPage({ params, searchParams }: { params
   if (bot === null) notFound();
   const m = dictionary(locale);
   const t = m.bots.versions;
-  const cursor = first(query.cursor);
-  const page = await listAgentVersions(scope, { botId: bot.id, cursor: cursor === "" ? undefined : cursor, limit: PAGE_SIZE });
+  const requestedCursor = first(query.cursor);
+  const { page, cursor } = await pageOf(scope, bot.id, requestedCursor === "" ? undefined : requestedCursor);
   const names = await actorNames(
     scope,
     page.items.map((item) => item.actor),
@@ -58,7 +75,7 @@ export default async function BotVersionsPage({ params, searchParams }: { params
         previousHref={
           page.nextCursor === null ? undefined : `/bots/${bot.id}/versions?cursor=${encodeURIComponent(page.nextCursor)}`
         }
-        firstHref={cursor === undefined || cursor === "" ? undefined : `/bots/${bot.id}/versions`}
+        firstHref={cursor === undefined ? undefined : `/bots/${bot.id}/versions`}
         texts={t.list}
       />
     </PanelShell>

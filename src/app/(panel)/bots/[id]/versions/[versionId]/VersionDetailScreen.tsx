@@ -15,12 +15,9 @@ type VersionDetailScreenProps = Omit<ComponentProps<typeof AgentVersionDetailTem
 /** The version detail with its restore confirmation and result notice. */
 export function VersionDetailScreen({ action, ...template }: VersionDetailScreenProps) {
   const [state, dispatch] = useFormAction(action, {});
-  const confirm = (formData: FormData) => {
-    dispatch(formData);
-  };
   return (
     <ResultFocus result={state} own>
-      <AgentVersionDetailTemplate {...template} notice={state.notice} restoreAction={template.matchesCurrent ? undefined : confirm} />
+      <AgentVersionDetailTemplate {...template} notice={state.notice} restoreAction={template.matchesCurrent ? undefined : dispatch} />
     </ResultFocus>
   );
 }

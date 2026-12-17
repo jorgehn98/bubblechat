@@ -1,6 +1,4 @@
-export type DiffKind = "same" | "removed" | "added";
-
-export type DiffLine = { kind: DiffKind; text: string };
+import type { DiffLine } from "@/ui/templates/bot/AgentVersionDetailTemplate";
 
 export type PromptDiff = { lines: DiffLine[]; fallback: boolean };
 
