@@ -71,12 +71,14 @@ function limitInstruction(kept: boolean): string {
  * stored leaves it unmarked and it is shown again. Both tools are offered in every turn, with the same descriptions: the
  * tools are part of the prompt prefix the provider caches (MDL-D26), so the notice changing state must not change them.
  * `begin_contact` after the notice only returns the fields. Built per turn; its state is the turn's.
+ * `created()` says whether a capture of this turn created the conversation's lead (not an update), for the
+ * widget's epilogue (AGT-D20); the model is never told.
  */
 export function contactTools(
   turn: BuiltinTurn,
   form: readonly FormField[],
   gate: NoticeGate,
-): AgentTool[] {
+): { tools: AgentTool[]; created: () => boolean } {
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const claimNotice = () => gate.claim();
 
@@ -87,6 +89,7 @@ export function contactTools(
   let failed = 0;
   // Whether each capture of this turn saved; the calls of one step run at once, so one may still be running.
   const captures: Promise<boolean>[] = [];
+  let created = false;
 
   const hasPhone = form.some((field) => field.type === "phone");
   const saveInput = contactSchema(form, language);
@@ -152,11 +155,13 @@ export function contactTools(
           }),
       );
       const result = await capture;
-      // Only a save counts towards the conversation's limit: a refused one is not a contact.
-      return { data: result, resultCount: result.saved ? 1 : 0 };
+      if (result.saved && result.created) created = true;
+      // Only a save counts towards the conversation's limit: a refused one is not a contact. The model reads
+      // what it always did: whether the lead was created is not its business, and a new key would change its answers.
+      return { data: result.saved ? { saved: true } : result, resultCount: result.saved ? 1 : 0 };
     },
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.
     recordInput: ({ fields }) => ({ fields: Object.keys(fields) }),
   };
-  return [begin, save];
+  return { tools: [begin, save], created: () => created };
 }

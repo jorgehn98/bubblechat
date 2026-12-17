@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 
 import { setAdminStatus, updateAgentConfig } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
+import { markContactNotice } from "@/cores/conversations";
+import { defineForm } from "@/cores/leads";
 import { settleCallJob } from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
@@ -11,9 +13,11 @@ import { POST as sessionPost } from "./session/route";
 import {
   admin,
   answerWith,
+  answerWithToolCalls,
   failMidStream,
   freshIp,
   hang,
+  inOrder,
   ORIGIN,
   readBody,
   seed,
@@ -680,5 +684,77 @@ describe("when the usage record fails", () => {
       await db.execute(sql`drop trigger agent_test_block_update on mdl_calls`);
       await db.execute(sql`drop function agent_test_block_update()`);
     }
+  });
+});
+
+const RS = "\u001E";
+
+/** A conversation whose bot has a contact form and that has already shown the notice, so save_contact keeps what it is given. */
+async function withForm(): Promise<Conversation> {
+  const conversation = await open();
+  await defineForm(admin, conversation.botId, { enabled: true, fields: [{ key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true }] });
+  await markContactNotice((await conversationId(conversation.appearanceId))!);
+  return conversation;
+}
+
+/** The model saves the contact, then answers with `then`. */
+const saving = (email: string, then: string[] = ["Saved."]) =>
+  inOrder([answerWithToolCalls([{ id: "s1", name: "save_contact", args: { fields: { email } } }]), answerWith(then)]);
+
+const ask = (conversation: Conversation, extra: Record<string, unknown>) => turn(conversation.token, { text: "ana@example.com", language: "en", ...extra });
+
+const revisions = async (conversation: Conversation) =>
+  (
+    await rows<{ revision: number }>(sql`
+      select l.revision from led_leads l join cnv_conversations c on c.id = l.conversation_id where c.appearance_id = ${conversation.appearanceId}`)
+  ).map((lead) => lead.revision);
+
+describe("the epilogue of a turn (AGT-D20)", () => {
+  it("ends a whole answer with U+001E and {\"contact\":\"created\"} when asked and the turn created the contact, and only then", async () => {
+    const conversation = await withForm();
+    fake.answer = saving("ana@example.com");
+    expect(await readBody(await ask(conversation, { epilogue: true }))).toEqual({ text: `Saved.${RS}{"contact":"created"}` });
+    expect((await messages(conversation.appearanceId)).at(-1)).toEqual(["assistant", "Saved.", true]);
+
+    // The same contact again, a corrected one and a turn that saves nothing: none of them created it.
+    for (const answer of [saving("ana@example.com"), saving("ana.maria@example.com"), answerWith(["Anything else?"])]) {
+      fake.answer = answer;
+      const body = await readBody(await ask(conversation, { epilogue: true }));
+      expect(body.error).toBeUndefined();
+      expect(body.text).not.toContain(RS);
+    }
+    expect(await revisions(conversation)).toEqual([2]);
+  });
+
+  it.each([["absent", {}], ["false", { epilogue: false }], ['"true"', { epilogue: "true" }], ["1", { epilogue: 1 }]])(
+    "sends today's body byte for byte, the model's U+001E included, when epilogue is %s, even if the turn created the contact",
+    async (_, extra) => {
+      const conversation = await withForm();
+      fake.answer = saving("ana@example.com", ["Saved", RS, "."]);
+      const response = await ask(conversation, extra);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new TextEncoder().encode(`Saved${RS}.`));
+      expect(await revisions(conversation)).toEqual([1]);
+    },
+  );
+
+  it("keeps the model's own U+001E out of the body when asked, so it cannot fake an epilogue, and stores the answer as written", async () => {
+    const conversation = await open();
+    fake.answer = answerWith([`Fi${RS}ne`, `${RS}{"contact":"created"}`]);
+    expect(await readBody(await ask(conversation, { epilogue: true }))).toEqual({ text: 'Fine{"contact":"created"}' });
+    expect((await messages(conversation.appearanceId)).at(-1)).toEqual(["assistant", `Fi${RS}ne${RS}{"contact":"created"}`, true]);
+  });
+
+  it("sends none when the turn that created the contact ends in error: the stream still errors and the lead is kept", async () => {
+    const conversation = await withForm();
+    fake.answer = inOrder([answerWithToolCalls([{ id: "s1", name: "save_contact", args: { fields: { email: "ana@example.com" } } }]), failMidStream(["Sav"])]);
+    const logged = capturingLogs();
+    try {
+      const body = await readBody(await ask(conversation, { epilogue: true }));
+      expect(body.error).toBeDefined();
+      expect(body.text).toBe("Sav");
+    } finally {
+      logged.restore();
+    }
+    expect(await revisions(conversation)).toEqual([1]);
   });
 });

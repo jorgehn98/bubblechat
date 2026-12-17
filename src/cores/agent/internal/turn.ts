@@ -28,6 +28,8 @@ import { createUrlRepair, type UrlRepair } from "./urls";
 const MAX_LANGUAGE_LENGTH = 35;
 /** The answer of a conversation deleted while its turn was streaming: expected, not an error. */
 const FOREIGN_KEY_VIOLATION = "23503";
+/** U+001E (record separator): what starts the epilogue of a body, and so never part of the answer of a turn that asked for one (AGT-D20). */
+const EPILOGUE_SEPARATOR = "\u001E";
 
 export type TurnResult =
   | { kind: "invalid" }
@@ -46,6 +48,8 @@ export interface TurnInput {
   ip: string;
   text: unknown;
   language: unknown;
+  /** The widget asks for the epilogue after a whole answer (AGT-D20); anything but true is not asking. */
+  epilogue?: boolean;
   signal?: AbortSignal | undefined;
 }
 
@@ -117,6 +121,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
 
     let chat: Awaited<ReturnType<typeof streamChat>>;
     let notice: TurnTools["notice"];
+    let contactCreated: TurnTools["contactCreated"];
     const urls = createUrlRepair();
     try {
       // The whole conversation, or the newest messages the bot's window says; if it does not fit the model, OpenRouter shortens it.
@@ -130,6 +135,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
           : { tools: source, rules: [] };
       const { tools, rules } = toolsOfTurn;
       notice = toolsOfTurn.notice;
+      contactCreated = toolsOfTurn.contactCreated;
       urls.learn(config.systemPrompt);
       for (const message of messages) urls.learn(message.content, message.role === "assistant");
       chat = await streamChat({
@@ -179,7 +185,8 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
-    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended, urls });
+    const epilogue = input.epilogue === true ? () => (contactCreated?.() === true ? { contact: "created" } : null) : undefined;
+    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended, urls, epilogue });
   } finally {
     if (!handedOver) release();
   }
@@ -271,14 +278,28 @@ async function noteRepairs(turn: { conversationId: string; clientId: string; bot
  * A visitor that goes away cancels the model call (their request's signal, or the cancelled stream); one that stays
  * connected without reading holds neither the call nor the lock, which end with the model (AGT-D5). In every
  * case the answer so far is stored, incomplete unless the model finished.
+ *
+ * With `epilogue` (the widget asked for it), a whole answer is followed by U+001E and the JSON it gives, when it gives
+ * one, and the model's own U+001E never reach the body, so the only one there is the epilogue's (AGT-D20). The stored
+ * text is not filtered. Without it, the body is the model's text and nothing else.
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
-  turn: { conversationId: string; clientId: string; botId: string; model: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined; urls: UrlRepair },
+  turn: {
+    conversationId: string;
+    clientId: string;
+    botId: string;
+    model: string;
+    release: () => void;
+    noticeAppended: NoticeGate["appended"] | undefined;
+    urls: UrlRepair;
+    epilogue: (() => Record<string, string> | null) | undefined;
+  },
 ): Promise<TurnResult> {
-  const { conversationId, clientId } = turn;
+  const { conversationId, clientId, epilogue } = turn;
   // A URL the model miscopied goes out, and is stored, as a tool gave it (AGT-D19).
   const reader = turn.urls.stream(chat.textStream).getReader();
+  const sent = (text: string) => (epilogue === undefined ? text : text.replaceAll(EPILOGUE_SEPARATOR, ""));
 
   let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>
@@ -322,13 +343,16 @@ async function openAnswer(
   }
 
   const end = async (controller: ReadableStreamDefaultController<string>) => {
-    if ((await finish()) === "completed") controller.close();
-    else controller.error(new Error("answer_incomplete"));
+    if ((await finish()) !== "completed") return controller.error(new Error("answer_incomplete"));
+    // After finish(): every tool of the turn is over, so what the epilogue says is final.
+    const said = epilogue?.();
+    if (said) controller.enqueue(EPILOGUE_SEPARATOR + JSON.stringify(said));
+    controller.close();
   };
   const stream = new ReadableStream<string>(
     {
       start(controller) {
-        controller.enqueue(first.value);
+        controller.enqueue(sent(first.value));
       },
       async pull(controller) {
         let chunk: ReadableStreamReadResult<string>;
@@ -340,7 +364,7 @@ async function openAnswer(
           return;
         }
         if (chunk.done) await end(controller);
-        else controller.enqueue(chunk.value);
+        else controller.enqueue(sent(chunk.value));
       },
       async cancel() {
         await reader.cancel().catch(() => {});
