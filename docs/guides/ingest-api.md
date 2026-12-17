@@ -1,7 +1,5 @@
 # Ingest API
 
-> Status of this PR: the documents and catalogue endpoints and the ingest key core are included. The API tab in the client page arrives in the next PR of this change.
-
 Automations such as n8n or Make can add or replace a bot's knowledge documents and update its catalogue without signing in to the panel. The credentials follow the [alerts key](alerts.md) pattern: one key per client, created by the administrator in the client page's **API** tab, shown once and sent in `Authorization: Bearer <key>`. The API is server to server: no cookies, no CORS, and it is off until a key exists. An archived client's key is refused until the client is restored.
 
 Never put the key in a URL. A revoked key stops working at once; regenerating it invalidates the old one. Only the key's prefix and dates are shown in the panel, and the key never reaches logs.
