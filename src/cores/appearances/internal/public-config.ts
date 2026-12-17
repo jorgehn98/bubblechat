@@ -32,6 +32,8 @@ export interface AppearancePublicConfig {
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   imageHosts: string[];
+  /** Whether the bot enables response feedback; the widget hides the controls when absent (an older server). */
+  feedbackEnabled: boolean;
   poweredBy: { show: boolean; label?: string; url?: string };
   proactive: ProactiveConfig;
 }
@@ -57,6 +59,8 @@ export interface PublicSource extends ActiveLanguages {
   imageVersions: Record<ImageKind, number | null>;
   /** The hosts whose pictures the widget loads in an answer, of the appearance's bot (BOT-D15). */
   imageHosts: readonly string[];
+  /** Whether the appearance's bot has response feedback enabled. */
+  feedbackEnabled: boolean;
 }
 
 /** The most candidates read from a request, and the longest one taken (the length of a BCP 47 tag in practice). */
@@ -134,6 +138,7 @@ export function toPublicConfig(
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
     imageHosts: [...source.imageHosts],
+    feedbackEnabled: source.feedbackEnabled,
     proactive: {
       enabled: source.proactive.enabled,
       trigger: source.proactive.trigger,

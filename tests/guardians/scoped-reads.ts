@@ -22,6 +22,7 @@ import {
   getAgentSettings,
   getAgentVersion,
   getBot,
+  getFeedbackSetting,
   listAgentVersions,
   listBots,
   restoreAgentVersion,
@@ -1178,6 +1179,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // A command that hands back an estimate; the empty model fails its validation after the scope check, so nothing is called or written.
   { name: "knowledge.setEmbeddingSettings", call: (scope) => setEmbeddingSettings(scope as AdminScope, { botId: randomUUID(), model: "", provider: null, providerOnly: false }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
+  { name: "bots.getFeedbackSetting", call: (scope) => getFeedbackSetting(scope, randomUUID()) },
   { name: "bots.listAgentVersions", call: (scope) => listAgentVersions(scope, { botId: randomUUID(), limit: 10 }) },
   { name: "bots.getAgentVersion", call: (scope) => getAgentVersion(scope, randomUUID(), "1") },
   // The placeholder bot does not exist: NotFoundError after the scope check.
@@ -1318,6 +1320,7 @@ export const scopedExempt: Record<string, string> = {
   "bots.setAdminStatus": "admin-only (assertAdmin): pauses or reactivates a bot; returns nothing",
   "bots.updateAgentConfig": "admin-only (assertAdmin): changes a bot's prompt and models; returns nothing",
   "bots.setBotLanguages": "admin-only (assertAdmin): sets a bot's visitor languages and default; returns nothing",
+  "bots.setBotFeedbackEnabled": "admin-only (assertAdmin): toggles a bot's answer feedback setting and audits the field name; returns nothing",
   "catalogue.deleteRow": `a client user may delete rows of its own catalogue; another client's bot is NotFoundError and nothing is deleted, ${provedBy(foreignCatalogue)}; returns nothing`,
   "catalogue.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the catalogue; returns nothing",
   "catalogue.updateColumns": `a client user may edit the columns of its own catalogue; another client's bot is NotFoundError, ${provedBy(foreignCatalogue)}; returns nothing`,

@@ -21,6 +21,7 @@ const source = (change: Partial<PublicSource> = {}): PublicSource => ({
   poweredBy: { mode: "inherit", name: null, url: null },
   imageVersions: { logo: null, avatar: null },
   imageHosts: [],
+  feedbackEnabled: false,
   ...change,
 });
 
@@ -102,6 +103,7 @@ describe("toPublicConfig", () => {
         buttons: [],
       },
       imageHosts: [],
+      feedbackEnabled: false,
       proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
       poweredBy: { show: true, label: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" },
     });

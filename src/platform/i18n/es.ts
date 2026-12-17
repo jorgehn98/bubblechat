@@ -1887,6 +1887,16 @@ export const es: Messages = {
         saving: "Guardando…",
         saved: "Idiomas guardados.",
       },
+      feedback: {
+        title: "Valoración de respuestas",
+        meta: "Solo lo cambia el admin",
+        note: "Activa la valoración de respuestas por parte del visitante. Desactivada por defecto; las valoraciones se guardan con la conversación.",
+        label: "Permitir valorar las respuestas en el widget",
+        help: "El cambio se aplica a todas las apariencias de este bot.",
+        save: "Guardar valoración",
+        saving: "Guardando…",
+        saved: "Valoración de respuestas guardada.",
+      },
       retention: {
         title: "Conservación de datos",
         meta: "Solo lo cambia el admin",

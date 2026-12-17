@@ -256,6 +256,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     brand: appearance.brand,
     texts: appearance.texts[language],
     imageHosts: [IMAGE_HOST],
+    feedbackEnabled: false,
     poweredBy,
     proactive: appearance.proactive ?? { enabled: false, trigger: "after_delay", delaySeconds: 10 },
     status: publicStatus(appearance, language),

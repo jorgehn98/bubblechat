@@ -42,6 +42,7 @@ function fullAppearance(): PublicSource {
     poweredBy: { mode: "override", name: "Studio", url: "https://studio.example/" },
     imageVersions: { logo: 2, avatar: 1 },
     imageHosts: ["images.client.example"],
+    feedbackEnabled: false,
   };
 }
 

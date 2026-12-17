@@ -159,7 +159,9 @@ describe("messages", () => {
     const stored = await appendVisitorMessage({ conversationId: session.conversationId, text: "  ¿Abrís el domingo?  " }, db);
 
     const rows = await observer.select().from(cnvMessages).where(eq(cnvMessages.conversationId, session.conversationId));
-    expect(rows).toEqual([{ id: stored.messageId, conversationId: session.conversationId, role: "user", text: "¿Abrís el domingo?", complete: true, at: stored.at }]);
+    expect(rows).toEqual([
+      { id: stored.messageId, conversationId: session.conversationId, role: "user", text: "¿Abrís el domingo?", complete: true, at: stored.at, ref: null, feedback: null, feedbackAt: null },
+    ]);
     expect((await conversationRow(session.conversationId))?.lastMessageAt).toEqual(stored.at);
   });
 

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getLocale } from "@/app/_chrome/chrome";
 import { listAppearances } from "@/cores/appearances";
 import { clientBreakdown, type ClientBreakdown } from "@/cores/billing";
-import { getAgentSettings, getBot } from "@/cores/bots";
+import { getAgentSettings, getBot, getFeedbackSetting } from "@/cores/bots";
 import { getCatalogue } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, retentionFor, type ConversationSummary } from "@/cores/conversations";
@@ -40,6 +40,8 @@ import type { TimeSavedRead } from "./_time-saved";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { retentionAction } from "./retention-actions";
 import { RetentionScreen } from "./RetentionScreen";
+import { feedbackAction } from "./feedback-actions";
+import { FeedbackScreen } from "./FeedbackScreen";
 
 /** How many conversations the summary lists; the rest are one click away. */
 const RECENT = 5;
@@ -132,7 +134,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // Both are heavy month aggregates: queue them after the month figures, one after the other (MET-D5).
   const timeSavedRead = admin && summary ? metricsRead.then(() => monthTimeSaved(scope, bot.id, month)) : undefined;
   const modelMetricsRead = timeSavedRead === undefined ? undefined : timeSavedRead.then(() => monthModelMetrics(scope, bot.id, month));
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, timeSaved, modelMetrics, metrics, status] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, feedbackSetting, monthCost, timeSaved, modelMetrics, metrics, status] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -150,6 +152,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     latestRead.then((items) => readAnalyses(scope, (items ?? []).map((item) => item.id))),
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     tab === "settings" ? retentionFor(scope, bot.id) : null,
+    tab === "settings" ? getFeedbackSetting(scope, bot.id) : null,
     // The AI cost is the admin's alone: a client user's page never reads it.
     admin && summary ? monthBreakdown(scope, bot.clientId, month) : undefined,
     // It names the bot's tools, which a client user never sees: nor does its page read them. After the month's figures
@@ -301,6 +304,9 @@ export default async function BotPage({ params, searchParams }: { params: Promis
                         texts={{ ...m.bots.settings.retention, kinds: m.bots.settings.retention.kinds }}
                         action={retentionAction.bind(null, bot.id)}
                       />
+                    )}
+                    {feedbackSetting !== null && (
+                      <FeedbackScreen enabled={feedbackSetting.enabled} texts={m.bots.settings.feedback} action={feedbackAction.bind(null, bot.id)} />
                     )}
                   </>
                 ),

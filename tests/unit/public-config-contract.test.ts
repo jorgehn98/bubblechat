@@ -47,6 +47,7 @@ describe("appearances.publicConfig against the widget contract", () => {
         poweredBy: { mode: "inherit", name: null, url: null },
         imageVersions: { logo: 1, avatar: 1 },
         imageHosts: ["images.client.example"],
+        feedbackEnabled: false,
       },
       { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" },
       "es",
@@ -55,6 +56,7 @@ describe("appearances.publicConfig against the widget contract", () => {
     expect(Object.keys(config).toSorted()).toEqual([
       "appearanceId",
       "brand",
+      "feedbackEnabled",
       "imageHosts",
       "language",
       "languages",

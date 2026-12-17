@@ -35,6 +35,8 @@ export const botBots = pgTable(
     providerOnly: boolean("provider_only").notNull().default(false),
     // The only hosts whose pictures the widget loads in an answer (BOT-D15); none shows no pictures.
     imageHosts: text("image_hosts").array().notNull().default(sql`'{}'::text[]`),
+    // Whether the widget shows thumbs up/down under each assistant answer (off by default).
+    feedbackEnabled: boolean("feedback_enabled").notNull().default(false),
     // The visitor languages the bot offers, in the catalogue's order, and the one used when none fits (BOT-D14).
     languages: text("languages").array().$type<VisitorLanguage[]>().notNull().default(sql`'{es,en}'::text[]`),
     defaultLanguage: text("default_language").$type<VisitorLanguage>().notNull().default("es"),

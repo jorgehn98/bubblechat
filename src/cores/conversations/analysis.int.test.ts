@@ -123,8 +123,8 @@ describe("analysisInput", () => {
     const id = await conversation(client, tag(), Array.from({ length: 134 }, (_, index) => (index % 2 === 0 ? "user" : "assistant")), 60);
     const input = await analysisInput(id);
     expect(input?.messages).toHaveLength(134);
-    expect(input?.messages[0]).toEqual({ role: "user", text: "message 0" });
-    expect(input?.messages.at(-1)).toEqual({ role: "assistant", text: "message 133" });
+    expect(input?.messages[0]).toEqual({ role: "user", text: "message 0", feedback: null });
+    expect(input?.messages.at(-1)).toEqual({ role: "assistant", text: "message 133", feedback: null });
     const [row] = await db.select({ at: sql<string>`floor(extract(epoch from date_trunc('milliseconds', last_message_at)) * 1000)::bigint` }).from(cnvConversations).where(eq(cnvConversations.id, id));
     expect(input?.lastMessageAt.getTime()).toBe(Number(row?.at));
   });

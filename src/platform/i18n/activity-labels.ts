@@ -111,6 +111,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "bot.resume": { es: "Bot reactivado", en: "Bot resumed" },
   "bot.update_agent": { es: "Agente del bot editado", en: "Bot agent edited" },
   "bot.update_languages": { es: "Idiomas del bot editados", en: "Bot languages edited" },
+  "bot.update_feedback": { es: "Valoración de respuestas del bot editada", en: "Bot answer feedback edited" },
   "catalogue.agent_disable": { es: "Catálogo desactivado para el agente", en: "Catalogue turned off for the agent" },
   "catalogue.agent_enable": { es: "Catálogo activado para el agente", en: "Catalogue turned on for the agent" },
   "catalogue.columns_update": { es: "Columnas del catálogo editadas", en: "Catalogue columns edited" },

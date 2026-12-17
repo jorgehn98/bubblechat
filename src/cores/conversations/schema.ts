@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import { MAX_TOOL_INPUT_BYTES, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
+import { FEEDBACK_VALUES, MAX_TOOL_INPUT_BYTES, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
 
 export const ROLES = ["user", "assistant"] as const;
 export const TOOL_STATUSES = ["ok", "error"] as const;
@@ -60,6 +60,11 @@ export const cnvMessages = pgTable(
     // False when the answer was cut short: the stream failed or it was truncated.
     complete: boolean("complete").notNull().default(true),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    // Opaque reference an assistant message is rated by; null for visitor messages and older rows.
+    ref: text("ref"),
+    // The visitor's current rating of an assistant message, and when they gave it.
+    feedback: text("feedback", { enum: FEEDBACK_VALUES }),
+    feedbackAt: timestamp("feedback_at", { withTimezone: true }),
   },
   (table) => [
     check("cnv_messages_role_check", sql`${table.role} in ('user', 'assistant')`),
@@ -70,7 +75,16 @@ export const cnvMessages = pgTable(
       "cnv_messages_user_text_check",
       sql`${table.role} <> 'user' or char_length(${table.text}) <= ${sql.raw(String(MAX_VISITOR_TEXT_LENGTH))}`,
     ),
+    check(
+      "cnv_messages_ref_check",
+      sql`${table.ref} is null or (${table.role} = 'assistant' and ${table.ref} ~ '^[A-Za-z0-9_-]{32}$')`,
+    ),
+    check(
+      "cnv_messages_feedback_check",
+      sql`(${table.feedback} is null) = (${table.feedbackAt} is null) and (${table.feedback} is null or (${table.role} = 'assistant' and ${table.feedback} in ('positive', 'negative')))`,
+    ),
     index("cnv_messages_conversation_idx").on(table.conversationId, table.id),
+    uniqueIndex("cnv_messages_conversation_ref_key").on(table.conversationId, table.ref).where(sql`${table.ref} is not null`),
   ],
 );
 

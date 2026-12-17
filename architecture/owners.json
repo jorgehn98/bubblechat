@@ -270,6 +270,7 @@
         "admitTurn",
         { "name": "analysisInput", "consumers": ["analytics"] },
         "appendAssistantMessage",
+        "setMessageFeedback",
         "appendVisitorMessage",
         "authenticate",
         "contactNoticeShown",
@@ -501,7 +502,10 @@
         "botsOfClients",
         "agentModels",
         "setBotLanguages",
+        "getFeedbackSetting",
+        "setBotFeedbackEnabled",
         { "name": "botLanguages", "consumers": ["appearances", "leads"] },
+        { "name": "botFeedbackEnabled", "consumers": ["appearances", "app"] },
         { "name": "botImageHosts", "consumers": ["appearances"] }
       ]
     },

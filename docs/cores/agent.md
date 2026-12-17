@@ -243,6 +243,10 @@ Tests: `internal/urls.test.ts` y `tests/integration/agent-tools.int.test.ts` (la
 
 Tests: `src/app/api/widget/turn.int.test.ts` (epílogo solo con petición, `completed` y creación; cuerpo idéntico sin petición; filtrado; turno con error) y `src/cores/leads/leads.int.test.ts` (`created` en las tres ramas y con dos capturas a la vez). Lo que ve el modelo lo protege `tests/integration/agent-builtin.int.test.ts`.
 
+## AGT-D21. Referencia opaca del mensaje para la valoración
+
+`openAnswer` genera una vez por turno una referencia aleatoria de 24 bytes en base64url (32 caracteres) y la devuelve en `TurnResult` (`kind: "stream"`, campo `messageRef`). `appendAssistantMessage` la guarda en `cnv_messages.ref` de la fila que crea al terminar, en la misma escritura que ya existía; el mensaje no se preinserta ni se reserva su id. La ruta del widget la pone en la cabecera `X-BubbleChat-Message-Ref` de la respuesta en streaming, que sigue siendo `text/plain`. Si el turno falla antes del stream o la respuesta no se guarda, la referencia no llega a una fila y el endpoint de valoración responde `404`. No se añade ninguna lectura por turno y el prompt de chat no cambia (`conversationMessages` no lee `ref` ni `feedback`). Tests: `src/app/api/widget/turn.int.test.ts`, `feedback.int.test.ts` y `src/cores/conversations/feedback.int.test.ts`.
+
 ## Fuera de alcance ahora
 
 Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales.
