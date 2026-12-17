@@ -246,6 +246,7 @@
       "channels": [
         "beginIngest",
         "createIngestKey",
+        "ingestCatalogue",
         "ingestDocument",
         "ingestKeyStatus",
         "regenerateIngestKey",
@@ -550,6 +551,7 @@
         "getCatalogue",
         "getImport",
         "getRow",
+        { "name": "importCsvForIngest", "consumers": ["ingest"] },
         "listImportLines",
         "listRows",
         "previewImport",

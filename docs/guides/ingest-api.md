@@ -64,3 +64,16 @@ Strict JSON object, up to 2 MiB:
 2. Authentication: *Generic credential type* → **Header Auth**, name `Authorization`, value `Bearer <key>`.
 3. For a file, send body `Form-Data` with fields `botId` (the bot id) and `file` (the binary item, file name kept or overridden with `name`). For text, send body `JSON` with `botId`, `name` and `text`; building it with `JSON.stringify` keeps quotes in a page's text from breaking the JSON.
 
+## Catalogue
+
+Send a CSV to `POST <BUBBLECHAT_PUBLIC_URL>/api/ingest/catalogue` (multipart `botId`, `file` and optional `refColumn`) to add, update or complete a bot's catalogue. The import runs preview and apply in the same request, with the panel's rules and conservative options: rows and columns the CSV does not bring are kept, new references are inserted and new columns are added. A CSV can be partial: for example `ref,stock,precio` updates only those columns of the products it lists. See the [catalogue core](../cores/catalogue.md) for the reference rules and limits (20 MiB file, 60 columns, 5,000-character cells, 80 MB of stored data per catalogue).
+
+- `refColumn` is only used while the catalogue has no rows; once it has rows it is locked to its reference column. Without it, the first import guesses from headers such as `ref`, `referencia`, `reference`, `sku`, `code`, `codigo`, `cod` or `id`, or takes the first header.
+- The API fixes `deleteMissingRows = false` and `removeMissingColumns = false`; there are no options in the request to delete rows or drop columns.
+- The response is `200 { inserted, updated, unchanged, deleted, ignored, durationMs }`. Lines that block the import (repeated reference, reference over 200 characters, more cells than the header) answer `422 { "error": "import_blocked", "errorCount": 2, "errors": [{ "line": 14, "code": "duplicate_ref" }] }`, list only line numbers and codes (never references or cells) and apply nothing. Other file problems answer `422 { "error": "<code>", "line": 12 }`; `too_large` is `413`; a catalogue that would grow past 80 MB answers `422 catalogue_too_large`.
+- A CSV with 1.5 million rows can take minutes to apply: tune the timeout of your HTTP node and retry the same file if the connection drops. Retrying is safe: rows that already match the file are `unchanged`, and the import is atomic (it applies everything or nothing).
+- There is one prepared/applied import per bot. An import sent by the API replaces any preview the panel had open for that bot ("the last preview wins"), and its applied result becomes the bot's latest import. Conflicts (`409 stale_import`, `catalogue_busy`, `import_expired`) are answered with their code; repeat the whole request.
+
+### n8n example (catalogue)
+
+Use an **HTTP Request** node, method `POST`, URL `https://chat.example.com/api/ingest/catalogue`, the same Header Auth credential, body `Form-Data` with `botId` and `file` (your CSV binary item). If your first CSV does not use a recognisable reference header, add `refColumn` with the exact header name.
