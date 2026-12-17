@@ -1,8 +1,10 @@
 // Sample data of the client detail template page. Fictional names only
 // ("(muestra)", @example.com); dates preformatted as the platform i18n would.
 import { ALERT_EXAMPLE, ALERTS_GUIDE_URL } from "@/app/(panel)/clients/[id]/_alerts";
+import { INGEST_GUIDE_URL } from "@/app/(panel)/clients/[id]/_ingest";
 import type { ClientAccount } from "@/cores/models";
 import type { AlertsTabProps } from "@/ui/templates/client/AlertsTab";
+import type { IngestTabProps } from "@/ui/templates/client/IngestTab";
 import type { ClientBotRow, ClientUserRow } from "@/ui/templates/client/ClientDetailTemplate";
 import type { ClosedMonth } from "@/ui/templates/client/SpendMonths";
 import type { SpendMonthView } from "@/ui/templates/client/SpendBreakdown";
@@ -14,7 +16,7 @@ import type { RailwayProjectOption } from "@/ui/templates/client/spend";
 import type { Lang } from "../../_copy";
 import { euro, sample } from "../../_sample";
 import { withoutInfraSource } from "../clients/_billing-sample";
-import type { AlertsState, SpendState } from "./_copy";
+import type { AlertsState, IngestState, SpendState } from "./_copy";
 
 export const client = { name: sample.client.name, coat: sample.client.coat };
 
@@ -56,6 +58,26 @@ export function alertsSample(lang: Lang, state: AlertsState): Omit<AlertsTabProp
     guideHref: ALERTS_GUIDE_URL,
     // Shown once, right after creating it. Not a real key.
     newKey: state === "alerts-created" ? "bcalr_q7Tz2mMuestraNoEsUnaClaveReal000000000000" : undefined, // gitleaks:allow (sample)
+  };
+}
+
+/** The API tab, as `ingestKeyStatus` reads the key (never the key) and preformatted per language. */
+export function ingestSample(lang: Lang, state: IngestState): Omit<IngestTabProps, "texts" | "actions"> {
+  const dates = lang === "es" ? { created: "8 dic 2026", lastUsed: "hace 12 min", revoked: "8 dic 2026" } : { created: "8 Dec 2026", lastUsed: "12 min ago", revoked: "8 Dec 2026" };
+  const prefix = "bcing_q7Tz2m";
+  return {
+    documentsEndpoint: "https://chat.example.com/api/ingest/documents",
+    catalogueEndpoint: "https://chat.example.com/api/ingest/catalogue",
+    ingestKey:
+      state === "ingest-none"
+        ? null
+        : state === "ingest-revoked"
+          ? { status: "revoked", prefix, created: dates.created, lastUsed: dates.lastUsed, revoked: dates.revoked }
+          : { status: "active", prefix, created: dates.created, lastUsed: state === "ingest-created" ? null : dates.lastUsed, revoked: null },
+    clientActive: true,
+    guideHref: INGEST_GUIDE_URL,
+    // Shown once, right after creating it. Not a real key.
+    newKey: state === "ingest-created" ? "bcing_q7Tz2mMuestraNoEsUnaClaveReal000000000000" : undefined, // gitleaks:allow (sample)
   };
 }
 
