@@ -1,0 +1,1 @@
+ALTER TABLE "bot_bots" ADD COLUMN "feedback_enabled" boolean DEFAULT false NOT NULL;
