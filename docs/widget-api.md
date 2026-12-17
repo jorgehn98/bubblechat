@@ -14,14 +14,74 @@ On a page with a nonce-based Content Security Policy, give the script the page's
 
 A single-page app that takes the widget away fires `bubblechat:unmount` on the `<bubblechat-widget>` element before removing it: the widget unmounts its tree, so its listeners (such as the `matchMedia` ones for the colour scheme and the full-screen layout) do not outlive it. A host removed while the widget still loads its config mounts nothing. The panel's «Probar» view does both.
 
+## JavaScript API
+
+The page can control the widget and hear what it does through the `<bubblechat-widget>` element: methods on it and events that bubble from it. There is no global object and no queue for calls made before the script loads.
+
+### Methods
+
+Once the widget is ready, the element has these methods. Each returns a boolean synchronously: whether the order was accepted.
+
+| Method | Does | Needs a click or key press of the visitor |
+| --- | --- | --- |
+| `open()` | Opens the chat, exactly as the launcher does (the session starts and the focus goes to the panel). `true` if it is open, also when it already was; without the visitor's gesture `false`, even then. | Yes |
+| `close()` | Closes the chat. Always `true`. If the focus is on the page (the page's own button), it stays there. | No |
+| `toggle()` | `close()` when open, `open()` when closed. | Only when it opens |
+| `send(text)` | Sends `text` as the visitor's message, as a welcome button of kind `message` does: it opens the chat if needed, waits for the conversation to be ready and sends it. `false` for a text that is empty or longer than 2000 characters after `trim()`, while a reply is coming or another `send` waits, and when the chat cannot take messages (bot not active, failed start). `true` means accepted for sending, not delivered: delivery shows as `bubblechat:conversation-started` for the first message. A message still waiting is dropped if the visitor closes the chat or the conversation cannot start. | Yes |
+| `isOpen()` | Whether the chat is open. | No |
+
+```js
+document.querySelector("#talk-to-us").addEventListener("click", () => {
+  document.querySelector("bubblechat-widget")?.open?.();
+});
+```
+
+**The visitor's gesture.** Opening the chat creates the session and stores its token, and nothing may be stored before the visitor opens the chat (see [Widget rules](#widget-rules)). So `open()`, `toggle()` when it would open and `send()` act only inside a click or a key press of the visitor: the browser's transient user activation (`navigator.userActivation.isActive`), checked when the method is called. Called without one (on load, from a timer or after an `await` that outlived the activation), they do nothing, return `false` and write a warning in the console: no session is created and nothing is stored. The activation of a click lasts as long as the browser says, also for a short timer or `await` right after it: those may still work, a long one does not. A browser without `navigator.userActivation` (Safari before 16.4) is refused the same way. The activation lasts a few seconds after any click or key press on the page, whichever control it was on, so it is a barrier against opening without the visitor, not a proof that the visitor wanted the chat.
+
+### Events
+
+The widget fires `CustomEvent`s on its element with `bubbles: true`, so the page can listen on `window` or `document`, and can do it before the script loads.
+
+| Event | When |
+| --- | --- |
+| `bubblechat:ready` | Once per mount, when the config loaded and the launcher shows, also with the bot paused or out of service. Not fired if the config does not load. The methods exist from then on. |
+| `bubblechat:opened` | Every time the chat opens: launcher, proactive bubble, method. Opening it by any of them also uses up the proactive bubble. |
+| `bubblechat:closed` | Every time it closes: ×, Escape, launcher, method. |
+| `bubblechat:conversation-started` | The server accepted (`200` on `turn`) the first visitor message of a conversation. Not for a resumed conversation that already has visitor messages (a reload in the same tab); again with the first message after «New conversation», or of the new conversation that an expired session opens. Opening the chat without writing is not a conversation. |
+| `bubblechat:contact-saved` | The server created the conversation's contact (lead) in a turn that ended cleanly, as the epilogue of `turn` says. At most once per conversation; a later correction of the contact does not fire it. If that turn fails (a cut, «New conversation», the visitor leaves) the page does not hear of it, though the lead is saved and shows in the panel. Needs an instance whose `turn` sends the epilogue. |
+
+Every event has `detail` = `{ appearanceId, language }`, the language being the interface's when the event goes out, and nothing else: no visitor text, no contact data and no conversation, lead or session id.
+
+**Lifecycle.** Before `ready` the methods do not exist, so call them as `widget?.open?.()`. After `bubblechat:unmount` (see [Embedding](#embedding)) the methods are gone from the element and no event is fired, not even for a turn that ends afterwards. The panel's «Probar» view fires the events too; nobody listens there.
+
+**Sending them to analytics.** The widget loads and calls nothing of third parties. Forwarding an event is the page's code, under the page's consent banner (see the privacy note below):
+
+```js
+// Google Analytics 4
+window.addEventListener("bubblechat:conversation-started", () => gtag("event", "chat_conversation_started"));
+window.addEventListener("bubblechat:contact-saved", () => gtag("event", "generate_lead", { method: "chat" }));
+
+// Meta pixel
+window.addEventListener("bubblechat:contact-saved", () => fbq("track", "Lead"));
+
+// Google Tag Manager
+for (const name of ["conversation-started", "contact-saved"]) {
+  window.addEventListener(`bubblechat:${name}`, () => (window.dataLayer ||= []).push({ event: `bubblechat_${name.replaceAll("-", "_")}` }));
+}
+```
+
+Two measurement traps: a page button that calls `send()` starts a conversation with a single click, so it counts as one; and a single-page app must add these listeners once, not on every route or remount, or the same conversion is counted several times.
+
+**Privacy.** Sending these events to analytics or advertising is processing by the site, which needs its own legal basis and, for cookies or similar identifiers, the visitor's consent; the widget does not do it ([docs/legal/textos-privacidad-en-capas.md](legal/textos-privacidad-en-capas.md), §5).
+
 ## CORS
 
-Every `/api/widget/*` route only serves an `Origin` header that the appearance authorizes. A request with no `Origin`, or a request to a route without a token from an origin that is not authorized, gets `403 origin_denied` without CORS. On the routes that carry a token (`history`, `persistence`, `turn`), a token presented from an origin its appearance does not authorize gets the same generic `401 unauthorized` (with CORS) as an invalid token, so a valid token cannot probe origins.
+Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin` gets `403` with `origin_denied`. On `config` and `session`, an `Origin` that is present but not authorized also gets `403 origin_denied` without CORS. On the routes that carry a session token (`history`, `persistence`, `turn`, `feedback`), a present but unauthorized `Origin` gets the same `401 unauthorized`, with CORS headers echoing it, as a missing or invalid token: the answer never reveals whether the token was valid.
 
 - Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
-- Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
+- Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After, X-BubbleChat-Message-Ref`.
 
-The routes that carry a token (`history`, `persistence`, `turn`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401`, `403 forbidden` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. Only `403 origin_denied` (a missing `Origin`, an origin refused on a route without a token, or an unknown appearance) never carries CORS headers.
+The routes that carry a token (`history`, `persistence`, `turn`, `feedback`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401`, authenticated `403 forbidden` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. Only `403 origin_denied` (a missing `Origin`, an origin refused on a route without a token, or an unknown appearance) never carries CORS headers.
 
 ### The instance's own origin («Probar»)
 
@@ -32,7 +92,7 @@ The origin of `BUBBLECHAT_PUBLIC_URL`, where the panel lives, is never an allowe
 - A session opened there is a **test** session: its conversation is listed in the panel with a «Test» label and left out of the counts and the analysis, and its spend is real. Its token works only from the panel with such a session; it gets `401` on any site, even one the appearance authorizes, and a site's token gets `401` in the panel.
 - The limits, the status and the answers are those of any visitor.
 
-`Access-Control-Expose-Headers: Retry-After` is part of the contract: without it the browser hides `Retry-After` from a cross-origin `fetch`, and the widget cannot tell the visitor when to try again after a `429`.
+`Access-Control-Expose-Headers: Retry-After, X-BubbleChat-Message-Ref` is part of the contract: without it the browser hides `Retry-After` from a cross-origin `fetch`, so the widget cannot tell the visitor when to try again after a `429`, and hides the opaque reference a turn returns for rating its answer.
 
 ## Errors
 
@@ -93,6 +153,7 @@ type PublicConfig = {
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   imageHosts: string[]; // the only hosts whose images the widget loads in an answer (exact, lowercase, no port); usually empty
+  feedbackEnabled: boolean; // whether to show thumbs up/down under each stored assistant answer; the bot's setting, off by default
   poweredBy: { show: boolean; label?: string; url?: string };
   // Present only when the appearance allows persistent conversations (APP-D19); absent in the panel's Try view.
   conversationPersistence?: { days: number };
@@ -137,12 +198,19 @@ Header `Authorization: Bearer <token>`. Resumes the conversation in the same tab
 
 ```ts
 type HistoryResponse = {
-  messages: { role: "user" | "assistant"; text: string; at: string; complete: boolean }[]; // at: ISO 8601
+  messages: {
+    role: "user" | "assistant";
+    text: string;
+    at: string; // ISO 8601
+    complete: boolean;
+    ref?: string; // opaque reference of a stored assistant answer (rating it); absent for visitor messages and older answers
+    feedback?: "positive" | "negative"; // the visitor's current rating; absent when there is none
+  }[];
   status: PublicStatus;
 };
 ```
 
-`complete` is `false` for an assistant answer that was stored cut short (the failures listed under `turn`), and `true` for every other message. The widget marks an incomplete answer on reload exactly as it does live, and it re-reads this route after a broken turn to learn whether the answer was stored.
+`complete` is `false` for an assistant answer that was stored cut short (the failures listed under `turn`), and `true` for every other message. The widget marks an incomplete answer on reload exactly as it does live, and it re-reads this route after a broken turn to learn whether the answer was stored. `ref` and `feedback` are additive: clients that do not know them ignore them.
 
 ### `POST /api/widget/turn`
 
@@ -158,7 +226,7 @@ type TurnRequest = {
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
 
-On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated (a URL goes out whole, once it ends); the widget renders it progressively.
+On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform`, `X-Accel-Buffering: no` and `X-BubbleChat-Message-Ref: <32 base64url characters>`. The reference is generated by the server for the assistant message this turn is about to store; it is the same value `/history` returns as `ref` once the answer is stored, and the widget sends it back to `/feedback` to rate the answer. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated (a URL goes out whole, once it ends); the widget renders it progressively. The reference header is additive; an old widget ignores it.
 
 **Epilogue.** A request with `epilogue: true` may get, after a whole answer and right before the clean close, the character U+001E (record separator) followed by one JSON object in UTF-8, and then the end of the body. Today its only key is `contact: "created"`, sent when the turn created the conversation's contact (the first time it is saved; a later correction does not send it again):
 
@@ -175,17 +243,30 @@ If generation fails midway, or the provider cuts the answer short (the output to
 
 Because of that, after a broken stream or a `5xx` the widget reads `history` before it offers anything. A message counts as this turn's only if the server stored it since the turn was sent (its `at` is not more than a minute older than the send, to allow for a visitor's clock running ahead): the same text sent earlier, and answered, is not mistaken for this one. A lone assistant message that recent counts as the answer too, since the history leaves the question out when the answer alone is over its size limit. If the answer is stored, it shows that stored answer (marked incomplete if `complete` is `false`) and offers no retry: sending the same text again would be a second, paid turn for a question that was answered. If only the visitor's message is stored, it says the reply could not be produced and offers a retry, which sends the text again (the conversation then holds that message twice: avoiding it would need a new field in `TurnRequest`). If `history` cannot be read it says the same, and never that the message was not sent. A `429` or `401` happens before the message is stored, so those skip the read. After a real network cut the read can arrive before the server has stored the answer (it does so once it notices the connection is gone); the widget then offers the retry, and if the first turn is still running the server answers `429` to it.
 
+### `POST /api/widget/feedback`
+
+Header `Authorization: Bearer <token>`.
+
+```ts
+type FeedbackRequest = { ref: string; value: "positive" | "negative" | null };
+type FeedbackResponse = { value: "positive" | "negative" | null };
+```
+
+Rates one stored assistant message of the token's conversation, identified by the opaque `ref` returned by `/turn` or `/history`. `null` removes the current rating. The same value again is idempotent and does not move the stored `feedbackAt` timestamp; changing the value updates it; the widget enables this only when `config.feedbackEnabled` is `true`. The route requires an authorized `Origin`, a valid session token and a JSON object body (at most 16 KB), and spends one cheap read from the same budget as `history` and `config` (no turn is consumed). On success it answers `200` with `{ value }`. An unknown `ref`, a message of another conversation or a visitor message answers `404 not_found` without distinguishing them; a bot whose `feedbackEnabled` setting is off answers the same `404 not_found` and stores nothing; a malformed body, `ref` or `value` is `400 invalid`; missing or bad token `401 unauthorized`, and so is a present `Origin` that the appearance does not authorize (same answer as a bad token, with CORS echoing the origin); a missing `Origin` is `403 origin_denied`; too many cheap requests `429 rate_limited` with `Retry-After` before the body is read; an unexpected failure `500 internal`. Neither the visitor's text nor the rating value is logged or emitted as an event.
+
 ## Server limits
 
-The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to the four routes also spends one read, before its body is read), and a session accepts one turn at a time and a limited number per ten minutes. A bot has no ceiling of its own, so many visitors at once never take each other's turn. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
+The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to the five routes also spends one read, before its body is read), and a session accepts one turn at a time and a limited number per ten minutes. A bot has no ceiling of its own, so many visitors at once never take each other's turn. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
 
 ## Widget rules
 
 - **Requests.** Every call uses `credentials: "same-origin"` (the token travels in `Authorization`) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. From a site the API is another origin, so no cookie is ever sent; only on the instance's own panel, which is the same origin as the API, does the panel session go with the request (see [the instance's own origin](#the-instances-own-origin-probar)). Authorization relies on `Origin`, which the browser still sends, and no response allows credentials.
 - **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session goes in `sessionStorage` under `bubblechat:<appearanceId>:session` as `{ token, expiresAt, language? }`, so it lives only as long as the tab. `language` is there only when the visitor picked one with the language button: a detected language is never stored. No cookies. An expired entry is only cleaned when the visitor opens the chat: reading whether a session exists before that (to decide the proactive bubble) writes nothing.
 - **Proactive bubble.** `/config` may ask the widget for a one-time bubble next to the launcher. It is shown only when `proactive.enabled` is true with a known `trigger`, an integer `delaySeconds` from 0 to 300 and a non-blank `texts.proactiveMessage`; missing, old-shaped or out-of-range values disable it. It also requires `status.state === "active"` from that initial config response (the status is a snapshot: the widget does not poll for a pause or cap reached later), no valid stored session in the tab, and a visitor who has not opened the chat or dismissed the bubble in this mounted widget. `after_delay` counts `delaySeconds` from when the config is painted and interaction does not reset it. `idle` counts from the visitor's last keyboard, pointer-press, scroll, wheel or touch interaction with the page or the widget; pointer movement alone does not reset it. A hidden tab pauses the countdown and shows nothing; returning to visible restarts the full delay. With 0 seconds the bubble appears asynchronously once the launcher is mounted, never before the launcher. The bubble is two sibling buttons—the message, which opens the chat like the launcher, and a dismiss icon with a localized `aria-label`—with the message announced in a polite status region always mounted in the widget root, never stealing focus; dismissing returns focus to the launcher. Showing or dismissing the bubble writes nothing to browser storage; opening the chat, from the bubble or the launcher, runs the normal session flow and stores the session token (and may clean an expired stored entry). After dismissing, opening the chat (even when `/session` fails) or unmounting it never returns in that mounted widget, and a new mount counts as a new page load.
+- **Answer feedback.** When `config.feedbackEnabled` is `true`, each stored assistant answer that has a `ref` shows an accessible group of two buttons (thumbs up and thumbs down) under its text, after the stream ends (including a stored incomplete answer). They are not shown on the welcome text, on visitor messages or while the answer is streaming, and are hidden when the setting is off or the server is older. Pressing a button sends `{ ref, value }` to `POST /feedback`; pressing the already selected one sends `null` to remove it. While saving, the buttons keep the focus and expose `aria-disabled="true"`; a session expired or unknown reference announces that the answer can no longer be rated instead of asking to retry. The selected state is exposed with `aria-pressed`, is rebuilt from `history`, and is cleared with «New conversation»; nothing extra is stored in the browser or requested before the chat opens.
 - **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in the widget's language) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
+- **Epilogue.** Every turn asks for the epilogue (`epilogue: true`). From the first U+001E on, the body is never shown, announced, kept in an incomplete answer or compared with the history: the visitor sees and hears only the text before it, also while it arrives and when the stream breaks. The widget reads the epilogue only after a clean end, ignores keys it does not know and an epilogue it cannot read, and turns `contact: "created"` into `bubblechat:contact-saved` (see [JavaScript API](#javascript-api)).
 - **Markdown.** Answers support paragraphs, bold, italics, inline code, fenced code blocks, bulleted and numbered lists, `https:` links and GFM tables (a header row, a `|---|:-:|--:|` delimiter row with the same number of cells, up to 20 columns, optional outer pipes, `\|` for a literal pipe). Short body rows are padded and extra cells dropped. A table ends at the first line without a `|` (a blank line, a code fence or a list item also end it) and has at most 200 body rows; the lines after that go on as ordinary text. A table whose delimiter row has not arrived yet shows as text until it does. A table indented under a list item (`1. Option` followed by indented rows) stays inside that item, so the numbering goes on. The table scrolls sideways inside the message; code and right-aligned columns do not wrap. Headings, quotes and nested lists are shown as text.
 - **Images.** `![description](https://…)` loads as an image only when the URL's host is in `imageHosts`, exactly (no subdomains, no other port); from any other host it is a link named by its description, or by its host without one. The visitor's browser asks that server directly, with `referrerpolicy="no-referrer"` and `loading="lazy"`. The image sits in a box of fixed shape, light in both themes, so nothing moves when it loads, and the box shows the description while the answer is still arriving (the image is requested once, when it ends) and if the image fails. A site whose own Content Security Policy restricts `img-src` must allow those hosts too. An image inside a link is not supported, and a space or a parenthesis in the URL must be percent-encoded.
 - **Links.** A URL written without link syntax (`https://…`) is a link too, without the punctuation after it; it reads as its whole host and the first 24 characters of the rest. While the answer arrives it is already a link, to what has arrived of it. Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
@@ -213,11 +294,13 @@ The host page applies deliberately hostile CSS to check the Shadow DOM isolation
 
 | Parameter | Values |
 | --- | --- |
-| `a` | Appearance id: `demo` (light, neutral accent, right; `es`, `en`), `multi` (`en`, `es`, `fr`, `de`, default `en`: the language button with a default that is not the catalogue's first), `solo` (only `it`: no language button), `coat` (auto theme, left; `es`, `en`, `pt`), `dark` (dark theme; `es`, `en`, `de`), `paused`, `proactive` (proactive after a 2 s delay, right; `es`, `en`), `proactive-idle` (proactive after 2 s of inactivity, left and dark; `es`, `en`); any other id tests the unknown-appearance answer (`403 origin_denied`). |
+| `a` | Appearance id: `demo` (light, neutral accent, right; `es`, `en`; answer feedback on), `multi` (`en`, `es`, `fr`, `de`, default `en`: the language button with a default that is not the catalogue's first; feedback off), `solo` (only `it`: no language button), `coat` (auto theme, left; `es`, `en`, `pt`), `dark` (dark theme; `es`, `en`, `de`; answer feedback on), `paused`, `proactive` (proactive after a 2 s delay, right; `es`, `en`), `proactive-idle` (proactive after 2 s of inactivity, left and dark; `es`, `en`); any other id tests the unknown-appearance answer (`403 origin_denied`). |
 | `lang` | `lang` attribute of the page. Empty means no attribute, to test the browser's languages (`navigator.languages`). |
 | `browser` | Replaces the browser's languages (`navigator.languages`, and `navigator.language` with the first) with a comma-separated list, such as `?browser=fr-FR,en`; without it the browser's own are used. |
 | `host` | `light` or `dark` background of the page itself. |
 | `twice` | `1` includes the script twice; the widget must mount once. |
+
+Its «JavaScript API» box has a button for each method (`send` sends a fixed question), one that calls `open()` five seconds after the click, when the activation has expired, so the widget must refuse it and warn in the console (unless there was another click or key press on the page in between, which gives a new activation), and a log of what each call returned and of every event that reached `window`, from a listener added before the script.
 
 Each mock appearance offers the languages listed above, the first being its default, and the mock server fits `lang` as `/config` does. Turn texts that trigger specific behavior:
 
@@ -229,6 +312,8 @@ Each mock appearance offers the languages listed above, the first being its defa
 | `/401` | `401 unauthorized`; the session is dropped, as if it had expired. |
 | `/fail` | Starts streaming and drops the connection halfway. |
 | `/xss` | Streams Markdown with injection attempts (raw HTML, `javascript:` and `data:` links, an `http:` link, and a table whose header and cells hold raw HTML and a `javascript:` link) next to legitimate formatting. |
+| `/contact` | A short answer that, when the turn asks for the epilogue, ends with `{"contact":"created"}` sent in two pieces: the first time in the conversation only, as a real lead. |
+| `/epilogue` | The sample answer, ending with an epilogue whose only key the widget does not know (`{"unknown":"ignored"}`): no event, nothing shown. |
 | `/image` | A picture that loads, one that does not exist, one of a host that is not allowed (a link) and one in a table. The pictures come from `picsum.photos`, so it needs the internet. |
 | anything else | A Markdown answer in the turn's language that echoes the question, with bold, italics, a list, an https link, inline code and a table with code references and right-aligned numbers (to try the narrow-widget scroll). |
 

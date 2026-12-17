@@ -7,6 +7,8 @@ export {
   type HistoryMessage,
   type StoredMessage,
 } from "./internal/messages";
+export { setMessageFeedback } from "./internal/feedback";
+export type { FeedbackValue } from "./internal/rules";
 export {
   conversationClient,
   deleteConversation,

@@ -1,1 +1,0 @@
-ALTER TABLE "app_appearances" ADD COLUMN "conversation_persistence" boolean DEFAULT false NOT NULL;

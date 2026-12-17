@@ -1,5 +1,5 @@
 {
-  "id": "eb56c891-f327-4e07-b67f-305cda2acc9d",
+  "id": "14ed9a55-1530-4283-8d30-f70610f8cd85",
   "prevId": "b77a62c2-baf2-4a4e-8ade-32fa92ac9b54",
   "version": "7",
   "dialect": "postgresql",
@@ -1230,13 +1230,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "conversation_persistence": {
-          "name": "conversation_persistence",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "powered_by_mode": {
           "name": "powered_by_mode",
           "type": "text",
@@ -1841,6 +1834,138 @@
         "bil_settings_margin_pct_check": {
           "name": "bil_settings_margin_pct_check",
           "value": "\"bil_settings\".\"default_margin_pct\" between -100 and 1000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.bot_agent_versions": {
+      "name": "bot_agent_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "bot_agent_versions_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "bot_id": {
+          "name": "bot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "actor_type": {
+          "name": "actor_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "restored_from": {
+          "name": "restored_from",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_fields": {
+          "name": "changed_fields",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "bot_agent_versions_bot_created_idx": {
+          "name": "bot_agent_versions_bot_created_idx",
+          "columns": [
+            {
+              "expression": "bot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bot_agent_versions_actor_check": {
+          "name": "bot_agent_versions_actor_check",
+          "value": "\"bot_agent_versions\".\"actor_type\" in ('admin', 'system') and char_length(\"bot_agent_versions\".\"actor_id\") between 1 and 128"
+        },
+        "bot_agent_versions_origin_check": {
+          "name": "bot_agent_versions_origin_check",
+          "value": "\"bot_agent_versions\".\"origin\" in ('initial', 'created', 'updated', 'restored')"
+        },
+        "bot_agent_versions_schema_version_check": {
+          "name": "bot_agent_versions_schema_version_check",
+          "value": "\"bot_agent_versions\".\"schema_version\" >= 1"
+        },
+        "bot_agent_versions_settings_check": {
+          "name": "bot_agent_versions_settings_check",
+          "value": "jsonb_typeof(\"bot_agent_versions\".\"settings\") = 'object'"
         }
       },
       "isRLSEnabled": false

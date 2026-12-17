@@ -6,6 +6,7 @@ import { listUsers } from "@/cores/access";
 import { appearancesOfBots } from "@/cores/appearances";
 import { clientBreakdown, clientPricing, instanceBilling, type ClientBreakdown } from "@/cores/billing";
 import { alertKeyStatus } from "@/cores/alerts";
+import { ingestKeyStatus } from "@/cores/ingest";
 import { listBots } from "@/cores/bots";
 import { getClient, getClients, type Client } from "@/cores/clients";
 import { connection, projects, sources } from "@/cores/infra";
@@ -23,11 +24,13 @@ import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { shownOf, userStatus } from "../../_users";
 import { ALERT_EXAMPLE, ALERTS_GUIDE_URL, alertKeyView } from "./_alerts";
+import { INGEST_GUIDE_URL, ingestEndpoints, ingestKeyView } from "./_ingest";
 import { accountView } from "./_openrouter";
 import { spendBlock, spendMonth, spendPricingView, spendSourceView } from "./_spend";
 import { clientAction } from "./actions";
 import { alertKeyAction } from "./alert-actions";
 import { ClientDetailScreen } from "./ClientDetailScreen";
+import { ingestKeyAction } from "./ingest-actions";
 import { spendAction } from "./spend-actions";
 
 /** The Gasto tab: the month's breakdown, which may fail on its own, and the client's price and source. */
@@ -90,7 +93,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const signed = await requireAdmin();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const requested = first(query.tab);
-  const section = requested === "bots" || requested === "openrouter" || requested === "spend" || requested === "alerts" ? requested : "users";
+  const section =
+    requested === "bots" || requested === "openrouter" || requested === "spend" || requested === "alerts" || requested === "ingest" ? requested : "users";
   const base = `/clients/${encodeURIComponent(id)}`;
   const requestedMonth = first(query.month)?.slice(0, 7);
   const path = section === "users" ? base : `${base}?tab=${section}`;
@@ -109,6 +113,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       ? await spendTab(signed.scope, { client, requested: requestedMonth, locale, botNames: new Map(bots.items.map((bot) => [bot.id, bot.name])) })
       : undefined;
   const alertKey = section === "alerts" ? await alertKeyStatus(signed.scope, client.id) : undefined;
+  const ingestKey = section === "ingest" ? await ingestKeyStatus(signed.scope, client.id) : undefined;
+  const endpoints = section === "ingest" ? ingestEndpoints(getEnv().BUBBLECHAT_PUBLIC_URL) : undefined;
   const m = dictionary(locale);
   const c = m.clients;
   const usersCount = plural(locale, c.users, users.total);
@@ -134,6 +140,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           openrouter: `${base}?tab=openrouter`,
           spend: `${base}?tab=spend`,
           alerts: `${base}?tab=alerts`,
+          ingest: `${base}?tab=ingest`,
         }}
         openrouter={accountView(m, account)}
         meta={{ users: shownOf(locale, c, users.items.length, users.total), bots: plural(locale, c.bots, bots.total) }}
@@ -167,6 +174,19 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               }
         }
         alertAction={alertKeyAction.bind(null, client.id)}
+        ingest={
+          ingestKey === undefined || endpoints === undefined
+            ? undefined
+            : {
+                texts: c.ingest,
+                documentsEndpoint: endpoints.documents,
+                catalogueEndpoint: endpoints.catalogue,
+                ingestKey: ingestKeyView(locale, ingestKey, new Date()),
+                clientActive: client.status === "active",
+                guideHref: INGEST_GUIDE_URL,
+              }
+        }
+        ingestAction={ingestKeyAction.bind(null, client.id)}
       />
     </PanelShell>
   );

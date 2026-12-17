@@ -5,6 +5,7 @@ import { startTransition, useEffect, useState } from "react";
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import type { AlertsTabProps } from "@/ui/templates/client/AlertsTab";
 import { ClientDetailTemplate, type ClientDetailTemplateProps } from "@/ui/templates/client/ClientDetailTemplate";
+import type { IngestTabProps } from "@/ui/templates/client/IngestTab";
 import type { SpendTabProps } from "@/ui/templates/client/SpendTab";
 import type { FormAction } from "@/ui/templates/form-action";
 import { useFormAction } from "@/ui/templates/use-form-action";
@@ -12,15 +13,19 @@ import { useFormAction } from "@/ui/templates/use-form-action";
 import { useAttempts } from "../../_attempts";
 import type { ClientIntent, ClientState } from "./actions";
 import type { AlertKeyIntent, AlertKeyState } from "./alert-actions";
+import type { IngestKeyIntent, IngestKeyState } from "./ingest-actions";
 import type { SpendIntent, SpendState } from "./spend-actions";
 
 type ClientDetailScreenProps = Omit<
   ClientDetailTemplateProps,
-  "actions" | "newUser" | "notice" | "oneTimePassword" | "openrouter" | "spend" | "alerts"
+  "actions" | "newUser" | "notice" | "oneTimePassword" | "openrouter" | "spend" | "alerts" | "ingest"
 > & {
   /** The Alerts tab as read; only while it is the section. The commands and the new key come from the action. */
   alerts?: Omit<AlertsTabProps, "actions" | "newKey">;
   alertAction: (formData: FormData) => Promise<AlertKeyState>;
+  /** The API tab as read; only while it is the section. The commands and the new key come from the action. */
+  ingest?: Omit<IngestTabProps, "actions" | "newKey">;
+  ingestAction: (formData: FormData) => Promise<IngestKeyState>;
   /** The Gasto tab as read; only while it is the section. */
   spend?: Omit<SpendTabProps, "actions">;
   spendAction: (previous: SpendState, formData: FormData) => Promise<SpendState>;
@@ -76,12 +81,14 @@ export function ClientDetailScreen({
   spendAction,
   alerts,
   alertAction,
+  ingest,
+  ingestAction,
   ...template
 }: ClientDetailScreenProps) {
   const [state, dispatch] = useFormAction(action, {});
   // Which action answered last. Its notice is the one shown: Archive and Restore sit in the header of every tab, so
-  // their result shows in the Spend and Alerts tabs too, until that tab's own action answers.
-  const [latest, setLatest] = useState<"client" | "spend" | "alerts">("client");
+  // their result shows in the Spend, Alerts and API tabs too, until that tab's own action answers.
+  const [latest, setLatest] = useState<"client" | "spend" | "alerts" | "ingest">("client");
   // React resets a form when its action ends: a fresh mount of the OpenRouter forms after a command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
@@ -105,6 +112,21 @@ export function ClientDetailScreen({
   useEffect(() => {
     if (leftAlerts) startTransition(() => alertDispatch(null));
   }, [leftAlerts, alertDispatch]);
+  const [ingestState, ingestDispatch] = useFormAction<IngestKeyState, FormData | null>(
+    (_previous, formData) => (formData === null ? {} : ingestAction(formData)),
+    {},
+  );
+  const runIngest =
+    (intent: IngestKeyIntent): FormAction =>
+    (formData) => {
+      formData.set("intent", intent);
+      setLatest("ingest");
+      ingestDispatch(formData);
+    };
+  const leftIngest = template.section !== "ingest" && ingestState.key !== undefined;
+  useEffect(() => {
+    if (leftIngest) startTransition(() => ingestDispatch(null));
+  }, [leftIngest, ingestDispatch]);
   // The Gasto price and source forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
   const [spendAttempt] = useAttempts(spendState);
   const runSpend =
@@ -130,60 +152,71 @@ export function ClientDetailScreen({
     <ResultFocus result={state}>
       <ResultFocus result={spendState}>
         <ResultFocus result={alertState}>
-          <ClientDetailTemplate
-            {...template}
-            texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
-            actions={{
-              renameHref,
-              archive: run("archive"),
-              restore: run("restore"),
-              resetPassword: (userId) => run("reset", userId),
-              deactivate: (userId) => run("deactivate", userId),
-              activate: (userId) => run("activate", userId),
-              createUser: run("create"),
-            }}
-            openrouter={{
-              ...openrouter,
-              actions: {
-                retry: run("or-retry"),
-                create: run("or-retry"),
-                enable: run("or-enable"),
-                useWorkspace: run("or-workspace"),
-                pasteKey: run("or-key"),
-              },
-              errors: state.openrouter?.errors,
-              workspaceId: state.openrouter?.workspaceId,
-              formKey: attempt,
-            }}
-            spend={
-              spend && {
-                ...withTyped(spend, spendState, template.client.name),
-                attempt: spendAttempt,
+          <ResultFocus result={ingestState}>
+            <ClientDetailTemplate
+              {...template}
+              texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
+              actions={{
+                renameHref,
+                archive: run("archive"),
+                restore: run("restore"),
+                resetPassword: (userId) => run("reset", userId),
+                deactivate: (userId) => run("deactivate", userId),
+                activate: (userId) => run("activate", userId),
+                createUser: run("create"),
+              }}
+              openrouter={{
+                ...openrouter,
                 actions: {
-                  reclose: (month) => runSpend("reclose", month),
-                  savePricing: runSpend("pricing"),
-                  saveSource: runSpend("source"),
-                  refresh: runSpend("refresh"),
+                  retry: run("or-retry"),
+                  create: run("or-retry"),
+                  enable: run("or-enable"),
+                  useWorkspace: run("or-workspace"),
+                  pasteKey: run("or-key"),
                 },
+                errors: state.openrouter?.errors,
+                workspaceId: state.openrouter?.workspaceId,
+                formKey: attempt,
+              }}
+              spend={
+                spend && {
+                  ...withTyped(spend, spendState, template.client.name),
+                  attempt: spendAttempt,
+                  actions: {
+                    reclose: (month) => runSpend("reclose", month),
+                    savePricing: runSpend("pricing"),
+                    saveSource: runSpend("source"),
+                    refresh: runSpend("refresh"),
+                  },
+                }
               }
-            }
-            alerts={
-              alerts && {
-                ...alerts,
-                newKey: alertState.key,
-                actions: { create: runAlerts("create"), regenerate: runAlerts("regenerate"), revoke: runAlerts("revoke") },
+              alerts={
+                alerts && {
+                  ...alerts,
+                  newKey: alertState.key,
+                  actions: { create: runAlerts("create"), regenerate: runAlerts("regenerate"), revoke: runAlerts("revoke") },
+                }
               }
-            }
-            notice={
-              latest === "spend" && template.section === "spend"
-                ? spendState.notice
-                : latest === "alerts" && template.section === "alerts"
-                  ? alertState.notice
-                  : state.notice
-            }
-            oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
-            newUser={state.newUser}
-          />
+              ingest={
+                ingest && {
+                  ...ingest,
+                  newKey: ingestState.key,
+                  actions: { create: runIngest("create"), regenerate: runIngest("regenerate"), revoke: runIngest("revoke") },
+                }
+              }
+              notice={
+                latest === "spend" && template.section === "spend"
+                  ? spendState.notice
+                  : latest === "alerts" && template.section === "alerts"
+                    ? alertState.notice
+                    : latest === "ingest" && template.section === "ingest"
+                      ? ingestState.notice
+                      : state.notice
+              }
+              oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
+              newUser={state.newUser}
+            />
+          </ResultFocus>
         </ResultFocus>
       </ResultFocus>
     </ResultFocus>

@@ -42,6 +42,10 @@ export const mdlCalls = pgTable(
     // An HTTP status or a code, never a provider message.
     errorCode: text("error_code"),
     settledAt: timestamp("settled_at", { withTimezone: true }),
+    // Milliseconds of the model request (one step of chat, or one embed/object/rerank call).
+    durationMs: integer("duration_ms"),
+    // Time to the first non-empty text delta of a streaming chat step; null when there is none.
+    firstTokenMs: integer("first_token_ms"),
   },
   (table) => [
     unique("mdl_calls_turn_step_key").on(table.turnId, table.step),
@@ -54,6 +58,11 @@ export const mdlCalls = pgTable(
     check(
       "mdl_calls_cost_check",
       sql`(${table.costUsd} is null or ${table.costUsd} >= 0) and (${table.costState} <> 'known' or ${table.costUsd} is not null)`,
+    ),
+    check("mdl_calls_duration_check", sql`${table.durationMs} is null or ${table.durationMs} >= 0`),
+    check(
+      "mdl_calls_first_token_check",
+      sql`${table.firstTokenMs} is null or (${table.durationMs} is not null and ${table.firstTokenMs} >= 0 and ${table.firstTokenMs} <= ${table.durationMs})`,
     ),
     index("mdl_calls_client_at_idx").on(table.clientId, table.at),
     index("mdl_calls_bot_at_idx").on(table.botId, table.at),

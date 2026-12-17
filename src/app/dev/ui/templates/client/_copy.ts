@@ -25,6 +25,9 @@ export type SpendState = (typeof SPEND_STATES)[number];
 /** The Alerts tab's states: no key, the key just created (shown once), active, revoked. */
 export const ALERTS_STATES = ["alerts-none", "alerts-created", "alerts-active", "alerts-revoked"] as const;
 export type AlertsState = (typeof ALERTS_STATES)[number];
+/** The API tab's states: no key, the key just created (shown once), active, revoked. */
+export const INGEST_STATES = ["ingest-none", "ingest-created", "ingest-active", "ingest-revoked"] as const;
+export type IngestState = (typeof INGEST_STATES)[number];
 export type ClientState =
   | "default"
   | "bots"
@@ -33,7 +36,8 @@ export type ClientState =
   | "empty-users"
   | (typeof OPENROUTER_STATES)[number]
   | SpendState
-  | AlertsState;
+  | AlertsState
+  | IngestState;
 
 type ClientCopy = {
   statesLabel: string;
@@ -75,6 +79,10 @@ const es: ClientCopy = {
     "alerts-created": "Alertas · clave recién creada",
     "alerts-active": "Alertas · clave activa",
     "alerts-revoked": "Alertas · clave revocada",
+    "ingest-none": "API · sin clave",
+    "ingest-created": "API · clave recién creada",
+    "ingest-active": "API · clave activa",
+    "ingest-revoked": "API · clave revocada",
   },
   texts: {
     status: { active: "Activo", archived: "Archivado" },
@@ -91,7 +99,7 @@ const es: ClientCopy = {
       "Cliente archivado: sus usuarios no pueden entrar y sus bots muestran el aviso de cliente archivado en lugar del chat.",
     restore: "Restaurar",
     sectionsLabel: "Secciones del cliente",
-    tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto", alerts: "Alertas" },
+    tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto", alerts: "Alertas", ingest: "API" },
     users: {
       title: "Usuarios",
       columns: { name: "Nombre", email: "Email", status: "Estado", actions: "Acciones" },
@@ -175,6 +183,10 @@ const en: ClientCopy = {
     "alerts-created": "Alerts · key just created",
     "alerts-active": "Alerts · active key",
     "alerts-revoked": "Alerts · revoked key",
+    "ingest-none": "API · no key",
+    "ingest-created": "API · key just created",
+    "ingest-active": "API · active key",
+    "ingest-revoked": "API · revoked key",
   },
   texts: {
     status: { active: "Active", archived: "Archived" },
@@ -190,7 +202,7 @@ const en: ClientCopy = {
     archived: "Archived client: its users cannot sign in and its bots show the archived-client notice instead of the chat.",
     restore: "Restore",
     sectionsLabel: "Client sections",
-    tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend", alerts: "Alerts" },
+    tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend", alerts: "Alerts", ingest: "API" },
     users: {
       title: "Users",
       columns: { name: "Name", email: "Email", status: "Status", actions: "Actions" },

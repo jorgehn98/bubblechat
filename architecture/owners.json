@@ -17,6 +17,7 @@
       "tablePrefix": "mdl_",
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
+        "botModelMetrics",
         "botSpendCap",
         "callsOfConversation",
         "cappedBots",
@@ -158,6 +159,8 @@
       "channels": [
         "addText",
         "addFile",
+        { "name": "addFileForIngest", "consumers": ["ingest"] },
+        { "name": "addTextForIngest", "consumers": ["ingest"] },
         "retryDocument",
         "deleteDocument",
         "setAgentEnabled",
@@ -233,6 +236,25 @@
         "revokeAlertKey"
       ]
     },
+    "ingest": {
+      "kind": "core",
+      "level": 4,
+      "paths": [
+        "src/cores/ingest/**"
+      ],
+      "tablePrefix": "ing_",
+      "publicSurface": "src/cores/ingest/index.ts",
+      "channels": [
+        "IngestUnauthorizedError",
+        "beginIngest",
+        "createIngestKey",
+        "ingestCatalogue",
+        "ingestDocument",
+        "ingestKeyStatus",
+        "regenerateIngestKey",
+        "revokeIngestKey"
+      ]
+    },
     "conversations": {
       "kind": "core",
       "level": 4,
@@ -248,6 +270,7 @@
         "admitTurn",
         { "name": "analysisInput", "consumers": ["analytics"] },
         "appendAssistantMessage",
+        "setMessageFeedback",
         "appendVisitorMessage",
         "authenticate",
         "contactNoticeShown",
@@ -471,13 +494,19 @@
         "listBots",
         "getBot",
         "getAgentSettings",
+        "listAgentVersions",
+        "getAgentVersion",
+        "restoreAgentVersion",
         "ownerOf",
         "ownersOf",
         "renderSystemPrompt",
         "botsOfClients",
         "agentModels",
         "setBotLanguages",
+        "getFeedbackSetting",
+        "setBotFeedbackEnabled",
         { "name": "botLanguages", "consumers": ["appearances", "leads"] },
+        { "name": "botFeedbackEnabled", "consumers": ["appearances", "app"] },
         { "name": "botImageHosts", "consumers": ["appearances"] }
       ]
     },
@@ -533,6 +562,7 @@
         "getCatalogue",
         "getImport",
         "getRow",
+        { "name": "importCsvForIngest", "consumers": ["ingest"] },
         "listImportLines",
         "listRows",
         "previewImport",

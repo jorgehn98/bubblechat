@@ -42,6 +42,8 @@ El texto por defecto no identifica al responsable ni los derechos. Se propone am
 
 **Si la analítica de conversaciones está activada**, añadir a la primera capa, antes de la frase de los derechos: «Un sistema de IA analiza además las conversaciones (por ejemplo, el tema, el tono del texto y si quedó resuelta) para informar a [NOMBRE DEL CLIENTE], sin decidir nada sobre ti.» / "An AI system also analyses conversations (for example the topic, the tone of the text and whether it was resolved) to inform [CLIENT NAME], without deciding anything about you." Los textos por defecto del widget **no** mencionan la analítica.
 
+**Si la valoración de respuestas está activada**, añadir a la primera capa, antes de la frase de los derechos: «También guardamos tu valoración de las respuestas (útil o no útil) junto a la conversación.» / "We also store your rating of the answers (helpful or not helpful) with the conversation." Los textos por defecto del widget **no** mencionan la valoración.
+
 Ajustar los plazos al valor real configurado en el bot. Los enlaces a política de privacidad y aviso legal salen de `privacyUrl` y `legalUrl`, no del texto.
 
 ## 3. Aviso antes de recoger datos de contacto (campo `contactNotice`)
@@ -85,3 +87,5 @@ Texto para la política de cookies / de privacidad del CLIENTE (art. 22.2 LSSI):
 Si el bot tiene servidores de imágenes, comprobar que no ponen cookies al servir una foto (`curl -sL -D - -o /dev/null <url>` de una de ellas, sin ningún `Set-Cookie`): si las ponen, este texto y la exención de abajo dejan de valer.
 
 **Por qué no hace falta banner de consentimiento.** Es un identificador solo de sesión, estrictamente necesario para prestar el servicio que el usuario pide al abrir el chat; encaja en la exención del art. 22.2 LSSI según la guía de cookies de la AEPD (mayo de 2024). Esto solo vale mientras el chat no use nada más: **si el CLIENTE añade al chat analítica, publicidad o cualquier otro identificador, este texto y la exención dejan de valer.** (La analítica de conversaciones del propio asistente se hace en el servidor y no guarda nada más en el navegador.) [REVISAR.]
+
+**Eventos del widget para la web.** El widget avisa a la página en la que está (abierto, cerrado, conversación iniciada, contacto guardado; `docs/widget-api.md`, «JavaScript API») sin datos de la persona, y él mismo no los envía a nadie. Si la web del CLIENTE los reenvía a analítica o publicidad (Google Analytics, píxel de Meta, Google Tag Manager), ese tratamiento es de la web, no del chat: necesita su propia base jurídica y, si usa cookies o identificadores parecidos, el consentimiento del visitante en el banner de la web. Es uno de los casos en que la exención de arriba no cubre lo que añade el CLIENTE. [REVISAR.]

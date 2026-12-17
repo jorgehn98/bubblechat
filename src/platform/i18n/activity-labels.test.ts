@@ -263,6 +263,7 @@ describe("the labels of the activity panel", () => {
       "Contacts",
       "Conversations",
       "Infrastructure",
+      "Ingest",
       "Knowledge",
       "Models",
       "Privacy",
