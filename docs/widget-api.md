@@ -150,7 +150,7 @@ Thanks, I have your details.\u001E{"contact":"created"}
 ```
 
 - With nothing to say, nothing is written, not even the separator. An answer that ends in error (see below) never has one, even if the contact was created in that turn.
-- When the epilogue is asked for, the server removes every U+001E the model writes from the body, so the only one there starts the epilogue. The stored answer, and what `history` returns, keep the model's text as written.
+- When the epilogue is asked for, the server removes every U+001E the model writes from the body, so the only one there starts the epilogue; an answer left with no text once they are removed is treated like one without any text, never closed cleanly. The stored answer, and what `history` returns, keep the model's text as written.
 - Without `epilogue: true` the body is exactly the answer, with no separator and nothing removed. A server that predates the field ignores it and never sends one.
 - The epilogue is a signal for the client, never part of the answer: a client that asks for it must cut it off before it renders, announces or keeps anything, and must ignore the keys it does not know, so later versions can add their own.
 

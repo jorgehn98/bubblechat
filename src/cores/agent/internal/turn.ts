@@ -306,8 +306,11 @@ async function openAnswer(
     (finished ??= (async () => {
       try {
         const result = await chat.done;
-        const answer = answerOutcome(result);
-        if (answer === "cut" || answer === "empty") await noteIncomplete(result, turn);
+        // Judged on what the body carries: with the epilogue asked for, an answer of nothing but U+001E reaches the
+        // visitor as no text at all, so it is `empty` (AGT-D20). What is stored is still the model's text.
+        const seen = { ...result, text: sent(result.text) };
+        const answer = answerOutcome(seen);
+        if (answer === "cut" || answer === "empty") await noteIncomplete(seen, turn);
         try {
           const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed" });
           await noteRepairs(turn);
@@ -332,7 +335,10 @@ async function openAnswer(
 
   let first: ReadableStreamReadResult<string>;
   try {
-    first = await reader.read();
+    // A chunk that the epilogue's filter empties is no text yet: the stream is committed to on the first one with some.
+    do {
+      first = await reader.read();
+    } while (!first.done && sent(first.value) === "");
   } catch (error) {
     await finish();
     return fail(conversationId, safeErrorCode(error));
@@ -344,7 +350,8 @@ async function openAnswer(
 
   const end = async (controller: ReadableStreamDefaultController<string>) => {
     if ((await finish()) !== "completed") return controller.error(new Error("answer_incomplete"));
-    // After finish(): every tool of the turn is over, so what the epilogue says is final.
+    // After finish() every tool call of the turn has answered the model. A save_contact cut by the bot's tool timeout may
+    // still be running, though: its lead then counts if it was created by now and is missed if later (AGT-D20).
     const said = epilogue?.();
     if (said) controller.enqueue(EPILOGUE_SEPARATOR + JSON.stringify(said));
     controller.close();

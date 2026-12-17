@@ -744,6 +744,24 @@ describe("the epilogue of a turn (AGT-D20)", () => {
     expect((await messages(conversation.appearanceId)).at(-1)).toEqual(["assistant", `Fi${RS}ne${RS}{"contact":"created"}`, true]);
   });
 
+  it("treats an answer of nothing but U+001E as empty when asked: a 500 like any answer without text, never a clean close, epilogue or not", async () => {
+    const conversation = await withForm();
+    fake.answer = saving("ana@example.com", [RS, RS]);
+    const logged = capturingLogs();
+    try {
+      const response = await ask(conversation, { epilogue: true });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: { code: "internal" } });
+    } finally {
+      logged.restore();
+    }
+    expect(await revisions(conversation)).toEqual([1]);
+    expect((await messages(conversation.appearanceId)).at(-1)).toEqual(["assistant", `${RS}${RS}`, false]);
+    expect(await incompleteEvents(conversation)).toEqual([
+      { level: "warn", subject_type: "conversation", data: { botId: conversation.botId, model: "openai:gpt-x", reason: "no_text", empty: true } },
+    ]);
+  });
+
   it("sends none when the turn that created the contact ends in error: the stream still errors and the lead is kept", async () => {
     const conversation = await withForm();
     fake.answer = inOrder([answerWithToolCalls([{ id: "s1", name: "save_contact", args: { fields: { email: "ana@example.com" } } }]), failMidStream(["Sav"])]);
