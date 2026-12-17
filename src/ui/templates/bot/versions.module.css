@@ -1,0 +1,292 @@
+/* Version history of the agent configuration (BOT-D16): list, detail, comparison and diff. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-3) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.list li:first-child {
+  border-top: 0;
+}
+
+.list li:hover {
+  background: var(--bc-surface-2);
+}
+
+.rowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-2);
+}
+
+.time {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1) var(--bc-space-4);
+  margin: 0;
+}
+
+.meta > div {
+  display: flex;
+  gap: var(--bc-space-1-5);
+}
+
+.meta dt,
+.meta dd {
+  margin: 0;
+  font-size: var(--bc-text-xs);
+}
+
+.meta dt,
+.metaLabel {
+  color: var(--bc-text-3);
+}
+
+.meta dd {
+  color: var(--bc-text-2);
+}
+
+.changed {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.rowAction {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+}
+
+.detailMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+.metaLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-4);
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.metaLine time {
+  font-family: var(--bc-font-mono);
+  color: var(--bc-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.metaLine strong {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+}
+
+.promptSection,
+.compareList li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+.compareList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--bc-font-body);
+  font-size: var(--bc-text-md);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.sectionNote {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.diff {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--bc-widget-h);
+  overflow: auto;
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: 1.5;
+}
+
+.diffLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-2);
+  padding: 0 var(--bc-space-2);
+  min-width: 0;
+}
+
+.diffPrefix {
+  flex: none;
+  user-select: none;
+  color: var(--bc-text-3);
+}
+
+.diffText {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  color: var(--bc-text-1);
+}
+
+.diffLine.removed {
+  background: var(--bc-danger-soft);
+}
+
+.diffLine.removed .diffText,
+.diffLine.removed .diffPrefix {
+  color: var(--bc-danger);
+}
+
+.diffLine.added {
+  background: var(--bc-success-soft);
+}
+
+.diffLine.added .diffText,
+.diffLine.added .diffPrefix {
+  color: var(--bc-success);
+}
+
+.compareValues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-space-3);
+  margin: 0;
+}
+
+.compareValues > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  min-width: 0;
+  padding: var(--bc-space-2-5);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+}
+
+.compareValues dt {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.compareValues dd {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.restore {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--bc-space-2);
+}
+
+.fullPrompt {
+  margin: 0;
+}
+
+.summary {
+  cursor: pointer;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.promptFull {
+  margin: var(--bc-space-3) 0 0;
+  padding: var(--bc-space-3);
+  max-height: var(--bc-widget-h);
+  overflow: auto;
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fieldsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  margin: 0;
+}
+
+.fieldsList > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  min-width: 0;
+}
+
+.fieldsList dt {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.fieldsList dd {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .list li {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .compareValues {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
