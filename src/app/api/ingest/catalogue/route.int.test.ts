@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createBot } from "@/cores/bots";
-import { getCatalogue, listRows } from "@/cores/catalogue";
+import { CATALOGUE_LIMITS, getCatalogue, listRows } from "@/cores/catalogue";
 import { createClient } from "@/cores/clients";
 import { createIngestKey, revokeIngestKey } from "@/cores/ingest";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
@@ -141,7 +141,7 @@ describe("POST /api/ingest/catalogue", () => {
     const blocked = await send({ botId }, csv("ref,nombre\nA-1,Uno\nA-1,Dos\n"), { key });
     expect(blocked.status).toBe(422);
     const body = await blocked.json();
-    expect(body).toEqual({ error: "import_blocked", errorCount: 1, errors: [{ line: 2, code: "duplicate_ref" }] });
+    expect(body).toEqual({ error: "import_blocked", errorCount: 1, errors: [{ line: 2, code: "duplicate_ref", lines: [2, 3] }] });
     expect(JSON.stringify(body)).not.toContain("Uno");
     expect(JSON.stringify(body)).not.toContain("Dos");
     expect(await listRows(admin, { botId, limit: 10 })).toEqual(before);
@@ -216,6 +216,36 @@ describe("POST /api/ingest/catalogue", () => {
       held?.();
     }
     expect((await send({ botId }, csv("ref\nA\n"), { key })).status).toBe(200);
+  });
+
+  it("blocks short lines and leaves existing values untouched, removing its import", async () => {
+    const { botId, key } = await newKey();
+    expect((await send({ botId }, csv("ref,nombre,stock\nA-1,Lampara,5\n"), { key })).status).toBe(200);
+    const blocked = await send({ botId }, csv("ref,nombre,stock\nA-1,Otro\n"), { key });
+    expect(blocked.status).toBe(422);
+    expect(await blocked.json()).toEqual({
+      error: "import_blocked",
+      errorCount: 1,
+      errors: [{ line: 2, code: "short_line" }],
+    });
+    expect((await listRows(admin, { botId, limit: 10 })).items[0]?.values).toMatchObject({ nombre: "Lampara", stock: "5" });
+    expect(await rows(sql`select 1 from cat_imports where bot_id = ${botId}`)).toHaveLength(0);
+  });
+
+  it("answers catalogue_too_large from the apply, keeps the rows and removes its import", async () => {
+    const { botId, key } = await newKey();
+    expect((await send({ botId }, csv("ref,nombre\nA-1,Uno\n"), { key })).status).toBe(200);
+    const limit = CATALOGUE_LIMITS.maxDataBytes;
+    (CATALOGUE_LIMITS as { maxDataBytes: number }).maxDataBytes = 1;
+    try {
+      const refused = await send({ botId }, csv("ref,nombre\nB-2,Dos\n"), { key });
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toEqual({ error: "catalogue_too_large" });
+    } finally {
+      (CATALOGUE_LIMITS as { maxDataBytes: number }).maxDataBytes = limit;
+    }
+    expect((await listRows(admin, { botId, limit: 10 })).items.map((row) => row.ref)).toEqual(["A-1"]);
+    expect(await rows(sql`select 1 from cat_imports where bot_id = ${botId}`)).toHaveLength(0);
   });
 
   it("maps multipart shape errors to invalid_body with field codes", async () => {
