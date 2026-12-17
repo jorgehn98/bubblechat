@@ -128,6 +128,8 @@ export const en = {
       },
       appearanceName: { required: "Write the appearance's visible name.", too_long: "Use at most 80 characters." },
       brandName: { required: "Write the signature's name.", too_long: "Use at most 60 characters." },
+      proactiveDelaySeconds: { invalid: "Write a whole number of seconds between 0 and 300." },
+      proactiveTrigger: { invalid: "Choose one of the two moments to appear." },
       brandUrl: {
         required: "Write the signature's link.",
         invalid: "Use a public https address without a user or password.",
@@ -2000,6 +2002,18 @@ export const en = {
         radius: "Corner rounding",
         radii: { sm: "Small", md: "Medium", lg: "Large" },
       },
+      proactive: {
+        title: "Proactive bubble",
+        enabled: "Show the proactive bubble",
+        enabledHelp:
+          "Shows a message next to the launcher before the visitor opens the chat. Off by default and shown once per page.",
+        trigger: "When it appears",
+        triggers: { after_delay: "After a delay", idle: "After inactivity" },
+        triggerHelp:
+          "After a delay: once the seconds since the chat appears on the page have passed. After inactivity: once the seconds without touching, typing or scrolling the page have passed; every interaction restarts the count. If the tab is hidden, the count restarts when it is shown again.",
+        delay: "Delay (seconds)",
+        delayHelp: "A whole number from 0 to 300. Default: 10.",
+      },
       images: {
         title: "Images",
         help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted. The widget shows the avatar; without one, the logo; with neither, the initial of the visible name.",
@@ -2048,6 +2062,8 @@ export const en = {
         inputPlaceholderHelp: "The hint shown in the message box while it is empty. Empty: uses the language's default text.",
         launcherLabel: "Chat button name",
         launcherLabelHelp: "What screen readers announce for the button that opens the chat; it is not shown on screen. Empty: uses the language's default text.",
+        proactiveMessage: "Proactive bubble message",
+        proactiveMessageHelp: "Text offering to open the chat next to the launcher. Empty: uses the language's default text.",
       },
       poweredBy: {
         title: "Powered by",

@@ -1,5 +1,5 @@
 {
-  "id": "3fbf73f7-2b7c-4282-8c0d-5fdde9140e55",
+  "id": "b77a62c2-baf2-4a4e-8ade-32fa92ac9b54",
   "prevId": "b86d3cf4-fc98-4bcf-8565-163e6a7c3b36",
   "version": "7",
   "dialect": "postgresql",
@@ -1203,6 +1203,27 @@
           "notNull": true,
           "default": "'lg'"
         },
+        "proactive_enabled": {
+          "name": "proactive_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "proactive_trigger": {
+          "name": "proactive_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'after_delay'"
+        },
+        "proactive_delay_seconds": {
+          "name": "proactive_delay_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
         "texts": {
           "name": "texts",
           "type": "jsonb",
@@ -1300,6 +1321,14 @@
         "app_appearances_radius_check": {
           "name": "app_appearances_radius_check",
           "value": "\"app_appearances\".\"radius\" in ('sm', 'md', 'lg')"
+        },
+        "app_appearances_proactive_trigger_check": {
+          "name": "app_appearances_proactive_trigger_check",
+          "value": "\"app_appearances\".\"proactive_trigger\" in ('after_delay', 'idle')"
+        },
+        "app_appearances_proactive_delay_seconds_check": {
+          "name": "app_appearances_proactive_delay_seconds_check",
+          "value": "\"app_appearances\".\"proactive_delay_seconds\" between 0 and 300"
         },
         "app_appearances_powered_by_mode_check": {
           "name": "app_appearances_powered_by_mode_check",
@@ -5038,18 +5067,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "duration_ms": {
-          "name": "duration_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "first_token_ms": {
-          "name": "first_token_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5187,14 +5204,6 @@
         "mdl_calls_cost_check": {
           "name": "mdl_calls_cost_check",
           "value": "(\"mdl_calls\".\"cost_usd\" is null or \"mdl_calls\".\"cost_usd\" >= 0) and (\"mdl_calls\".\"cost_state\" <> 'known' or \"mdl_calls\".\"cost_usd\" is not null)"
-        },
-        "mdl_calls_duration_check": {
-          "name": "mdl_calls_duration_check",
-          "value": "\"mdl_calls\".\"duration_ms\" is null or \"mdl_calls\".\"duration_ms\" >= 0"
-        },
-        "mdl_calls_first_token_check": {
-          "name": "mdl_calls_first_token_check",
-          "value": "\"mdl_calls\".\"first_token_ms\" is null or (\"mdl_calls\".\"duration_ms\" is not null and \"mdl_calls\".\"first_token_ms\" >= 0 and \"mdl_calls\".\"first_token_ms\" <= \"mdl_calls\".\"duration_ms\")"
         }
       },
       "isRLSEnabled": false

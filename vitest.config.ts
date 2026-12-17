@@ -36,6 +36,11 @@ export default defineConfig({
           setupFiles: ["tests/integration/setup-env.ts"],
           // Files of one run share its database: run them one at a time.
           fileParallelism: false,
+          // A test here may wait on Postgres itself, not only on the code: an import preview's ANALYZE of the shared
+          // staging table can wait for an autovacuum of it, or take a while after the run's large imports. That is
+          // legitimate (CAT-D17) but can pass the default 5 s on a loaded CI runner. Tests that are slow by design
+          // still set their own, longer timeout.
+          testTimeout: 15_000,
         },
       },
       {

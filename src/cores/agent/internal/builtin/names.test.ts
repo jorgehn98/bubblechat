@@ -14,7 +14,7 @@ describe("reserved built-in names", () => {
     const builtins = [
       ...knowledgeTools(turn),
       ...catalogueTools(turn, [{ label: "Name" }], "en"),
-      ...contactTools(turn, [{ key: "email", type: "email", required: true, labels: { es: "Email", en: "Email" } }], gate),
+      ...contactTools(turn, [{ key: "email", type: "email", required: true, labels: { es: "Email", en: "Email" } }], gate).tools,
     ];
     expect(builtins.map((tool) => tool.name).filter((name) => !BUILTIN_NAMES.has(name))).toEqual([]);
     expect(builtins.length).toBeGreaterThan(0);
