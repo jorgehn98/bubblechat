@@ -130,9 +130,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
   const stepStarts = new Map<number, number>();
   // End of each model response, before client-side tools run (onLanguageModelCallEnd).
   const stepEnds = new Map<number, number>();
-  // Last stream part that came from the model; fallback for a stream cut before model-call-end.
-  const stepLastParts = new Map<number, number>();
-  // Maps the SDK's call id to its step so onLanguageModelCallEnd can time the model response alone.
+  // The SDK's call id is per streamText call; steps run one after another, so it maps to the step now running.
   const callSteps = new Map<string, number>();
   // First non-empty text delta of each step, by step number.
   const stepFirstTokens = new Map<number, number>();
@@ -264,23 +262,14 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     };
     try {
       for await (const part of result.stream) {
-        if (part.type === "raw") {
-          stepLastParts.set(steps.length, now());
-          observeRaw(live, part.rawValue);
-        } else if (part.type === "text-delta") {
+        if (part.type === "raw") observeRaw(live, part.rawValue);
+        else if (part.type === "text-delta") {
           if (part.text === "") continue;
           const stepNumber = steps.length;
-          const at = now();
-          if (!stepFirstTokens.has(stepNumber)) stepFirstTokens.set(stepNumber, at);
-          stepLastParts.set(stepNumber, at);
+          if (!stepFirstTokens.has(stepNumber)) stepFirstTokens.set(stepNumber, now());
           emit(separateNextText ? `\n\n${part.text}` : part.text);
           separateNextText = false;
-        } else if (part.type === "tool-call") {
-          stepLastParts.set(steps.length, now());
-          stepCalls.push(part.toolCallId);
-        } else if (part.type === "reasoning-delta") {
-          stepLastParts.set(steps.length, now());
-        }
+        } else if (part.type === "tool-call") stepCalls.push(part.toolCallId);
         else if (part.type === "tool-error" && !toolRuntime?.wasRun(part.toolCallId)) {
           rejected.push({ step: steps.length, ...(TOOL_NAME.test(part.toolName) ? { toolName: part.toolName } : {}) });
         } else if (part.type === "error") {
@@ -297,7 +286,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
           model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
           const stepNumber = steps.length;
-          const endedAt = stepEnds.get(stepNumber) ?? stepLastParts.get(stepNumber) ?? now();
+          const endedAt = stepEnds.get(stepNumber) ?? now();
           steps.push({
             step: stepNumber,
             outcome: live.error === undefined ? "completed" : "failed",
@@ -324,7 +313,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     // The step that was running when the call ended, or step 0 if none finished.
     if (steps.length === 0 || startedSteps > steps.length) {
       const stepNumber = steps.length;
-      const endedAt = stepEnds.get(stepNumber) ?? stepLastParts.get(stepNumber) ?? now();
+      const endedAt = stepEnds.get(stepNumber) ?? now();
       steps.push({
         step: stepNumber,
         outcome,
