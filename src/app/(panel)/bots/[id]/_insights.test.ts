@@ -227,7 +227,15 @@ describe("the model metrics card", () => {
     const { modelMetrics: view } = block({ admin: true, modelMetrics });
     expect(view?.state).toBe("ready");
     const metricHtml = renderToStaticMarkup(createElement(BotInsights, block({ admin: true, modelMetrics }))).replaceAll("\u00a0", " ");
-    for (const text of ["Métricas de modelo", "openai/gpt-x", "Total", "≥", "Tiempos medidos en 2 de 3 llamadas"]) expect(metricHtml).toContain(text);
+    for (const text of ["Métricas de modelo", "openai/gpt-x", "≥", "Tiempos medidos en 2 de 3 llamadas"]) expect(metricHtml).toContain(text);
+    const captionAt = metricHtml.indexOf("Métricas de modelo</caption>");
+    expect(captionAt).toBeGreaterThan(-1);
+    const tableStart = metricHtml.lastIndexOf("<table", captionAt);
+    const modelTable = metricHtml.slice(tableStart, metricHtml.indexOf("</table>", captionAt));
+    const footer = modelTable.slice(modelTable.indexOf("<tfoot>"), modelTable.indexOf("</tfoot>"));
+    expect(footer).toContain("Total");
+    expect(footer).toContain("≥");
+    expect(modelTable.slice(modelTable.indexOf("<tbody>"), modelTable.indexOf("</tbody>"))).not.toContain(">Total<");
   });
 
   it("is never given to a client user, even if the page passes it", () => {

@@ -344,6 +344,8 @@ describe("a client user's money", () => {
     expect(html).toContain("vendor/model-x");
     expect(payload).toContain("Métricas de modelo");
     expect(models.botModelMetrics).toHaveBeenCalledWith(auth.scope, { botId: "b1", month: expect.stringMatching(/^\d{4}-\d{2}-01$/) });
+    expect(metrics.botMetrics.mock.invocationCallOrder[0]).toBeLessThan(metrics.botTimeSaved.mock.invocationCallOrder[0]!);
+    expect(metrics.botTimeSaved.mock.invocationCallOrder[0]).toBeLessThan(models.botModelMetrics.mock.invocationCallOrder[0]!);
   });
 
   it("keeps the rest of the bot summary when the model metrics cannot be read", async () => {

@@ -32,11 +32,16 @@ export function modelMetricsBreakdown(locale: Locale, m: Messages, read: BotMode
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const oneDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const ms = (value: number | null): string | null => (value === null ? null : `${whole.format(Math.round(value))} ms`);
+  const errorRate = (stats: ModelCallStats): string | null => {
+    if (stats.calls === 0) return null;
+    const text = percent.format(stats.failed / stats.calls);
+    return stats.failed > 0 && !/[1-9]/.test(text) ? fill(t.errorBelow, { value: percent.format(0.001) }) : text;
+  };
   const row = (key: string, model: string, stats: ModelCallStats): ModelMetricsRow => ({
     key,
     model,
     calls: number.format(stats.calls),
-    errors: stats.calls === 0 ? null : percent.format(stats.failed / stats.calls),
+    errors: errorRate(stats),
     meanLatency: ms(stats.meanDurationMs),
     maxLatency: ms(stats.maxDurationMs),
     firstToken: ms(stats.meanFirstTokenMs),
@@ -51,10 +56,13 @@ export function modelMetricsBreakdown(locale: Locale, m: Messages, read: BotMode
     texts,
     rows: read.byModel.map(({ model, ...stats }) => row(`model:${model}`, model, stats)),
     total: row("total", t.total, read.totals),
-    note: fill(t.note, {
-      timed: number.format(read.totals.durationSamples),
-      calls: number.format(read.totals.calls),
-      firstToken: number.format(read.totals.firstTokenSamples),
-    }),
+    note:
+      read.totals.calls === 0
+        ? ""
+        : fill(t.note, {
+            timed: number.format(read.totals.durationSamples),
+            calls: number.format(read.totals.calls),
+            firstToken: number.format(read.totals.firstTokenSamples),
+          }),
   };
 }

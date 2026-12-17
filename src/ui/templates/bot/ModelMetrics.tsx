@@ -71,7 +71,7 @@ export function ModelMetricsCard({ data }: { data: ModelMetricsBreakdown }) {
   ];
 
   return (
-    <Card title={t.title} headingLevel={3} aside={t.meta} flush footer={<p className={styles.note}>{data.note}</p>}>
+    <Card title={t.title} headingLevel={3} aside={t.meta} flush footer={data.note === "" ? undefined : <p className={styles.note}>{data.note}</p>}>
       <Table
         caption={t.title}
         captionHidden

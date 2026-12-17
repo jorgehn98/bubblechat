@@ -67,7 +67,20 @@ describe("the admin's model metrics block", () => {
     });
     expect(view.rows[1]?.errors?.replaceAll("\u00a0", " ")).toBe("0 %");
     expect(view.total).toMatchObject({ model: "Total", calls: "3" });
-    expect(view.note).toContain("Tiempos medidos en 2 de 3 llamadas y primer token en 1.");
+    expect(view.note).toContain("Tiempos medidos en 2 de 3 llamadas y primer token en 1; el primer token solo existe en pasos de chat en streaming con texto.");
+  });
+
+  it("shows a real error rate below one tenth of a percent instead of 0 %", () => {
+    const tiny: BotModelMetrics = {
+      month: "2026-11-01",
+      totals: stats({ calls: 5_000, failed: 1, costPerCallUsd: null }),
+      byModel: [{ model: "openai/gpt-x", ...stats({ calls: 5_000, failed: 1, costPerCallUsd: null }) }],
+    };
+    const es = modelMetricsBreakdown("es", dictionary("es"), tiny, "/bots/b1?month=2026-11");
+    const en = modelMetricsBreakdown("en", dictionary("en"), tiny, "/bots/b1?month=2026-11");
+    if (es.state !== "ready" || en.state !== "ready") throw new Error("not ready");
+    expect(es.rows[0]?.errors?.replaceAll("\u00a0", " ")).toBe("< 0,1 %");
+    expect(en.rows[0]?.errors).toBe("< 0.1%");
   });
 
   it("says it failed with a retry of the same month", () => {
@@ -83,6 +96,6 @@ describe("the admin's model metrics block", () => {
     const view = modelMetricsBreakdown("es", dictionary("es"), empty, "/bots/b1?month=2026-11");
     expect(view).toMatchObject({ state: "ready", rows: [], total: { calls: "0" }, texts: { empty: "Todavía no hay llamadas al modelo en este mes." } });
     if (view.state !== "ready") throw new Error(view.state);
-    expect(view.note).toContain("Tiempos medidos en 0 de 0 llamadas y primer token en 0.");
+    expect(view.note).toBe("");
   });
 });
