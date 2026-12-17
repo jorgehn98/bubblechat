@@ -39,6 +39,7 @@ function fullAppearance(): PublicSource {
     languages: [...VISITOR_LANGUAGES],
     defaultLanguage: "es",
     texts,
+    proactive: { enabled: true, trigger: "idle", delaySeconds: 25 },
     poweredBy: { mode: "override", name: "Studio", url: "https://studio.example/" },
     imageVersions: { logo: 2, avatar: 1 },
     imageHosts: ["images.client.example"],

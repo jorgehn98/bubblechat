@@ -19,7 +19,30 @@ describe("createAppearanceSchema", () => {
       radius: "lg",
       conversationPersistence: false,
       poweredBy: { mode: "inherit", name: null, url: null },
+      proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
     });
+  });
+
+  it("validates the proactive bubble trigger and whole 0-300 seconds delay", () => {
+    expect(createAppearanceSchema.parse({ ...valid, proactive: { enabled: true, trigger: "idle", delaySeconds: 0 } }).proactive).toEqual({
+      enabled: true,
+      trigger: "idle",
+      delaySeconds: 0,
+    });
+    expect(issues(createAppearanceSchema, { ...valid, proactive: { enabled: true, trigger: "later", delaySeconds: 10 } })).toEqual([
+      ["proactive.trigger", "invalid"],
+    ]);
+    for (const delay of [-1, 301, 1.5]) {
+      expect(issues(createAppearanceSchema, { ...valid, proactive: { enabled: true, trigger: "idle", delaySeconds: delay } })).toEqual([
+        ["proactive.delaySeconds", "invalid"],
+      ]);
+    }
+    expect(issues(createAppearanceSchema, { ...valid, proactive: { enabled: true, trigger: "idle", delaySeconds: "10" } })).toEqual([
+      ["proactive.delaySeconds", "invalid"],
+    ]);
+    expect(issues(createAppearanceSchema, { ...valid, proactive: { enabled: true, trigger: "idle", delaySeconds: 10, extra: 1 } })).toEqual([
+      ["proactive", "invalid"],
+    ]);
   });
 
   it.each([

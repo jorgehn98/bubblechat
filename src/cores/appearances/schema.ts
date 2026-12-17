@@ -25,12 +25,15 @@ export const appAppearances = pgTable(
     theme: text("theme", { enum: ["light", "dark", "auto"] }).notNull(),
     position: text("position", { enum: ["left", "right"] }).notNull(),
     radius: text("radius", { enum: ["sm", "md", "lg"] }).notNull().default("lg"),
+    proactiveEnabled: boolean("proactive_enabled").notNull().default(false),
+    proactiveTrigger: text("proactive_trigger", { enum: ["after_delay", "idle"] }).notNull().default("after_delay"),
+    proactiveDelaySeconds: integer("proactive_delay_seconds").notNull().default(10),
     /**
      * By language code: always `es` and `en` whole (the previous release reads them without checking), and the other
      * languages once their texts are saved (APP-D1).
      */
     texts: jsonb("texts").$type<AppearanceTexts>().notNull(),
-    /** Opt-in conversation persistence across tabs and visits, off by default (APP-D18). */
+    /** Opt-in conversation persistence across tabs and visits, off by default (APP-D19). */
     conversationPersistence: boolean("conversation_persistence").notNull().default(false),
     poweredByMode: text("powered_by_mode", { enum: ["inherit", "override", "hide"] }).notNull().default("inherit"),
     poweredByName: text("powered_by_name"),
@@ -45,6 +48,8 @@ export const appAppearances = pgTable(
     check("app_appearances_theme_check", sql`${table.theme} in ('light', 'dark', 'auto')`),
     check("app_appearances_position_check", sql`${table.position} in ('left', 'right')`),
     check("app_appearances_radius_check", sql`${table.radius} in ('sm', 'md', 'lg')`),
+    check("app_appearances_proactive_trigger_check", sql`${table.proactiveTrigger} in ('after_delay', 'idle')`),
+    check("app_appearances_proactive_delay_seconds_check", sql`${table.proactiveDelaySeconds} between 0 and 300`),
     check("app_appearances_powered_by_mode_check", sql`${table.poweredByMode} in ('inherit', 'override', 'hide')`),
     check(
       "app_appearances_powered_by_check",

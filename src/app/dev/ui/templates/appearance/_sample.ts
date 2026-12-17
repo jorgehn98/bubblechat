@@ -11,6 +11,7 @@ export const appearance: AppearanceValues = {
   position: "right",
   radius: "md",
   conversationPersistence: false,
+  proactive: { enabled: false, trigger: "after_delay", delaySeconds: "10" },
   texts: {
     es: {
       welcome: "Hola, soy Faro. ¿En qué te ayudo?",
@@ -29,6 +30,7 @@ export const appearance: AppearanceValues = {
       legalUrl: "https://ciclosalameda.example/aviso-legal",
       launcherLabel: "Abrir el chat de Ciclos Alameda",
       inputPlaceholder: "",
+      proactiveMessage: "",
     },
     en: {
       welcome: "Hi, I'm Faro. How can I help?",
@@ -46,6 +48,7 @@ export const appearance: AppearanceValues = {
       legalUrl: "https://ciclosalameda.example/legal",
       launcherLabel: "",
       inputPlaceholder: "Ask about a bike or a repair",
+      proactiveMessage: "",
     },
   },
   poweredBy: { mode: "inherit", name: "", url: "" },

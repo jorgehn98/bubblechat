@@ -51,9 +51,9 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
 
   const api = createApi(apiOrigin);
   const store = createSessionStore(appearanceId);
-  // A conversation the visitor opened here (or chose to remember) has an entry. The language picked in it goes
-  // first; if the bot no longer offers it, the server goes on to the page's and the browser's.
-  const picked = store.read()?.language;
+  // A conversation the visitor opened here (or chose to remember) has an entry. Peeks without writing or clearing
+  // (the proactive bubble relies on that); the language picked in it goes first, else the page's and the browser's.
+  const picked = store.peek()?.language;
   let config;
   try {
     config = await api.config(appearanceId, languageCandidates([picked, ...requestedLanguages(doc)]));

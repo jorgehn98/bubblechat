@@ -13,6 +13,7 @@ const texts: Array<[string, string]> = [
   ["texts.es.aiNotice", "Eres hablando con una IA."],
   ["texts.es.privacy", "Privacidad"],
   ["texts.es.privacyUrl", ""],
+  ["texts.es.proactiveMessage", "Hola, ¿ayuda?"],
 ];
 const style: Array<[string, string]> = [
   ["name", "Ciclos Alameda"],
@@ -26,6 +27,9 @@ const style: Array<[string, string]> = [
   ["poweredBy.mode", "override"],
   ["poweredBy.name", "Agencia"],
   ["poweredBy.url", "https://agencia.example"],
+  ["proactive.enabled", "on"],
+  ["proactive.trigger", "after_delay"],
+  ["proactive.delaySeconds", "15"],
 ];
 
 describe("appearancePatch", () => {
@@ -49,12 +53,38 @@ describe("appearancePatch", () => {
       radius: "md",
       conversationPersistence: true,
       poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
+      proactive: { enabled: true, trigger: "after_delay", delaySeconds: 15 },
     });
   });
 
   it("reads the persistence checkbox as false when it is absent, and never carries it for a client user", () => {
     expect(appearancePatch("admin", form(style.filter(([name]) => name !== "conversationPersistence")))).toMatchObject({ conversationPersistence: false });
     expect(appearancePatch("client", form([...style, ...texts]))).not.toHaveProperty("conversationPersistence");
+  });
+
+  it("reads the proactive switch, trigger and integer delay, and treats empty or malformed values as invalid instead of 0", () => {
+    const base = style.filter(([name]) => !name.startsWith("proactive."));
+    const patch = (entries: Array<[string, string]>) => appearancePatch("admin", form([...base, ...entries])).proactive;
+    expect(patch([["proactive.trigger", "idle"], ["proactive.delaySeconds", " 30 "], ["proactive.enabled", "on"]])).toEqual({
+      enabled: true,
+      trigger: "idle",
+      delaySeconds: 30,
+    });
+    expect(patch([["proactive.trigger", "after_delay"], ["proactive.delaySeconds", "0"]])).toEqual({
+      enabled: false,
+      trigger: "after_delay",
+      delaySeconds: 0,
+    });
+    for (const delay of ["", "   ", "1.5", "-2", "soon"]) {
+      expect(Number.isNaN(patch([["proactive.trigger", "after_delay"], ["proactive.delaySeconds", delay]])?.delaySeconds)).toBe(true);
+    }
+    expect(patch([["proactive.trigger", "later"], ["proactive.delaySeconds", "10"]])?.trigger).toBe("invalid");
+    expect(Number.isNaN(patch([["proactive.delaySeconds", "301"]])?.delaySeconds)).toBe(false);
+  });
+
+  it("leaves proactive out when an older cached editor posts no proactive fields, so the stored value is kept", () => {
+    const older = style.filter(([name]) => !name.startsWith("proactive."));
+    expect(appearancePatch("admin", form(older))).not.toHaveProperty("proactive");
   });
 
   it("sends an emptied domain list as empty, because an admin form always posts its name", () => {
@@ -133,7 +163,17 @@ describe("createInput", () => {
       position: "left",
       radius: "md",
       poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
-      texts: { es: { welcome: "Hola", aiNotice: "Eres hablando con una IA.", privacy: "Privacidad", privacyUrl: "", buttons: [] } },
+      proactive: { enabled: true, trigger: "after_delay", delaySeconds: 15 },
+      texts: {
+        es: {
+          welcome: "Hola",
+          aiNotice: "Eres hablando con una IA.",
+          privacy: "Privacidad",
+          privacyUrl: "",
+          proactiveMessage: "Hola, ¿ayuda?",
+          buttons: [],
+        },
+      },
     });
   });
 
@@ -165,6 +205,9 @@ describe("appearanceTarget", () => {
     ["domains", { key: "domains" }],
     ["domains.1", { key: "domains" }],
     ["poweredBy.url", { key: "poweredBy.url", wording: "brandUrl" }],
+    ["proactive.enabled", { key: "proactive.enabled" }],
+    ["proactive.trigger", { key: "proactive.trigger", wording: "proactiveTrigger" }],
+    ["proactive.delaySeconds", { key: "proactive.delaySeconds", wording: "proactiveDelaySeconds" }],
     ["logo", { key: "logo" }],
     ["texts.es.aiNotice", { key: "texts.es.aiNotice", wording: undefined }],
     ["texts.en.privacyUrl", { key: "texts.en.privacyUrl", wording: "httpsUrl" }],

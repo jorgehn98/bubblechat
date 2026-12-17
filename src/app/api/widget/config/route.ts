@@ -27,7 +27,7 @@ export function GET(request: Request): Promise<Response> {
     context.cors = origin;
     let config = await publicConfig(granted.appearanceId, searchParams.get("lang") ?? "");
     if (config === null) return apiError("origin_denied");
-    // Test sessions in the panel never offer persistent conversations (APP-D18).
+    // Test sessions in the panel never offer persistent conversations (APP-D19).
     if (granted.test && config.conversationPersistence !== undefined) {
       const { conversationPersistence: _persistence, ...siteConfig } = config;
       config = siteConfig;

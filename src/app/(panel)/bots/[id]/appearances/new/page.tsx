@@ -48,6 +48,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
           position: "right",
           radius: "lg",
           conversationPersistence: false,
+          proactive: { enabled: false, trigger: "after_delay", delaySeconds: "10" },
           texts,
           poweredBy: { mode: "inherit", name: "", url: "" },
         }}

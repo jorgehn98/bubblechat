@@ -9,11 +9,13 @@ import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
 import { CopyButton } from "../../controls/CopyButton";
 import { Field } from "../../controls/Field";
+import fieldStyles from "../../controls/field.module.css";
 import { FileInput } from "../../controls/FileInput";
 import type { FileInputTexts } from "../../controls/FileInput";
 import { IconButton } from "../../controls/IconButton";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { Switch } from "../../controls/Switch";
 import { Textarea } from "../../controls/Textarea";
 import seg from "../../controls/segmented.module.css";
 import { cx } from "../../cx";
@@ -52,6 +54,8 @@ export type AppearanceLocaleTexts = {
   launcherLabel: string;
   /** The hint in the empty message box; empty uses the widget's default. */
   inputPlaceholder: string;
+  /** The proactive bubble's message; empty uses the widget's default. */
+  proactiveMessage: string;
 };
 
 export type AppearanceValues = {
@@ -62,6 +66,8 @@ export type AppearanceValues = {
   position: "left" | "right";
   radius: WidgetRadius;
   conversationPersistence: boolean;
+  /** The proactive bubble: off by default; the delay is kept as typed until the form is submitted. */
+  proactive: { enabled: boolean; trigger: "after_delay" | "idle"; delaySeconds: string };
   /** By locale code, e.g. { es: …, en: … }. */
   texts: Record<string, AppearanceLocaleTexts>;
   poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
@@ -74,7 +80,15 @@ export type AppearanceValues = {
 export type PreviewLocale = {
   code: string;
   label: string;
-  widget: { ai: string; poweredBy: string; privacy: string; legal: string; launcherLabel: string; inputPlaceholder: string };
+  widget: {
+    ai: string;
+    poweredBy: string;
+    privacy: string;
+    legal: string;
+    launcherLabel: string;
+    inputPlaceholder: string;
+    proactiveMessage: string;
+  };
 };
 
 export type AppearanceImageTexts = {
@@ -128,6 +142,16 @@ export type AppearanceEditorTexts = {
     logo: AppearanceImageTexts;
     avatar: AppearanceImageTexts;
   };
+  proactive: {
+    title: string;
+    enabled: string;
+    enabledHelp: string;
+    trigger: string;
+    triggers: { after_delay: string; idle: string };
+    triggerHelp: string;
+    delay: string;
+    delayHelp: string;
+  };
   copy: {
     title: string;
     meta: string;
@@ -161,6 +185,8 @@ export type AppearanceEditorTexts = {
     launcherLabelHelp: string;
     inputPlaceholder: string;
     inputPlaceholderHelp: string;
+    proactiveMessage: string;
+    proactiveMessageHelp: string;
   };
   poweredBy: {
     title: string;
@@ -244,12 +270,16 @@ export type AppearanceEditorTemplateProps = {
  * choice. The reset is cancelled; what belongs to the form alone, the chosen files and the "remove
  * the current one" ticks, is cleared by hand, as a reset would have.
  */
-function keepControlledFields(event: FormEvent<HTMLFormElement>, conversationPersistence: boolean) {
+function keepControlledFields(event: FormEvent<HTMLFormElement>, controlled: { conversationPersistence: boolean; proactiveEnabled: boolean }) {
   event.preventDefault();
   for (const field of event.currentTarget.elements) {
     if (!(field instanceof HTMLInputElement)) continue;
     if (field.type === "file") field.value = "";
-    else if (field.type === "checkbox") field.checked = field.name === "conversationPersistence" ? conversationPersistence : false;
+    else if (field.type === "checkbox") {
+      if (field.name === "conversationPersistence") field.checked = controlled.conversationPersistence;
+      else if (field.name === "proactive.enabled") field.checked = controlled.proactiveEnabled;
+      else field.checked = false;
+    }
   }
 }
 
@@ -379,7 +409,7 @@ export function AppearanceEditorTemplate({
 
         {/* The server validates and says which field to fix: the browser's own check would block the
             submit with no message when the bad value sits in a hidden language tab. */}
-        <form action={action} onReset={(event) => keepControlledFields(event, values.conversationPersistence)} noValidate className={styles.form}>
+        <form action={action} onReset={(event) => keepControlledFields(event, { conversationPersistence: values.conversationPersistence, proactiveEnabled: values.proactive.enabled })} noValidate className={styles.form}>
           <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
           {!canEditStyle && <InlineAlert tone="info">{texts.readOnly}</InlineAlert>}
 
@@ -445,6 +475,42 @@ export function AppearanceEditorTemplate({
                 label={s.conversationPersistence}
                 description={s.conversationPersistenceHelp}
               />
+            </fieldset>
+          </Card>
+
+          <Card title={texts.proactive.title}>
+            <fieldset disabled={!canEditStyle} className={styles.plain}>
+              <Switch
+                name="proactive.enabled"
+                label={texts.proactive.enabled}
+                description={texts.proactive.enabledHelp}
+                checked={values.proactive.enabled}
+                onChange={(e) => set("proactive", { ...values.proactive, enabled: e.currentTarget.checked })}
+              />
+              <Choice
+                legend={texts.proactive.trigger}
+                name="proactive.trigger"
+                value={values.proactive.trigger}
+                options={(["after_delay", "idle"] as const).map((v) => ({ value: v, label: texts.proactive.triggers[v] }))}
+                onChange={(trigger) => set("proactive", { ...values.proactive, trigger })}
+                error={errors?.["proactive.trigger"]}
+              />
+              <p className={styles.help}>{texts.proactive.triggerHelp}</p>
+              <Field label={texts.proactive.delay} help={texts.proactive.delayHelp} error={errors?.["proactive.delaySeconds"]}>
+                {(f) => (
+                  <Input
+                    {...f}
+                    name="proactive.delaySeconds"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={300}
+                    step={1}
+                    value={values.proactive.delaySeconds}
+                    onChange={(e) => set("proactive", { ...values.proactive, delaySeconds: e.target.value })}
+                  />
+                )}
+              </Field>
             </fieldset>
           </Card>
 
@@ -542,6 +608,7 @@ function Choice<T extends string>({
   value,
   options,
   onChange,
+  error,
 }: {
   legend: ReactNode;
   legendHidden?: boolean;
@@ -549,9 +616,17 @@ function Choice<T extends string>({
   value: T;
   options: Array<{ value: T; label: ReactNode }>;
   onChange: (value: T) => void;
+  error?: string;
 }) {
+  const errorId = useId();
+  const invalid = error !== undefined;
   return (
-    <fieldset className={styles.choice}>
+    <fieldset
+      role="radiogroup"
+      className={cx(styles.choice, invalid && fieldStyles.invalid)}
+      aria-describedby={invalid ? errorId : undefined}
+      aria-invalid={invalid || undefined}
+    >
       <legend className={legendHidden ? "bc-sr-only" : styles.label}>{legend}</legend>
       <span className={seg.options}>
         {options.map((o) => (
@@ -568,6 +643,12 @@ function Choice<T extends string>({
           </label>
         ))}
       </span>
+      {invalid && (
+        <p id={errorId} className={fieldStyles.message}>
+          <Icon name="alert" size="sm" />
+          <span>{error}</span>
+        </p>
+      )}
     </fieldset>
   );
 }
@@ -736,8 +817,8 @@ function LocaleFields({
   texts: t,
 }: {
   code: string;
-  /** What the widget uses while the launcher label or the input placeholder is empty: shown as each field's placeholder. */
-  defaults: { launcherLabel: string; inputPlaceholder: string };
+  /** What the widget uses while the launcher label, the input placeholder or the proactive message is empty: shown as each field's placeholder. */
+  defaults: { launcherLabel: string; inputPlaceholder: string; proactiveMessage: string };
   value: AppearanceLocaleTexts;
   onChange: (patch: Partial<AppearanceLocaleTexts>) => void;
   errors?: Partial<Record<string, string>>;
@@ -851,6 +932,7 @@ function LocaleFields({
       {text("contactNotice", t.contactNotice, { help: t.contactNoticeHelp, long: true })}
       {text("inputPlaceholder", t.inputPlaceholder, { help: t.inputPlaceholderHelp, placeholder: defaults.inputPlaceholder })}
       {text("launcherLabel", t.launcherLabel, { help: t.launcherLabelHelp, placeholder: defaults.launcherLabel })}
+      {text("proactiveMessage", t.proactiveMessage, { help: t.proactiveMessageHelp, placeholder: defaults.proactiveMessage })}
 
       <fieldset className={styles.plain}>
         <legend className={styles.label}>{t.status}</legend>

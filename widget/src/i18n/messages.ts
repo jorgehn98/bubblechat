@@ -37,6 +37,7 @@ const en = {
   typing: "Typing…",
   retry: "Retry",
   newConversation: "New conversation",
+  dismissProactive: "Dismiss message",
   restarted: "New conversation started.",
   rememberConversation: "Remember this conversation on this device",
   rememberHint: (days: number) =>
@@ -87,6 +88,7 @@ const es: Messages = {
   typing: "Escribiendo…",
   retry: "Reintentar",
   newConversation: "Nueva conversación",
+  dismissProactive: "Descartar el mensaje",
   restarted: "Nueva conversación iniciada.",
   rememberConversation: "Recordar esta conversación en este dispositivo",
   rememberHint: (days: number) =>
@@ -135,6 +137,7 @@ const fr: Messages = {
   typing: "En train d’écrire…",
   retry: "Réessayer",
   newConversation: "Nouvelle conversation",
+  dismissProactive: "Fermer le message",
   restarted: "Nouvelle conversation démarrée.",
   rememberConversation: "Se souvenir de cette conversation sur cet appareil",
   rememberHint: (days: number) =>
@@ -183,6 +186,7 @@ const pt: Messages = {
   typing: "A escrever…",
   retry: "Tentar novamente",
   newConversation: "Nova conversa",
+  dismissProactive: "Dispensar a mensagem",
   restarted: "Nova conversa iniciada.",
   rememberConversation: "Lembrar esta conversa neste dispositivo",
   rememberHint: (days: number) =>
@@ -231,6 +235,7 @@ const de: Messages = {
   typing: "Schreibt…",
   retry: "Erneut versuchen",
   newConversation: "Neue Unterhaltung",
+  dismissProactive: "Nachricht schließen",
   restarted: "Neue Unterhaltung gestartet.",
   rememberConversation: "Diese Unterhaltung auf diesem Gerät merken",
   rememberHint: (days: number) =>
@@ -279,6 +284,7 @@ const it: Messages = {
   typing: "Sta scrivendo…",
   retry: "Riprova",
   newConversation: "Nuova conversazione",
+  dismissProactive: "Chiudi il messaggio",
   restarted: "Nuova conversazione avviata.",
   rememberConversation: "Ricorda questa conversazione su questo dispositivo",
   rememberHint: (days: number) =>

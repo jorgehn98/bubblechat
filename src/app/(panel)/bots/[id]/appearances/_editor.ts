@@ -14,6 +14,11 @@ export function editorValues(appearance: Appearance): AppearanceValues {
     position: appearance.position,
     radius: appearance.radius,
     conversationPersistence: appearance.conversationPersistence,
+    proactive: {
+      enabled: appearance.proactive.enabled,
+      trigger: appearance.proactive.trigger,
+      delaySeconds: String(appearance.proactive.delaySeconds),
+    },
     texts: appearance.texts,
     poweredBy: {
       mode: appearance.poweredBy.mode,

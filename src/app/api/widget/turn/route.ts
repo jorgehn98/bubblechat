@@ -25,7 +25,7 @@ export function POST(request: Request): Promise<Response> {
     if (body === null) return apiError("invalid", { cors: origin });
 
     const panel = await panelCaller(request, origin);
-    const result = await runTurn({ token, origin, panel, ip, text: body.text, language: body.language, signal: request.signal });
+    const result = await runTurn({ token, origin, panel, ip, text: body.text, language: body.language, epilogue: body.epilogue === true, signal: request.signal });
     switch (result.kind) {
       case "invalid":
         return apiError("invalid", { cors: origin });

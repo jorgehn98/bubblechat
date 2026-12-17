@@ -16,6 +16,12 @@ export type WelcomeButton = {
   value: string;
 };
 
+export type ProactiveConfig = {
+  enabled: boolean;
+  trigger: "after_delay" | "idle";
+  delaySeconds: number;
+};
+
 export type PublicConfig = {
   appearanceId: string;
   language: string;
@@ -41,6 +47,8 @@ export type PublicConfig = {
     legalUrl?: string;
     welcome: string;
     inputPlaceholder: string;
+    /** Never empty: the appearance's text or the language's default. */
+    proactiveMessage: string;
     buttons: WelcomeButton[];
   };
   /** The only hosts whose images the widget loads in an answer; from any other, an image is a link. */
@@ -48,6 +56,7 @@ export type PublicConfig = {
   poweredBy: { show: boolean; label?: string; url?: string };
   /** Present only when the appearance allows persistent conversations; absent in the panel's Try view. */
   conversationPersistence?: { days: number };
+  proactive: ProactiveConfig;
   status: PublicStatus;
 };
 

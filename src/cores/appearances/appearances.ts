@@ -23,6 +23,7 @@ import {
   type AppearancePatch,
   type CreateAppearanceInput,
   type DefaultBrandingInput,
+  type ProactiveConfig,
 } from "./internal/rules";
 import { ALWAYS_STORED, completeTexts, defaultTexts, storedFromStart, textsOf, type AppearanceTexts, type Language, type TextsPatchValues } from "./internal/texts";
 import { appAppearances, appDefaults, appImages } from "./schema";
@@ -46,6 +47,7 @@ export interface Appearance {
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
   conversationPersistence: boolean;
+  proactive: ProactiveConfig;
   /** The bot's active languages, the default first (BOT-D14): the editor's tabs, in this order. */
   languages: Language[];
   /** The texts of each active language as the visitor reads them: the stored ones, or the defaults if never saved. */
@@ -158,7 +160,7 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
   // transaction (another core's table), so an archive in between lets one through; publication still hides it.
   if ((await clientStatus(owner.clientId)) === "archived") throw new ConflictError("client_archived");
   return getDb().transaction(async (tx) => {
-    const { poweredBy, texts, ...style } = values;
+    const { poweredBy, proactive, texts, ...style } = values;
     const [created] = await tx
       .insert(appAppearances)
       .values({
@@ -169,13 +171,16 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
         poweredByMode: poweredBy.mode,
         poweredByName: poweredBy.name,
         poweredByUrl: poweredBy.url,
+        proactiveEnabled: proactive.enabled,
+        proactiveTrigger: proactive.trigger,
+        proactiveDelaySeconds: proactive.delaySeconds,
       })
       .returning({ id: appAppearances.id });
     if (!created) throw new Error("insert returned no row");
     await record(
       actorOf(scope),
       subject(created.id, owner.clientId),
-      { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "conversationPersistence", "poweredBy", "texts"] },
+      { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "conversationPersistence", "poweredBy", "proactive", "texts"] },
       tx,
     );
     return { id: created.id };
@@ -201,6 +206,7 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
       position: row.position,
       radius: row.radius,
       conversationPersistence: row.conversationPersistence,
+      proactive: { enabled: row.proactiveEnabled, trigger: row.proactiveTrigger, delaySeconds: row.proactiveDelaySeconds },
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
       // Complete, so texts saved before a field existed do not count as changed when the editor posts it empty.
       texts: completeTexts(row.texts),
@@ -213,6 +219,7 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
       position: values.position ?? current.position,
       radius: values.radius ?? current.radius,
       conversationPersistence: values.conversationPersistence ?? current.conversationPersistence,
+      proactive: values.proactive ?? current.proactive,
       poweredBy: values.poweredBy ?? current.poweredBy,
       texts: mergeTexts(current.texts, values.texts),
     };
@@ -228,6 +235,9 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
         position: next.position,
         radius: next.radius,
         conversationPersistence: next.conversationPersistence,
+        proactiveEnabled: next.proactive.enabled,
+        proactiveTrigger: next.proactive.trigger,
+        proactiveDelaySeconds: next.proactive.delaySeconds,
         poweredByMode: next.poweredBy.mode,
         poweredByName: next.poweredBy.name,
         poweredByUrl: next.poweredBy.url,
@@ -368,6 +378,7 @@ export async function getAppearance(scope: Scope, id: string): Promise<Appearanc
     position: row.position,
     radius: row.radius,
     conversationPersistence: row.conversationPersistence,
+    proactive: { enabled: row.proactiveEnabled, trigger: row.proactiveTrigger, delaySeconds: row.proactiveDelaySeconds },
     languages: active.languages,
     texts: Object.fromEntries(active.languages.map((language) => [language, textsOf(row.texts, language)])),
     poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
@@ -459,6 +470,7 @@ export async function publicConfig(appearanceId: string, language: string): Prom
       position: row.position,
       radius: row.radius,
       conversationPersistence: row.conversationPersistence,
+      proactive: { enabled: row.proactiveEnabled, trigger: row.proactiveTrigger, delaySeconds: row.proactiveDelaySeconds },
       ...active,
       texts: row.texts,
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
@@ -473,7 +485,7 @@ export async function publicConfig(appearanceId: string, language: string): Prom
 
 /**
  * The conversation persistence policy of an appearance for the widget session route: the token lifetime in days
- * when enabled, or null when disabled, unknown or malformed. Read by id, with no scope, like `brandFor` (APP-D18).
+ * when enabled, or null when disabled, unknown or malformed. Read by id, with no scope, like `brandFor` (APP-D19).
  */
 export async function conversationPersistenceOf(appearanceId: string): Promise<{ days: number } | null> {
   if (!isUuid(appearanceId)) return null;

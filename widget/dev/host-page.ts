@@ -45,12 +45,19 @@ function escapeHtml(value: string): string {
 type Variant = { label: string; query: string };
 
 function variants(appearances: Map<string, MockAppearance>): Variant[] {
-  const perAppearance = [...appearances.values()].map((appearance) => ({
-    label: `${appearance.id}: ${appearance.state}, theme ${appearance.theme}, accent "${appearance.style.accent}", ${appearance.style.position}`,
-    query: `?a=${appearance.id}`,
-  }));
+  const perAppearance = [...appearances.values()].map((appearance) => {
+    const proactive = appearance.proactive?.enabled
+      ? `, proactive ${appearance.proactive.trigger} ${appearance.proactive.delaySeconds} s`
+      : "";
+    return {
+      label: `${appearance.id}: ${appearance.state}, theme ${appearance.theme}, accent "${appearance.style.accent}", ${appearance.style.position}${proactive}`,
+      query: `?a=${appearance.id}`,
+    };
+  });
   return [
     ...perAppearance,
+    { label: "proactive after_delay 2 s in Spanish", query: "?a=proactive&lang=es" },
+    { label: "proactive-idle (idle 2 s, left, dark) in English", query: "?a=proactive-idle&lang=en" },
     { label: "demo on a dark host page", query: "?a=demo&host=dark" },
     { label: "coat (theme auto) on a dark host page", query: "?a=coat&host=dark" },
     { label: "lang=es", query: "?a=demo&lang=es" },

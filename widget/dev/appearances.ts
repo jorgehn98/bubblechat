@@ -24,8 +24,10 @@ export type MockAppearance = {
   /** Visitor-facing status message per language, used when `state` is not `active`. */
   stateMessage?: Record<Language, string>;
   origins: string[];
-  /** Present only when the appearance enables persistent conversations (APP-D18). */
+  /** Present only when the appearance enables persistent conversations (APP-D19). */
   conversationPersistence?: { days: number };
+  /** Missing means the default: off, after_delay, 10 s. */
+  proactive?: PublicConfig["proactive"];
 };
 
 const poweredBy: PublicConfig["poweredBy"] = {
@@ -49,6 +51,7 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       ...links,
       welcome: "Hola, ¿en qué puedo ayudarte?",
       inputPlaceholder: "Escribe tu pregunta…",
+      proactiveMessage: "Hola, ¿necesitas ayuda?",
       buttons: [ask("¿Qué horario tenéis?"), catalog("Ver catálogo")],
     },
     en: {
@@ -60,6 +63,7 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       ...links,
       welcome: "Hi, how can I help you?",
       inputPlaceholder: "Type your question…",
+      proactiveMessage: "Hi, need any help?",
       buttons: [ask("What are your opening hours?"), catalog("See the catalog")],
     },
     fr: {
@@ -71,6 +75,7 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       ...links,
       welcome: "Bonjour, comment puis-je vous aider ?",
       inputPlaceholder: "Écrivez votre question…",
+      proactiveMessage: "Bonjour, avez-vous besoin d’aide ?",
       buttons: [ask("Quels sont vos horaires ?"), catalog("Voir le catalogue")],
     },
     pt: {
@@ -82,6 +87,7 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       ...links,
       welcome: "Olá, em que posso ajudar?",
       inputPlaceholder: "Escreve a tua pergunta…",
+      proactiveMessage: "Olá, precisas de ajuda?",
       buttons: [ask("Qual é o vosso horário?"), catalog("Ver catálogo")],
     },
     de: {
@@ -93,6 +99,7 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       ...links,
       welcome: "Hallo, wie kann ich dir helfen?",
       inputPlaceholder: "Schreib deine Frage…",
+      proactiveMessage: "Hallo, brauchst du Hilfe?",
       buttons: [ask("Wann habt ihr geöffnet?"), catalog("Katalog ansehen")],
     },
     it: {
@@ -104,6 +111,7 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       ...links,
       welcome: "Ciao, come posso aiutarti?",
       inputPlaceholder: "Scrivi la tua domanda…",
+      proactiveMessage: "Ciao, hai bisogno di aiuto?",
       buttons: [ask("Quali sono i vostri orari?"), catalog("Vedi il catalogo")],
     },
   };
@@ -140,6 +148,30 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       brand: { name: "Acme Travel" },
       texts: texts("Acme Travel"),
       state: "active",
+      origins: [allowedOrigin],
+    },
+    {
+      // Proactive bubble after a delay; read with ?a=proactive to walk it.
+      id: "proactive",
+      languages: ["es", "en"],
+      theme: "light",
+      style: { accent: "#0f766e", radius: "lg", position: "right" },
+      brand: { name: "Acme Cycles" },
+      texts: texts("Acme Cycles"),
+      state: "active",
+      proactive: { enabled: true, trigger: "after_delay", delaySeconds: 2 },
+      origins: [allowedOrigin],
+    },
+    {
+      // Proactive bubble after inactivity, left and dark; read with ?a=proactive-idle to walk it.
+      id: "proactive-idle",
+      languages: ["es", "en"],
+      theme: "dark",
+      style: { accent: "#6b21a8", radius: "md", position: "left" },
+      brand: { name: "Acme Studio" },
+      texts: texts("Acme Studio"),
+      state: "active",
+      proactive: { enabled: true, trigger: "idle", delaySeconds: 2 },
       origins: [allowedOrigin],
     },
     {
@@ -239,6 +271,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     imageHosts: [IMAGE_HOST],
     poweredBy,
     ...(appearance.conversationPersistence ? { conversationPersistence: appearance.conversationPersistence } : {}),
+    proactive: appearance.proactive ?? { enabled: false, trigger: "after_delay", delaySeconds: 10 },
     status: publicStatus(appearance, language),
   };
 }

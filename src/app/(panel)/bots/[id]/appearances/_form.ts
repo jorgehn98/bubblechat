@@ -18,6 +18,7 @@ const TEXT_FIELDS = [
   "legalUrl",
   "launcherLabel",
   "inputPlaceholder",
+  "proactiveMessage",
 ] as const;
 
 const text = (formData: FormData, name: string): string | undefined => {
@@ -72,6 +73,11 @@ export function readStyle(formData: FormData): Omit<AppearancePatch, "texts"> | 
   if (!formData.has("name")) return undefined;
   const theme = text(formData, "theme");
   const mode = oneOf(text(formData, "poweredBy.mode"), ["inherit", "override", "hide"]);
+  const trigger = oneOf(text(formData, "proactive.trigger"), ["after_delay", "idle"]);
+  const rawDelay = text(formData, "proactive.delaySeconds")?.trim() ?? "";
+  // A form cached from the previous release posts no proactive field: absent means keep what is stored.
+  const hasProactive =
+    formData.has("proactive.enabled") || formData.has("proactive.trigger") || formData.has("proactive.delaySeconds");
   return {
     name: text(formData, "name"),
     domains: formData.getAll("domains").filter((domain) => typeof domain === "string"),
@@ -80,6 +86,15 @@ export function readStyle(formData: FormData): Omit<AppearancePatch, "texts"> | 
     position: oneOf(text(formData, "position"), ["left", "right"]),
     radius: oneOf(text(formData, "radius"), ["sm", "md", "lg"]),
     conversationPersistence: formData.get("conversationPersistence") === "on",
+    // Empty, decimal or non-numeric delays go on as NaN so the core refuses them instead of reading 0.
+    ...(hasProactive && {
+      proactive: {
+        enabled: formData.has("proactive.enabled"),
+        // A tampered trigger goes on as invalid instead of being guessed.
+        trigger: (trigger ?? "invalid") as "after_delay" | "idle",
+        delaySeconds: /^\d+$/.test(rawDelay) ? Number(rawDelay) : Number.NaN,
+      },
+    }),
     // Name and link post only while the mode is "override".
     poweredBy: mode && { mode, name: text(formData, "poweredBy.name"), url: text(formData, "poweredBy.url") },
   };
@@ -110,6 +125,7 @@ export function createInput(formData: FormData): CreateAppearanceInput {
     position: style.position ?? "right",
     radius: style.radius ?? "lg",
     ...(style.poweredBy && { poweredBy: style.poweredBy }),
+    ...(style.proactive && { proactive: style.proactive }),
     ...(texts && { texts }),
   };
 }
@@ -145,6 +161,12 @@ export function appearanceTarget(path: string): ErrorTarget | undefined {
       return { key: path, wording: "brandName" };
     case "poweredBy.url":
       return { key: path, wording: "brandUrl" };
+    case "proactive.enabled":
+      return { key: path };
+    case "proactive.trigger":
+      return { key: path, wording: "proactiveTrigger" };
+    case "proactive.delaySeconds":
+      return { key: path, wording: "proactiveDelaySeconds" };
     case "logo":
     case "avatar":
     case "domains":
