@@ -16,7 +16,16 @@ import {
   recloseMonth,
   toInstanceCurrency,
 } from "@/cores/billing";
-import { agentModels, botsOfClients, getAgentSettings, getBot, listBots } from "@/cores/bots";
+import {
+  agentModels,
+  botsOfClients,
+  getAgentSettings,
+  getAgentVersion,
+  getBot,
+  listAgentVersions,
+  listBots,
+  restoreAgentVersion,
+} from "@/cores/bots";
 import {
   applyImport,
   exportCsv,
@@ -67,6 +76,7 @@ import {
   testWebhook,
 } from "@/cores/leads";
 import {
+  botModelMetrics,
   botSpendCap,
   callsOfConversation,
   cappedBots,
@@ -1168,6 +1178,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // A command that hands back an estimate; the empty model fails its validation after the scope check, so nothing is called or written.
   { name: "knowledge.setEmbeddingSettings", call: (scope) => setEmbeddingSettings(scope as AdminScope, { botId: randomUUID(), model: "", provider: null, providerOnly: false }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
+  { name: "bots.listAgentVersions", call: (scope) => listAgentVersions(scope, { botId: randomUUID(), limit: 10 }) },
+  { name: "bots.getAgentVersion", call: (scope) => getAgentVersion(scope, randomUUID(), "1") },
+  // The placeholder bot does not exist: NotFoundError after the scope check.
+  { name: "bots.restoreAgentVersion", call: (scope) => restoreAgentVersion(scope, randomUUID(), "1") },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "infra.connection", call: (scope) => connection(scope) },
   { name: "infra.lastSync", call: (scope) => lastSync(scope) },
@@ -1191,6 +1205,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "leads.retentionImpact", call: (scope) => leadsRetentionImpact(scope, randomUUID(), 3) },
   // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
   { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
+  { name: "models.botModelMetrics", call: (scope) => botModelMetrics(scope, { botId: `bot_${randomUUID()}`, month: "2026-01-01" }) },
   { name: "models.botSpendCap", call: (scope) => botSpendCap(scope, `bot_${randomUUID()}`) },
   { name: "models.cappedBots", call: (scope) => cappedBots(scope, [`bot_${randomUUID()}`]) },
   { name: "models.capStates", call: (scope) => capStates(scope, [`bot_${randomUUID()}`]) },

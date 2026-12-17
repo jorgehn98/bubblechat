@@ -2,6 +2,7 @@ import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start, UNMOUNT_EVENT } from "./boot";
+import type { PageControls } from "./page-api";
 
 const API = "https://bc.example";
 const SESSION_KEY = "bubblechat:app_1:session";
@@ -210,6 +211,7 @@ afterEach(() => {
     host.remove();
   }
   document.head.querySelectorAll("script").forEach((script) => script.remove());
+  Reflect.deleteProperty(navigator, "userActivation");
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -505,7 +507,7 @@ describe("language picker", () => {
     await sendMessage("Bonjour");
 
     await vi.waitFor(() => expect(text()).toContain("Bien sûr."));
-    expect(bodyOf(callsTo("POST turn")[1])).toEqual({ text: "Bonjour", language: "fr" });
+    expect(bodyOf(callsTo("POST turn")[1])).toEqual({ text: "Bonjour", language: "fr", epilogue: true });
     expect(callsTo("POST session")).toHaveLength(1);
   });
 
@@ -815,7 +817,7 @@ describe("conversation", () => {
     await vi.waitFor(() => expect(text()).toContain("Escribiendo…"));
     expect(field()?.readOnly).toBe(true);
     const turn = callsTo("POST turn")[0];
-    expect(bodyOf(turn)).toEqual({ text: "¿Hacéis envíos?", language: "es" });
+    expect(bodyOf(turn)).toEqual({ text: "¿Hacéis envíos?", language: "es", epilogue: true });
     expect(authOf(turn)).toBe("Bearer tok_1");
 
     expect(log()?.getAttribute("aria-busy")).toBe("true");
@@ -1497,6 +1499,473 @@ describe("images in an answer", () => {
     expect(log()?.querySelector("img")).toBeNull();
   });
 });
+/** The host as the page sees it: with the widget's methods once it is ready. */
+const widget = () => document.querySelector<HTMLElement & Partial<PageControls>>(HOST_TAG);
+const PAGE_EVENTS = ["ready", "opened", "closed", "conversation-started", "contact-saved"];
+
+/** Every widget event that reaches a listener on window from now on. */
+function recordPageEvents(): { name: string; detail: unknown }[] {
+  const heard: { name: string; detail: unknown }[] = [];
+  const listen = (event: Event) => heard.push({ name: event.type.replace("bubblechat:", ""), detail: (event as CustomEvent).detail });
+  for (const name of PAGE_EVENTS) window.addEventListener(`bubblechat:${name}`, listen);
+  onTestFinished(() => {
+    for (const name of PAGE_EVENTS) window.removeEventListener(`bubblechat:${name}`, listen);
+  });
+  return heard;
+}
+const names = (heard: { name: string }[]) => heard.map((event) => event.name);
+
+/** Whether the page runs inside a click or key press of the visitor; happy-dom has no `navigator.userActivation`. */
+const setActivation = (isActive: boolean) => Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive } });
+
+async function readyWidget() {
+  const heard = recordPageEvents();
+  start(document);
+  await vi.waitFor(() => expect(names(heard)).toContain("ready"));
+  return heard;
+}
+
+describe("the page's JavaScript API", () => {
+  it("gives the page its methods and a single ready once the config loaded, naming only the appearance and the language", async () => {
+    let answer!: (response: Response) => void;
+    routes["GET config"] = () => new Promise((resolve) => (answer = resolve));
+    const heard = recordPageEvents();
+    start(document);
+    start(document);
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(1));
+
+    expect(widget()?.open).toBeUndefined();
+    answer(json(makeConfig()));
+
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(heard).toEqual([{ name: "ready", detail: { appearanceId: "app_1", language: "es" } }]);
+    expect(launcher()).not.toBeNull();
+    for (const method of ["open", "close", "toggle", "send", "isOpen"] as const) expect(typeof widget()?.[method]).toBe("function");
+    expect(widget()?.isOpen?.()).toBe(false);
+  });
+
+  it("sends no ready when the config is refused", async () => {
+    routes["GET config"] = () => json({ error: { code: "origin_denied" } }, 403);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const heard = recordPageEvents();
+
+    start(document);
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+
+    expect(heard).toEqual([]);
+    expect(widget()?.open).toBeUndefined();
+  });
+
+  it.each([
+    ["no click or key press of the visitor", () => setActivation(false)],
+    ["a browser without navigator.userActivation", () => {}],
+  ])("does not open, send or store anything with %s, and says why in the console", async (_, activation) => {
+    activation();
+    const heard = await readyWidget();
+    const writes = recordStorageWrites();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(widget()?.open?.()).toBe(false);
+    expect(widget()?.toggle?.()).toBe(false);
+    expect(widget()?.send?.("Hola")).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(warn.mock.calls.map(([message]) => String(message).match(/^BubbleChat: (\w+)\(\)/)?.[1])).toEqual(["open", "toggle", "send"]);
+    expect(dialog()).toBeNull();
+    expect(widget()?.isOpen?.()).toBe(false);
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(callsTo("POST turn")).toHaveLength(0);
+    expect(writes).toEqual([]);
+    expect(names(heard)).toEqual(["ready"]);
+  });
+
+  it("closes without a click of the visitor, by close() or toggle(), and refuses open() without one even when open", async () => {
+    setActivation(true);
+    const heard = await readyWidget();
+    expect(widget()?.open?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    setActivation(false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(widget()?.open?.()).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(widget()?.close?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    setActivation(true);
+    widget()?.open?.();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    setActivation(false);
+    expect(widget()?.toggle?.()).toBe(true);
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(names(heard)).toEqual(["ready", "opened", "closed", "opened", "closed"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts one conversation when the page opens, closes and sends before the chat renders again", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST session"] = () => new Promise((resolve) => (answer = resolve));
+    routes["POST turn"] = textReply("Te cuento.");
+    setActivation(true);
+    const heard = await readyWidget();
+    const host = widget();
+
+    expect(host?.open?.()).toBe(true);
+    expect(host?.close?.()).toBe(true);
+    expect(host?.send?.("Hola")).toBe(true);
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    answer(session());
+
+    await vi.waitFor(() => expect(text()).toContain("Te cuento."));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(callsTo("POST session")).toHaveLength(1);
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(names(heard)).toEqual(["ready", "opened", "closed", "opened", "conversation-started"]);
+  });
+
+  it("tells the page each time the chat opens or closes, from the launcher, the ×, Escape or its methods", async () => {
+    setActivation(true);
+    const heard = await readyWidget();
+
+    expect(widget()?.open?.()).toBe(true);
+    // Opened by the page as by the launcher: the session starts and the field takes the focus.
+    await vi.waitFor(() => expect(focused()).toBe(field()));
+    expect(callsTo("POST session")).toHaveLength(1);
+    expect(widget()?.isOpen?.()).toBe(true);
+    expect(widget()?.open?.()).toBe(true);
+    shadow().querySelector<HTMLButtonElement>(".w-x")?.click();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    launcher()?.click();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    pressEscape(field());
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(widget()?.toggle?.()).toBe(true);
+    expect(widget()?.toggle?.()).toBe(true);
+    launcher()?.click();
+    expect(widget()?.close?.()).toBe(true);
+    expect(widget()?.close?.()).toBe(true);
+
+    expect(names(heard)).toEqual(["ready", "opened", "closed", "opened", "closed", "opened", "closed", "opened", "closed"]);
+    expect(widget()?.isOpen?.()).toBe(false);
+    expect(new Set(heard.map((event) => JSON.stringify(event.detail)))).toEqual(new Set(['{"appearanceId":"app_1","language":"es"}']));
+    expect(callsTo("POST session")).toHaveLength(1);
+  });
+
+  it("names the language the interface has when the event goes out", async () => {
+    routes["GET config"] = [spanishConfig, () => json(frenchConfig())];
+    setActivation(true);
+    const heard = await readyWidget();
+    widget()?.open?.();
+    await waitForField();
+
+    await pickLanguage("Français");
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("fr"));
+    widget()?.close?.();
+
+    expect(heard.at(-1)).toEqual({ name: "closed", detail: { appearanceId: "app_1", language: "fr" } });
+  });
+
+  it("leaves the focus on the page's own control when the page closes the chat with it", async () => {
+    setActivation(true);
+    await readyWidget();
+    const control = document.createElement("button");
+    document.body.append(control);
+    onTestFinished(() => control.remove());
+    widget()?.open?.();
+    await vi.waitFor(() => expect(focused()).toBe(field()));
+
+    control.focus();
+    widget()?.close?.();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(document.activeElement).toBe(control);
+  });
+
+  it("sends the page's message as the visitor's: it opens the chat, waits for the conversation and tells the page it started", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST session"] = [() => new Promise((resolve) => (answer = resolve)), () => session("tok_2")];
+    routes["POST turn"] = [textReply("Te cuento."), textReply("Sí."), textReply("Hola de nuevo.")];
+    setActivation(true);
+    const heard = await readyWidget();
+
+    expect(widget()?.send?.("  Quiero saber precios  ")).toBe(true);
+    // Accepted once: a second one waits for nothing while the first does.
+    expect(widget()?.send?.("Otra")).toBe(false);
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    expect(callsTo("POST turn")).toHaveLength(0);
+    answer(session());
+
+    await vi.waitFor(() => expect(text()).toContain("Te cuento."));
+    expect(bodyOf(callsTo("POST turn")[0])).toEqual({ text: "Quiero saber precios", language: "es", epilogue: true });
+    expect(log()?.querySelector(".msg-me")?.textContent).toBe("Tú: Quiero saber precios");
+    expect(names(heard)).toEqual(["ready", "opened", "conversation-started"]);
+    expect(heard.at(-1)?.detail).toEqual({ appearanceId: "app_1", language: "es" });
+
+    await sendMessage("¿Y los envíos?");
+    await vi.waitFor(() => expect(text()).toContain("Sí."));
+    expect(names(heard)).toEqual(["ready", "opened", "conversation-started"]);
+
+    activate(newButton());
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    expect(names(heard)).toEqual(["ready", "opened", "conversation-started"]);
+    expect(widget()?.send?.("Hola")).toBe(true);
+    await vi.waitFor(() => expect(text()).toContain("Hola de nuevo."));
+    expect(names(heard)).toEqual(["ready", "opened", "conversation-started", "conversation-started"]);
+  });
+
+  it("refuses a page's message the field would refuse, or one while a reply is coming", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    setActivation(true);
+    await readyWidget();
+
+    expect(widget()?.send?.("   ")).toBe(false);
+    expect(widget()?.send?.("a".repeat(2001))).toBe(false);
+    expect(widget()?.send?.(42 as unknown as string)).toBe(false);
+    expect(dialog()).toBeNull();
+    expect(callsTo("POST session")).toHaveLength(0);
+
+    expect(widget()?.send?.(`  ${"a".repeat(2000)}  `)).toBe(true);
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    await vi.waitFor(() => expect(log()?.getAttribute("aria-busy")).toBe("true"));
+    expect(widget()?.send?.("Otra")).toBe(false);
+    stream.push("Vale.");
+    stream.end();
+    await vi.waitFor(() => expect(log()?.hasAttribute("aria-busy")).toBe(false));
+    expect(callsTo("POST turn")).toHaveLength(1);
+  });
+
+  it("drops the page's message when the visitor closes the chat before it is ready", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST session"] = () => new Promise((resolve) => (answer = resolve));
+    setActivation(true);
+    await readyWidget();
+    expect(widget()?.send?.("Hola")).toBe(true);
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+
+    shadow().querySelector<HTMLButtonElement>(".w-x")?.click();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    answer(session());
+    await vi.waitFor(() => expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(callsTo("POST turn")).toHaveLength(0);
+  });
+
+  it("refuses the page's message, without opening the chat, when the config already says the bot is not active", async () => {
+    routes["GET config"] = () => json(makeConfig({ status: { state: "paused" } }));
+    setActivation(true);
+    const heard = await readyWidget();
+
+    expect(widget()?.send?.("Hola")).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(dialog()).toBeNull();
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(callsTo("POST turn")).toHaveLength(0);
+    expect(names(heard)).toEqual(["ready"]);
+  });
+
+  it("drops the page's message when the chat cannot take it", async () => {
+    routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
+    setActivation(true);
+    const heard = await readyWidget();
+
+    expect(widget()?.send?.("Hola")).toBe(true);
+    await vi.waitFor(() => expect(shadow().querySelector(".w-status")).not.toBeNull());
+    expect(widget()?.send?.("Hola")).toBe(false);
+
+    expect(callsTo("POST turn")).toHaveLength(0);
+    expect(names(heard)).toEqual(["ready", "opened"]);
+  });
+
+  const question = { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z", complete: true };
+  const answer = { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true };
+
+  it.each([
+    ["with the visitor's messages", [question, answer], ["ready", "opened"]],
+    // The history leaves the question out when the answer alone is over its size limit.
+    ["whose history only carries an answer", [answer], ["ready", "opened"]],
+    ["without any message yet", [], ["ready", "opened", "conversation-started"]],
+  ])("tells the page a resumed conversation %s started only if nothing was said in it yet", async (_, messages, expected) => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET history"] = () => json({ messages, status: { state: "active" } });
+    routes["POST turn"] = textReply("Claro.");
+    setActivation(true);
+    const heard = await readyWidget();
+    widget()?.open?.();
+
+    await sendMessage("¿De qué tallas?");
+
+    await vi.waitFor(() => expect(text()).toContain("Claro."));
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(names(heard)).toEqual(expected);
+  });
+
+  it("counts the conversation that a renewed session opens mid-turn", async () => {
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = [textReply("Hola."), () => json({ error: { code: "unauthorized" } }, 401), textReply("Hecho.")];
+    const heard = recordPageEvents();
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+
+    await sendMessage("Otra cosa");
+
+    await vi.waitFor(() => expect(text()).toContain("Hecho."));
+    expect(names(heard).filter((name) => name === "conversation-started")).toHaveLength(2);
+  });
+});
+
+describe("the epilogue of a reply", () => {
+  it("is never shown or announced, and tells the page once per conversation that the contact was saved", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = [() => stream.response(), textReply('Corregido.\u001e{"contact":"created"}')];
+    const heard = recordPageEvents();
+    await openWidget();
+    await waitForField();
+    const announcements = recordAnnouncements();
+
+    await sendMessage("Llamadme al 600 000 000");
+    stream.push("Te llamamos ");
+    stream.push('mañana.\u001e{"cont');
+    await vi.waitFor(() => expect(text()).toContain("Te llamamos mañana."));
+    expect(text()).not.toContain("\u001e");
+    expect(text()).not.toContain("{");
+    expect(names(heard)).not.toContain("contact-saved");
+    stream.push('act":"created"}');
+    stream.end();
+
+    await vi.waitFor(() => expect(announced()).toBe("Te llamamos mañana."));
+    expect(log()?.lastElementChild?.textContent).toBe("Asistente: Te llamamos mañana.");
+    expect(announcements.filter((heardText) => heardText.includes("{") || heardText.includes("\u001e"))).toEqual([]);
+    expect(heard.at(-1)).toEqual({ name: "contact-saved", detail: { appearanceId: "app_1", language: "es" } });
+
+    await sendMessage("Mejor el 600 000 001");
+    await vi.waitFor(() => expect(text()).toContain("Corregido."));
+    expect(names(heard).filter((name) => name === "contact-saved")).toHaveLength(1);
+  });
+
+  it.each([
+    ["keys it does not know", '{"ref":"m_1"}'],
+    ["JSON it cannot read", '{"contact":'],
+  ])("is ignored with %s, and the answer stands", async (_, epilogue) => {
+    routes["POST turn"] = textReply(`Hecho.\u001e${epilogue}`);
+    const heard = recordPageEvents();
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(announced()).toBe("Hecho."));
+    expect(log()?.lastElementChild?.textContent).toBe("Asistente: Hecho.");
+    expect(names(heard)).toEqual(["ready", "opened", "conversation-started"]);
+  });
+
+  it("is left out of a reply cut while it arrived, and says nothing of the contact", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    const heard = recordPageEvents();
+    await openWidget();
+
+    await sendMessage("Llamadme");
+    stream.push('Te llamamos.\u001e{"contact":"created"');
+    await vi.waitFor(() => expect(text()).toContain("Te llamamos."));
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
+    expect(log()?.querySelector(".msg-bot")?.textContent).toBe("Asistente: Te llamamos.Respuesta incompleta");
+    expect(announced()).not.toContain("{");
+    expect(names(heard)).not.toContain("contact-saved");
+  });
+});
+
+describe("taken away by the page, for the page's API", () => {
+  it("takes back its methods and tells the page nothing more, even of a turn that ends afterwards", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST turn"] = () => new Promise((resolve) => (answer = resolve));
+    setActivation(true);
+    const heard = await readyWidget();
+    widget()?.open?.();
+    await sendMessage("Llamadme");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    const host = widget();
+
+    host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    answer(new Response('Te llamamos.\u001e{"contact":"created"}', { status: 200 }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    for (const method of ["open", "close", "toggle", "send", "isOpen"] as const) expect(host?.[method]).toBeUndefined();
+    expect(names(heard)).toEqual(["ready", "opened"]);
+  });
+
+  it("leaves a method the page kept a reference to without effect, before the chat was opened or once it was ready", async () => {
+    setActivation(true);
+    await readyWidget();
+    const { open, toggle, send } = widget() ?? {};
+    const host = widget();
+
+    host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    const writes = recordStorageWrites();
+    expect([open?.(), toggle?.(), send?.("Hola")]).toEqual([false, false, false]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(writes).toEqual([]);
+  });
+
+  it("does not send a turn through a kept reference to send() once the tree is gone", async () => {
+    setActivation(true);
+    await readyWidget();
+    widget()?.open?.();
+    await waitForField();
+    const { send, isOpen } = widget() ?? {};
+
+    widget()?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    expect(send?.("Hola")).toBe(false);
+    expect(isOpen?.()).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(callsTo("POST turn")).toHaveLength(0);
+  });
+
+  it("mounts nothing when the page takes it away while the config loads, even with the host still in the page", async () => {
+    let answer!: (response: Response) => void;
+    routes["GET config"] = () => new Promise((resolve) => (answer = resolve));
+    const heard = recordPageEvents();
+    start(document);
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(1));
+
+    widget()?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    answer(json(makeConfig()));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(widget()?.shadowRoot?.childNodes).toHaveLength(0);
+    expect(widget()?.open).toBeUndefined();
+    expect(heard).toEqual([]);
+  });
+
+  it("gives a new mount its own ready and methods, and leaves none working on the host it took away", async () => {
+    setActivation(true);
+    const heard = await readyWidget();
+    const first = widget();
+    const keptOpen = first?.open;
+    first?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    first?.remove();
+
+    start(document);
+    await vi.waitFor(() => expect(names(heard)).toEqual(["ready", "ready"]));
+    const second = widget();
+
+    expect(second).not.toBe(first);
+    expect(first?.open).toBeUndefined();
+    expect(keptOpen?.()).toBe(false);
+    expect(second?.open?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(names(heard)).toEqual(["ready", "ready", "opened"]);
+    expect(callsTo("POST session")).toHaveLength(1);
+  });
+});
 
 const proactiveConfig = (overrides: Partial<PublicConfig["proactive"]> = {}, message = "Hola, ¿necesitas ayuda?") =>
   makeConfig({ proactive: { enabled: true, trigger: "after_delay", delaySeconds: 2, ...overrides } }, { proactiveMessage: message });
@@ -1583,6 +2052,44 @@ describe("proactive bubble", () => {
     } finally {
       outside.remove();
     }
+  });
+
+  it("tells the page when the bubble opens the chat, as the launcher does", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }));
+    const heard = recordPageEvents();
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    activate(bubble());
+
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(names(heard)).toEqual(["ready", "opened"]);
+    expect(callsTo("POST session")).toHaveLength(1);
+    shadow().querySelector<HTMLButtonElement>(".w-x")?.click();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(bubbleRoot()).toBeNull();
+    expect(names(heard)).toEqual(["ready", "opened", "closed"]);
+  });
+
+  it("goes away for good when the page opens the chat before the visitor uses it", async () => {
+    routes["GET config"] = () => json(proactiveConfig({ delaySeconds: 2 }));
+    const heard = recordPageEvents();
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(bubbleRoot()).not.toBeNull();
+    setActivation(true);
+
+    expect(widget()?.open?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(bubbleRoot()).toBeNull();
+    expect(widget()?.close?.()).toBe(true);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    // Well past the delay again: a bubble that could come back would be showing by now.
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(bubbleRoot()).toBeNull();
+    expect(names(heard)).toEqual(["ready", "opened", "closed"]);
+    expect(callsTo("POST session")).toHaveLength(1);
   });
 
   it("does not reset the after_delay count when the visitor interacts with the page", async () => {

@@ -6,7 +6,7 @@ import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
-import { boundedCost, boundedCount, boundedName, safeRecord, upsertCalls, type CallRow } from "./calls";
+import { boundedCost, boundedCount, boundedName, monotonicClock, safeRecord, timingSince, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError } from "./errors";
 import { rerankInputSchema, type RerankInput } from "./input";
 import { providerPreferences } from "./routing";
@@ -25,6 +25,8 @@ interface Deps {
   transport?: Transport;
   /** Longest a rerank request may take; tests shorten it. */
   timeoutMs?: number;
+  /** Monotonic clock for the duration; tests pass a fake. */
+  now?: () => number;
 }
 
 /**
@@ -49,7 +51,7 @@ export function rerank(input: RerankInput, db?: Db): Promise<RerankResult> {
   return startRerank(input, { db: db ?? getDb() });
 }
 
-export async function startRerank(rawInput: RerankInput, { db, transport: given, timeoutMs = RERANK_TIMEOUT_MS }: Deps): Promise<RerankResult> {
+export async function startRerank(rawInput: RerankInput, { db, transport: given, timeoutMs = RERANK_TIMEOUT_MS, now = monotonicClock }: Deps): Promise<RerankResult> {
   const input = parseRecord(rerankInputSchema, rawInput, "rerank input");
   const { clientId, botId } = input;
   const transport = given ?? (await transportFor(clientId, db));
@@ -74,6 +76,7 @@ export async function startRerank(rawInput: RerankInput, { db, transport: given,
   const signal = input.abortSignal ? AbortSignal.any([input.abortSignal, timeout]) : timeout;
   let row: CallRow;
   let ranking: RerankResult["ranking"] | undefined;
+  const startedAt = now();
   try {
     const response = await fetch(`${transport.baseURL}/rerank`, {
       method: "POST",
@@ -115,11 +118,12 @@ export async function startRerank(rawInput: RerankInput, { db, transport: given,
       costState: costUsd !== null ? "known" : "unavailable",
       errorCode: ranking ? null : "invalid_response",
       settledAt: new Date(),
+      ...timingSince(startedAt, now()),
     };
   } catch (error) {
     const aborted = input.abortSignal?.aborted === true;
     const errorCode = aborted ? "aborted" : timeout.aborted ? "timeout" : error instanceof ModelCallError ? error.code : "network";
-    row = { ...call, outcome: aborted ? "aborted" : "failed", costState: "unavailable", errorCode: aborted ? null : errorCode, settledAt: new Date() };
+    row = { ...call, outcome: aborted ? "aborted" : "failed", costState: "unavailable", errorCode: aborted ? null : errorCode, settledAt: new Date(), ...timingSince(startedAt, now()) };
   }
 
   const event = { clientId, subjectType: "model_call", subjectId: turnId } as const;
