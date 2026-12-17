@@ -94,7 +94,8 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
           return chat.send(text);
         }
         // A chat that cannot take messages (bot not active, failed start) shows why only when the visitor opens it.
-        if (chat.phase !== "idle" && chat.phase !== "loading") return false;
+        // Before a session, the config's status is all there is to know: a bot it says is not active refuses it.
+        if ((chat.phase !== "idle" && chat.phase !== "loading") || config.status.state !== "active") return false;
         queuedRef.current = text;
         show(true);
         return true;

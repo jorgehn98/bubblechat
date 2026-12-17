@@ -1719,6 +1719,20 @@ describe("the page's JavaScript API", () => {
     expect(callsTo("POST turn")).toHaveLength(0);
   });
 
+  it("refuses the page's message, without opening the chat, when the config already says the bot is not active", async () => {
+    routes["GET config"] = () => json(makeConfig({ status: { state: "paused" } }));
+    setActivation(true);
+    const heard = await readyWidget();
+
+    expect(widget()?.send?.("Hola")).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(dialog()).toBeNull();
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(callsTo("POST turn")).toHaveLength(0);
+    expect(names(heard)).toEqual(["ready"]);
+  });
+
   it("drops the page's message when the chat cannot take it", async () => {
     routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
     setActivation(true);
