@@ -67,6 +67,40 @@ function variants(appearances: Map<string, MockAppearance>): Variant[] {
   ];
 }
 
+/**
+ * Listens before the widget loads, as a page may, and calls the methods from the buttons. The 5 s button runs
+ * outside the click, so the widget must refuse it and warn in the console.
+ */
+const API_SCRIPT = `<script>
+      (() => {
+        const log = document.getElementById("api-log");
+        const write = (line) => {
+          const item = document.createElement("li");
+          item.textContent = \`\${new Date().toLocaleTimeString()}  \${line}\`;
+          log.prepend(item);
+        };
+        for (const name of ["ready", "opened", "closed", "conversation-started", "contact-saved"]) {
+          window.addEventListener(\`bubblechat:\${name}\`, (event) => write(\`event \${event.type} \${JSON.stringify(event.detail)}\`));
+        }
+        document.querySelector(".api").addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          if (button.hasAttribute("data-clear")) return log.replaceChildren();
+          const method = button.dataset.call;
+          const args = method === "send" ? ["What can you do?"] : [];
+          const call = () => {
+            const widget = document.querySelector("bubblechat-widget");
+            const result = typeof widget?.[method] === "function" ? widget[method](...args) : "not there (widget not ready)";
+            write(\`\${method}() returned \${result}\`);
+          };
+          const delay = Number(button.dataset.delay ?? 0);
+          if (!delay) return call();
+          write(\`\${method}() in \${delay / 1000} s…\`);
+          setTimeout(call, delay);
+        });
+      })();
+    </script>`;
+
 export function renderHostPage(
   options: HostPageOptions,
   context: {
@@ -115,6 +149,8 @@ export function renderHostPage(
       ul, li { list-style: square; margin: 1em; }
       svg { width: 200px !important; height: 200px !important; }
       img { filter: grayscale(1) blur(2px); }
+      /* Undoes the unset above for the API buttons only, so they look like buttons. */
+      .api button { border: 1px solid; padding: 0.2em 0.6em; margin: 0.2em; cursor: pointer; }
     </style>
   </head>
   <body>
@@ -132,9 +168,24 @@ export function renderHostPage(
           ${links}
         </ul>
       </div>
-      <p>Chat triggers: /429, /409, /500, /fail, /401, /xss, /image. Anything else gets a sample Markdown answer.</p>
+      <p>Chat triggers: /429, /409, /500, /fail, /401, /xss, /image, /contact (ends with a contact-created epilogue, once per conversation), /epilogue (an epilogue key the widget must ignore). Anything else gets a sample Markdown answer.</p>
       <button type="button">A host button</button>
+      <div class="api">
+        <h2>JavaScript API</h2>
+        <p>Each button calls a method of the widget's element; the log shows what it returned and every event that reached window.</p>
+        <p>
+          <button type="button" data-call="open">open()</button>
+          <button type="button" data-call="close">close()</button>
+          <button type="button" data-call="toggle">toggle()</button>
+          <button type="button" data-call="isOpen">isOpen()</button>
+          <button type="button" data-call="send">send("What can you do?")</button>
+          <button type="button" data-call="open" data-delay="5000">open() in 5 s (no click by then: refused)</button>
+          <button type="button" data-clear>Clear the log</button>
+        </p>
+        <ol id="api-log" aria-live="polite"></ol>
+      </div>
     </div>
+    ${API_SCRIPT}
     ${browser}${script}${options.twice ? `\n    ${script}` : ""}
   </body>
 </html>

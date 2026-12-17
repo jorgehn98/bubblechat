@@ -3,6 +3,7 @@ import styles from "virtual:bubblechat-styles";
 import { createApi } from "./api/client";
 import { createSessionStore } from "./chat/session-store";
 import { languageCandidates, requestedLanguages } from "./i18n/language";
+import { linkPage } from "./page-api";
 import { App } from "./ui/App";
 
 export const HOST_TAG = "bubblechat-widget";
@@ -65,12 +66,24 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   if (!host.isConnected) return;
   if (picked && config.language === picked) store.choose(picked);
 
+  // Only the copy that mounts gets here, so the page gets one set of methods and one `ready` per mount.
+  const page = linkPage(host, appearanceId);
   render(
     <>
       <style nonce={nonce || undefined}>{styles}</style>
-      <App config={config} api={api} apiOrigin={apiOrigin} store={store} />
+      <App config={config} api={api} apiOrigin={apiOrigin} store={store} page={page} />
     </>,
     root,
   );
-  host.addEventListener(UNMOUNT_EVENT, () => render(null, root), { once: true });
+  host.addEventListener(
+    UNMOUNT_EVENT,
+    () => {
+      // First: a turn that ends while the tree goes away must not reach the page.
+      page.unlink();
+      render(null, root);
+    },
+    { once: true },
+  );
+  page.bind();
+  page.emit("ready", config.language);
 }

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { WidgetApi } from "../api/client";
-import type { PublicConfig } from "../api/types";
+import { MAX_TURN_CHARS, type PublicConfig } from "../api/types";
 import type { SessionStore } from "../chat/session-store";
 import { useChat } from "../chat/use-chat";
 import { requestedLanguages } from "../i18n/language";
 import { messagesFor } from "../i18n/messages";
+import { type PageEventName, type PageLink, visitorActivated } from "../page-api";
 import { coatAccent, useColorScheme } from "./appearance";
 import { Icon } from "./icons";
 import { Panel } from "./Panel";
@@ -15,28 +16,99 @@ type Props = {
   api: WidgetApi;
   apiOrigin: string;
   store: SessionStore;
+  /** The host page: its methods call this App, and it hears of opening, closing and conversions. */
+  page: PageLink;
 };
 
-export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
+export function App({ config: initialConfig, api, apiOrigin, store, page }: Props) {
   const [config, setConfig] = useState(initialConfig);
   // The server chose it among the bot's languages: sessions and turns go in the language of the texts.
   const language = config.language;
   const t = messagesFor(language);
   const scheme = useColorScheme(config.theme);
   const accent = coatAccent(config.style.accent);
-  const chat = useChat({ api, store, appearanceId: config.appearanceId, language, t });
+  // An event names the interface's language when it goes out, which may be later than the turn that caused it.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+  const emit = (name: PageEventName) => page.emit(name, languageRef.current);
+  const chat = useChat({
+    api,
+    store,
+    appearanceId: config.appearanceId,
+    language,
+    t,
+    onConversationStarted: () => emit("conversation-started"),
+    onContactSaved: () => emit("contact-saved"),
+  });
   const configRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
+  // The page's methods may run twice before a render: they read this, not `open`.
+  const openRef = useRef(false);
+  // A message the page sent while the chat was starting; it goes out once the chat is ready.
+  const queuedRef = useRef<string | null>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const toggle = () => {
-    // Nothing is stored until this first click; before it, only the page load read a conversation already there.
-    if (!open && chat.phase === "idle") void chat.start();
-    setOpen(!open);
+  /** Every way to open or close: the launcher, the ×, Escape and the page's methods. */
+  const show = (next: boolean) => {
+    if (next === openRef.current) return;
+    openRef.current = next;
+    // Closed before the chat was ready: the visitor no longer waits for it.
+    if (!next) queuedRef.current = null;
+    // Nothing is stored until this first open; before it, only the page load read a conversation already there.
+    if (next && chat.phase === "idle") void chat.start();
+    setOpen(next);
+    emit(next ? "opened" : "closed");
   };
+  const close = () => show(false);
 
-  const close = useCallback(() => setOpen(false), []);
+  // After every render, so the host's methods see this render's chat. A layout effect: it runs within
+  // `render`, before boot gives the page the methods.
+  useLayoutEffect(() =>
+    page.control({
+      isOpen: () => openRef.current,
+      open: () => {
+        if (openRef.current) return true;
+        if (!visitorActivated("open")) return false;
+        show(true);
+        return true;
+      },
+      close: () => {
+        close();
+        return true;
+      },
+      toggle: () => {
+        if (!openRef.current && !visitorActivated("toggle")) return false;
+        show(!openRef.current);
+        return true;
+      },
+      // As a welcome button of kind `message`: the same text rules, never with a reply in progress.
+      send: (raw) => {
+        if (!visitorActivated("send")) return false;
+        const text = typeof raw === "string" ? raw.trim() : "";
+        if (!text || text.length > MAX_TURN_CHARS || chat.busy || queuedRef.current !== null) return false;
+        if (chat.phase === "ready") {
+          show(true);
+          return chat.send(text);
+        }
+        // A chat that cannot take messages (bot not active, failed start) shows why only when the visitor opens it.
+        if (chat.phase !== "idle" && chat.phase !== "loading") return false;
+        queuedRef.current = text;
+        show(true);
+        return true;
+      },
+    }),
+  );
+
+  // The page's message waits for the start it caused (or one already running), and is dropped if it fails.
+  useEffect(() => {
+    const text = queuedRef.current;
+    if (text === null || chat.phase === "idle" || chat.phase === "loading") return;
+    queuedRef.current = null;
+    if (chat.phase === "ready") chat.send(text);
+  });
 
   /**
    * The config in the first candidate that fits. Undefined when a later request took its place, whether this
@@ -83,12 +155,15 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
     };
     root.addEventListener("keydown", onKeyDown);
     return () => root.removeEventListener("keydown", onKeyDown);
-  }, [open, close]);
+  });
 
-  // Back to the launcher once it is shown again (it is hidden on phones while open).
+  // Back to the launcher once it is shown again (it is hidden on phones while open), unless the focus is on
+  // the page: the page closed it with its own control, which keeps the focus.
   const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (wasOpenRef.current && !open) launcherRef.current?.focus();
+    const active = document.activeElement;
+    const onPage = active && active !== document.body && active !== (rootRef.current?.getRootNode() as ShadowRoot | undefined)?.host;
+    if (wasOpenRef.current && !open && !onPage) launcherRef.current?.focus();
     wasOpenRef.current = open;
   }, [open]);
 
@@ -122,7 +197,7 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
         type="button"
         aria-expanded={open}
         aria-label={open ? t.close : config.texts.launcherLabel}
-        onClick={toggle}
+        onClick={() => show(!openRef.current)}
       >
         <Icon name={open ? "down" : "chat"} />
       </button>

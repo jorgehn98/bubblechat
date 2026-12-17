@@ -56,8 +56,13 @@ export type SessionResponse = { token: string | null; expiresAt: string | null; 
 export type HistoryMessage = { role: "user" | "assistant"; text: string; at: string; complete: boolean };
 export type HistoryResponse = { messages: HistoryMessage[]; status: PublicStatus };
 
-/** `text` is at most 2000 characters after trimming. */
-export type TurnRequest = { text: string; language: string };
+/**
+ * `text` is at most 2000 characters after trimming. `epilogue` asks the server to end a completed reply with
+ * U+001E and a JSON `TurnEpilogue` when it has something to say; a server that does not know it ignores it.
+ */
+export type TurnRequest = { text: string; language: string; epilogue?: true };
+/** Keys the widget does not know are ignored, so other features can add theirs. */
+export type TurnEpilogue = { contact?: "created" };
 export const MAX_TURN_CHARS = 2000;
 
 export type ApiErrorCode =
