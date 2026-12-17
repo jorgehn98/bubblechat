@@ -6,7 +6,7 @@ import { defaultTexts, textsOf, type AppearanceTexts, type Language } from "./te
 export type PoweredByMode = "inherit" | "override" | "hide";
 export type ImageKind = "logo" | "avatar";
 
-/** Lifetime of a persistent conversation session: fixed, not sliding (APP-D19). Its hours (days * 24) must stay within setSessionExpiry's 744-hour maximum; the widget persistence route test checks it. */
+/** Lifetime of a persistent conversation session: fixed, not sliding (APP-D19). Its hours (days * 24) must stay within setSessionExpiry's 720-hour maximum; the widget persistence route test checks it. */
 export const CONVERSATION_PERSISTENCE_DAYS = 30;
 
 /**

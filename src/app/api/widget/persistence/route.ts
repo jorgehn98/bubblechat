@@ -11,8 +11,9 @@ export const OPTIONS = preflight;
 
 /**
  * The visitor's persistence gesture (APP-D19, CNV-D20): extend the session to 30 days from its start
- * when they tick "remember", or shorten it back to 24 hours from its start when they untick it.
- * Only an appearance that enables persistence and a visitor's (not a test) session qualify.
+ * when they tick "remember" (only for an appearance that enables persistence), or shorten it back to
+ * 24 hours from its start when they untick it (always allowed for a visitor session, even if the
+ * appearance disabled the option, so consent can be withdrawn). Test sessions are always refused.
  */
 export function POST(request: Request): Promise<Response> {
   return route(async (context) => {
@@ -32,10 +33,15 @@ export function POST(request: Request): Promise<Response> {
     const session = await bindSession({ token, origin, panel: await panelCaller(request, origin) });
     if (session === null) return apiError("unauthorized", { cors: origin });
     if (session.test) return apiError("forbidden", { cors: origin });
-    const persistence = await conversationPersistenceOf(session.appearanceId);
-    if (persistence === null) return apiError("forbidden", { cors: origin });
 
-    const ttlHours = body.remember ? persistence.days * 24 : 24;
+    let ttlHours = 24;
+    if (body.remember) {
+      const persistence = await conversationPersistenceOf(session.appearanceId);
+      if (persistence === null) return apiError("forbidden", { cors: origin });
+      ttlHours = persistence.days * 24;
+    }
+    // Withdrawing consent (remember: false) is always allowed for a visitor session, even when the
+    // admin has since disabled the option; only lengthening requires the option.
     const expiresAt = await setSessionExpiry({ conversationId: session.conversationId, ttlHours });
     if (expiresAt === null) return apiError("unauthorized", { cors: origin });
     return json({ expiresAt: expiresAt.toISOString() }, { cors: origin });

@@ -163,10 +163,12 @@ describe("the panel's origin", () => {
     expect(span).toBeGreaterThan(24 * 3_600_000 - 5_000);
     expect(span).toBeLessThan(24 * 3_600_000 + 5_000);
 
-    const panelTry = await persistence(token, { remember: true }, { cookie });
-    expect(panelTry.status).toBe(403);
-    expect(await panelTry.json()).toEqual({ error: { code: "forbidden" } });
-    expect(panelTry.headers.get("access-control-allow-origin")).toBe(PANEL);
+    for (const remember of [true, false]) {
+      const panelTry = await persistence(token, { remember }, { cookie });
+      expect(panelTry.status).toBe(403);
+      expect(await panelTry.json()).toEqual({ error: { code: "forbidden" } });
+      expect(panelTry.headers.get("access-control-allow-origin")).toBe(PANEL);
+    }
     const fromSite = await persistence(token, { remember: true }, { origin: ORIGIN, site: "cross-site" });
     expect(fromSite.status).toBe(401);
     expect(await fromSite.json()).toEqual({ error: { code: "unauthorized" } });

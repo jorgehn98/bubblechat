@@ -30,8 +30,8 @@ const openSchema = z.strictObject({
 
 const expirySchema = z.strictObject({
   conversationId: z.string(),
-  /** Fixed lifetime from the conversation's start: 24 normal, 30 days when the visitor opts into persistence (max 744 h). */
-  ttlHours: z.number().int().min(1).max(744),
+  /** Fixed lifetime from the conversation's start: 24 h normal, 30 days (720 h) when the visitor opts into persistence. */
+  ttlHours: z.number().int().min(1).max(720),
 });
 
 const authenticateSchema = z.strictObject({
@@ -101,9 +101,11 @@ export async function openSession(
 
 /**
  * Sets a conversation's session expiry to a fixed lifetime from its creation (created_at + ttlHours),
- * never sliding and never bounded by the current expiry: repeating or toggling rewrites the same fixed
- * instant, and shortening below now makes the session expire at once (CNV-D20). Returns the stored
- * expiry, or null for a malformed or unknown conversation id.
+ * never sliding: repeating or toggling rewrites the same fixed instant, and shortening below now
+ * makes the session expire at once. An expired session can only be shortened, never lengthened again:
+ * the row is only updated when it is still alive or the new fixed instant is not later than the old
+ * one (CNV-D20). Returns the stored expiry, or null for a malformed or unknown id or a refused
+ * lengthening of an expired session.
  */
 export async function setSessionExpiry(
   input: { conversationId: string; ttlHours: number },
@@ -111,11 +113,12 @@ export async function setSessionExpiry(
 ): Promise<Date | null> {
   const parsed = parseRecord(expirySchema, input, "session expiry");
   if (!isUuid(parsed.conversationId)) return null;
+  const nextExpiry = sql`${cnvConversations.createdAt} + make_interval(hours => ${parsed.ttlHours}::int)`;
   const [row] = await guarded(() =>
     (db ?? getDb())
       .update(cnvConversations)
-      .set({ expiresAt: sql`${cnvConversations.createdAt} + make_interval(hours => ${parsed.ttlHours}::int)` })
-      .where(eq(cnvConversations.id, parsed.conversationId))
+      .set({ expiresAt: nextExpiry })
+      .where(and(eq(cnvConversations.id, parsed.conversationId), sql`(${cnvConversations.expiresAt} > now() or ${nextExpiry} <= ${cnvConversations.expiresAt})`))
       .returning({ expiresAt: cnvConversations.expiresAt }),
   );
   return row?.expiresAt ?? null;

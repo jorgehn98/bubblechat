@@ -484,7 +484,7 @@ export async function publicConfig(appearanceId: string, language: string): Prom
 }
 
 /**
- * The conversation persistence policy of an appearance for the widget session route: the token lifetime in days
+ * The conversation persistence policy of an appearance for the widget persistence route: the token lifetime in days
  * when enabled, or null when disabled, unknown or malformed. Read by id, with no scope, like `brandFor` (APP-D19).
  */
 export async function conversationPersistenceOf(appearanceId: string): Promise<{ days: number } | null> {

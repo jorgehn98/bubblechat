@@ -381,7 +381,7 @@ describe("POST /api/widget/persistence", () => {
     await updateAppearance(admin, appearanceId, { conversationPersistence: true });
     const policy = await conversationPersistenceOf(appearanceId);
     expect(policy).toEqual({ days: 30 });
-    expect((policy?.days ?? 0) * 24).toBeLessThanOrEqual(744);
+    expect((policy?.days ?? 0) * 24).toBeLessThanOrEqual(720);
     const token = await openToken(appearanceId);
     const createdAt = Date.parse(String((await rows<{ created_at: string }>(sql`select created_at from cnv_conversations where appearance_id = ${appearanceId}`))[0]!.created_at));
 
@@ -420,19 +420,36 @@ describe("POST /api/widget/persistence", () => {
     expect((await history(token)).status).toBe(401);
   });
 
-  it("refuses an appearance without the option, without changing the 24-hour expiry", async () => {
+  it("refuses to extend an appearance without the option, but still lets a visitor withdraw consent there", async () => {
     const { appearanceId } = await seed();
     const token = await openToken(appearanceId);
     const before = Date.parse(String((await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${appearanceId}`))[0]!.expires_at));
 
-    for (const remember of [true, false]) {
-      const response = await persistence(token, { remember });
-      expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({ error: { code: "forbidden" } });
-      expectCors(response);
-    }
-    const [row] = await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${appearanceId}`);
-    expect(Date.parse(row!.expires_at)).toBe(before);
+    const extend = await persistence(token, { remember: true });
+    expect(extend.status).toBe(403);
+    expect(await extend.json()).toEqual({ error: { code: "forbidden" } });
+    expectCors(extend);
+    const [unchanged] = await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${appearanceId}`);
+    expect(Date.parse(unchanged!.expires_at)).toBe(before);
+
+    const withdraw = await persistence(token, { remember: false });
+    expect(withdraw.status).toBe(200);
+    expectCors(withdraw);
+    expect(new Date(((await withdraw.json()) as { expiresAt: string }).expiresAt).getTime()).toBe(before);
+  });
+
+  it("still shortens a session whose appearance disabled the option after it was extended", async () => {
+    const { appearanceId } = await seed();
+    await updateAppearance(admin, appearanceId, { conversationPersistence: true });
+    const token = await openToken(appearanceId);
+    const createdAt = Date.parse(String((await rows<{ created_at: string }>(sql`select created_at from cnv_conversations where appearance_id = ${appearanceId}`))[0]!.created_at));
+    expect((await persistence(token, { remember: true })).status).toBe(200);
+    await updateAppearance(admin, appearanceId, { conversationPersistence: false });
+
+    expect((await persistence(token, { remember: true })).status).toBe(403);
+    const withdraw = await persistence(token, { remember: false });
+    expect(withdraw.status).toBe(200);
+    expect(new Date(((await withdraw.json()) as { expiresAt: string }).expiresAt).getTime()).toBe(createdAt + 24 * 3_600_000);
   });
 
   it("answers a token of another appearance with 401 unauthorized", async () => {

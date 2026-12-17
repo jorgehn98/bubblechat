@@ -21,7 +21,7 @@ Every `/api/widget/*` route requires an `Origin` header that the appearance auth
 - Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
 - Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
 
-The routes that carry a token (`history`, `turn`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. A `403` never carries CORS headers.
+The routes that carry a token (`history`, `persistence`, `turn`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401`, `403 forbidden` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. Only `403 origin_denied` (missing or unauthorized `Origin`, or an unknown appearance) never carries CORS headers.
 
 ### The instance's own origin («Probar»)
 
@@ -49,8 +49,8 @@ type ApiErrorBody = {
 | --- | --- | --- |
 | `invalid` | 400 | Malformed body or parameters, or turn text empty or longer than 2000 characters (JavaScript `.length`, UTF-16 code units, after `trim()`). |
 | `unauthorized` | 401 | Bearer token missing, unknown, expired or issued for another appearance. |
-| `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. |
-| `forbidden` | 403 | The authenticated operation is not allowed for this session or appearance (for example, asking to extend persistence for a test session or an appearance without the option). |
+| `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. Never carries CORS headers. |
+| `forbidden` | 403 | The authenticated operation is not allowed for this session or appearance (for example, asking to extend persistence for a test session or an appearance without the option). Carries the CORS headers of the authenticated route. |
 | `not_found` | 404 | Unknown route, or a resource behind a valid token. |
 | `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
 | `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
@@ -128,8 +128,8 @@ type PersistenceRequest = { remember: boolean };
 type PersistenceResponse = { expiresAt: string }; // ISO 8601
 ```
 
-- `remember: true` sets `expiresAt` to 30 days from the conversation's start (`created_at + 30 days`); `remember: false` shortens it back to the normal 24 hours from the conversation's start (`created_at + 24 hours`). It is fixed, never sliding: repeating the call, or unticking and ticking again, rewrites the same fixed instant and never extends it. When shortening puts the 24-hour expiry in the past, the session expires immediately and later authenticated calls get `401`; the operation itself still answers `200` with that past `expiresAt`.
-- Only an authenticated visitor session of an appearance with `conversationPersistence` is accepted (`403 forbidden` with CORS for a test session or an appearance without the option). A missing, invalid, expired or foreign token, an origin the session's appearance does not authorize, or a test token used from a site gets `401 unauthorized` with CORS; an unauthorized `Origin` gets `403 origin_denied` without CORS. Request bodies are limited to 16 KB and `remember` must be a boolean (`400 invalid`). The request counts towards the per-IP cheap-read budget like the other widget routes.
+- `remember: true` sets `expiresAt` to 30 days from the conversation's start (`created_at + 30 days`); `remember: false` shortens it back to the normal 24 hours from the conversation's start (`created_at + 24 hours`). It is fixed, never sliding: repeating the call, or unticking and ticking again, rewrites the same fixed instant and never extends it. When shortening puts the 24-hour expiry in the past, the session expires immediately and later authenticated calls get `401`; the operation itself still answers `200` with that past `expiresAt`. An already expired session can still be shortened this way, but it can never be lengthened again: a late `remember: true` on an expired token gets `401`.
+- Only an authenticated visitor session is accepted. A test session always gets `403 forbidden` with CORS. `remember: true` also requires the appearance to have `conversationPersistence` (otherwise `403 forbidden` with CORS); `remember: false` is always allowed for a visitor session, even if the appearance has disabled the option, so consent can be withdrawn. A missing, invalid, expired or foreign token, a token used on an origin its appearance does not authorize, or a test token used from a site gets `401 unauthorized` with CORS; a request with no `Origin` gets `403 origin_denied` without CORS. Request bodies are limited to 16 KB and `remember` must be a boolean (`400 invalid`). The request counts towards the per-IP cheap-read budget like the other widget routes.
 
 ### `GET /api/widget/history`
 
