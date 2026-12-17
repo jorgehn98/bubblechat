@@ -154,68 +154,68 @@ export function ClientDetailScreen({
         <ResultFocus result={alertState}>
           <ResultFocus result={ingestState}>
             <ClientDetailTemplate
-            {...template}
-            texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
-            actions={{
-              renameHref,
-              archive: run("archive"),
-              restore: run("restore"),
-              resetPassword: (userId) => run("reset", userId),
-              deactivate: (userId) => run("deactivate", userId),
-              activate: (userId) => run("activate", userId),
-              createUser: run("create"),
-            }}
-            openrouter={{
-              ...openrouter,
-              actions: {
-                retry: run("or-retry"),
-                create: run("or-retry"),
-                enable: run("or-enable"),
-                useWorkspace: run("or-workspace"),
-                pasteKey: run("or-key"),
-              },
-              errors: state.openrouter?.errors,
-              workspaceId: state.openrouter?.workspaceId,
-              formKey: attempt,
-            }}
-            spend={
-              spend && {
-                ...withTyped(spend, spendState, template.client.name),
-                attempt: spendAttempt,
+              {...template}
+              texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
+              actions={{
+                renameHref,
+                archive: run("archive"),
+                restore: run("restore"),
+                resetPassword: (userId) => run("reset", userId),
+                deactivate: (userId) => run("deactivate", userId),
+                activate: (userId) => run("activate", userId),
+                createUser: run("create"),
+              }}
+              openrouter={{
+                ...openrouter,
                 actions: {
-                  reclose: (month) => runSpend("reclose", month),
-                  savePricing: runSpend("pricing"),
-                  saveSource: runSpend("source"),
-                  refresh: runSpend("refresh"),
+                  retry: run("or-retry"),
+                  create: run("or-retry"),
+                  enable: run("or-enable"),
+                  useWorkspace: run("or-workspace"),
+                  pasteKey: run("or-key"),
                 },
+                errors: state.openrouter?.errors,
+                workspaceId: state.openrouter?.workspaceId,
+                formKey: attempt,
+              }}
+              spend={
+                spend && {
+                  ...withTyped(spend, spendState, template.client.name),
+                  attempt: spendAttempt,
+                  actions: {
+                    reclose: (month) => runSpend("reclose", month),
+                    savePricing: runSpend("pricing"),
+                    saveSource: runSpend("source"),
+                    refresh: runSpend("refresh"),
+                  },
+                }
               }
-            }
-            alerts={
-              alerts && {
-                ...alerts,
-                newKey: alertState.key,
-                actions: { create: runAlerts("create"), regenerate: runAlerts("regenerate"), revoke: runAlerts("revoke") },
+              alerts={
+                alerts && {
+                  ...alerts,
+                  newKey: alertState.key,
+                  actions: { create: runAlerts("create"), regenerate: runAlerts("regenerate"), revoke: runAlerts("revoke") },
+                }
               }
-            }
-            ingest={
-              ingest && {
-                ...ingest,
-                newKey: ingestState.key,
-                actions: { create: runIngest("create"), regenerate: runIngest("regenerate"), revoke: runIngest("revoke") },
+              ingest={
+                ingest && {
+                  ...ingest,
+                  newKey: ingestState.key,
+                  actions: { create: runIngest("create"), regenerate: runIngest("regenerate"), revoke: runIngest("revoke") },
+                }
               }
-            }
-            notice={
-              latest === "spend" && template.section === "spend"
-                ? spendState.notice
-                : latest === "alerts" && template.section === "alerts"
-                  ? alertState.notice
-                  : latest === "ingest" && template.section === "ingest"
-                    ? ingestState.notice
-                    : state.notice
-            }
-            oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
-            newUser={state.newUser}
-          />
+              notice={
+                latest === "spend" && template.section === "spend"
+                  ? spendState.notice
+                  : latest === "alerts" && template.section === "alerts"
+                    ? alertState.notice
+                    : latest === "ingest" && template.section === "ingest"
+                      ? ingestState.notice
+                      : state.notice
+              }
+              oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
+              newUser={state.newUser}
+            />
           </ResultFocus>
         </ResultFocus>
       </ResultFocus>

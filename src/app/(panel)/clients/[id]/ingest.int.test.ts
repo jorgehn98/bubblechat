@@ -68,7 +68,7 @@ describe("the client's ingest key", () => {
     expect(active).not.toContain(key);
     expect(active).toContain(t.regenerate.trigger);
     expect(active).toContain(t.never);
-    expect(await ingestKeyAction(clientId, intent("create"))).toEqual({ notice: { tone: "danger", text: m.errors.codes.key_exists } });
+    expect(await ingestKeyAction(clientId, intent("create"))).toEqual({ notice: { tone: "danger", text: t.notices.keyExists } });
 
     const { key: second } = await ingestKeyAction(clientId, intent("regenerate"));
     if (second === undefined) throw new Error("no key");

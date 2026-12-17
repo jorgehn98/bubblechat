@@ -748,6 +748,7 @@ export const en = {
       },
       notices: {
         revoked: "Key revoked: requests that use it are refused.",
+        keyExists: "This client already has an active API key: regenerate or revoke it.",
       },
     },
     subtitleDetail: "Created on {date} · {users}",

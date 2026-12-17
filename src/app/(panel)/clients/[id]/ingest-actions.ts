@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { createIngestKey, regenerateIngestKey, revokeIngestKey } from "@/cores/ingest";
+import { ConflictError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
 import { requireAdmin } from "../../_auth/access";
@@ -49,7 +50,8 @@ export async function ingestKeyAction(clientId: unknown, formData: FormData): Pr
     if (described === null) throw error;
     // The page that sent this is stale (another tab created, regenerated or revoked the key): read it again.
     refresh();
-    return { notice: { tone: "danger", text: described.form ?? m.errors.generic } };
+    const keyExists = error instanceof ConflictError && error.code === "key_exists";
+    return { notice: { tone: "danger", text: keyExists ? m.clients.ingest.notices.keyExists : (described.form ?? m.errors.generic) } };
   }
   refresh();
   return state;

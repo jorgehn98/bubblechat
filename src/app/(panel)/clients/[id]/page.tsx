@@ -114,7 +114,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       : undefined;
   const alertKey = section === "alerts" ? await alertKeyStatus(signed.scope, client.id) : undefined;
   const ingestKey = section === "ingest" ? await ingestKeyStatus(signed.scope, client.id) : undefined;
-  const endpoints = ingestEndpoints(getEnv().BUBBLECHAT_PUBLIC_URL);
+  const endpoints = section === "ingest" ? ingestEndpoints(getEnv().BUBBLECHAT_PUBLIC_URL) : undefined;
   const m = dictionary(locale);
   const c = m.clients;
   const usersCount = plural(locale, c.users, users.total);
@@ -175,7 +175,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         }
         alertAction={alertKeyAction.bind(null, client.id)}
         ingest={
-          ingestKey === undefined
+          ingestKey === undefined || endpoints === undefined
             ? undefined
             : {
                 texts: c.ingest,

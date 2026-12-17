@@ -748,6 +748,7 @@ export const es: Messages = {
       },
       notices: {
         revoked: "Clave revocada: las peticiones que la usan se rechazan.",
+        keyExists: "Este cliente ya tiene una clave de API activa: regenérala o revócala.",
       },
     },
     subtitleDetail: "Alta el {date} · {users}",

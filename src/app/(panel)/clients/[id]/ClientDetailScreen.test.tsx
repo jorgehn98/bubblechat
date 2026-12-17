@@ -174,6 +174,36 @@ describe("ClientDetailScreen, the alerts key", () => {
     expect(ingestAction).toHaveBeenCalledTimes(1);
   });
 
+  it("asks for confirmation before revoking the ingest key and keeps it when cancelled", async () => {
+    const { ingestAction, render } = mount();
+    await render("ingest", null, ingestActive);
+    const trigger = [...host!.querySelectorAll("button")].find((button) => button.textContent?.includes(c.ingest.revoke.trigger));
+    expect(trigger).toBeDefined();
+    await act(async () => trigger?.click());
+    const open = dialog(c.ingest.revoke.title);
+    expect(open?.open).toBe(true);
+    expect(ingestAction).not.toHaveBeenCalled();
+    const cancel = [...(open?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.includes(c.ingest.cancel));
+    await act(async () => cancel?.click());
+    expect(ingestAction).not.toHaveBeenCalled();
+    expect(dialog(c.ingest.revoke.title)?.open).toBe(false);
+    await act(async () => trigger?.click());
+    await submitIn(dialog(c.ingest.revoke.title));
+    expect(ingestAction).toHaveBeenCalledTimes(1);
+    expect(host!.innerHTML).toContain(c.ingest.notices.revoked);
+  });
+
+  it("still says what Archive did while the API tab, with a result of its own, is open", async () => {
+    const { action, render } = mount();
+    await render("ingest", null, ingestActive);
+    await submitIn(dialog(c.ingest.revoke.title));
+    expect(host!.innerHTML).toContain(c.ingest.notices.revoked);
+    await submitIn(dialog(c.detail.archive.title.replace("{name}", "Ciclos Alameda (muestra)")));
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(host!.innerHTML).toContain(c.notices.archived);
+    expect(host!.innerHTML).not.toContain(c.ingest.notices.revoked);
+  });
+
   it("still says what Archive did while the Alerts tab, with a result of its own, is open", async () => {
     const { action, render } = mount();
     await render("alerts", active);
