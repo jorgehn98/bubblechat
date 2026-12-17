@@ -224,7 +224,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     brand: appearance.brand,
     texts: appearance.texts[language],
     imageHosts: [IMAGE_HOST],
-  feedbackEnabled: false,
+    feedbackEnabled: false,
     poweredBy,
     status: publicStatus(appearance, language),
   };

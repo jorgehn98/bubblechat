@@ -30,7 +30,7 @@ export interface AppearancePublicConfig {
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   imageHosts: string[];
-  /** Whether the widget shows thumbs up/down under each assistant answer; off when absent (old cached configs). */
+  /** Whether the bot enables response feedback; the widget hides the controls when absent (an older server). */
   feedbackEnabled: boolean;
   poweredBy: { show: boolean; label?: string; url?: string };
 }
