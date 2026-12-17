@@ -9,6 +9,7 @@ import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput,
 import type { VisitorLanguage } from "@/platform/i18n";
 
 import {
+  AGENT_CONFIG_FIELDS,
   agentPatchSchema,
   botLanguagesSchema,
   checkFallbacks,
@@ -18,8 +19,10 @@ import {
   type BotLanguagesInput,
   type CreateBotInput,
 } from "./internal/rules";
+import { agentColumns } from "./internal/columns";
+import type { AgentSettings } from "./internal/types";
+import { recordAgentVersion } from "./internal/versions";
 import { botBots } from "./schema";
-import type { ReasoningEffort } from "@/cores/models";
 
 export type BotStatus = "active" | "paused";
 
@@ -39,30 +42,7 @@ export interface BotLanguages {
   defaultLanguage: VisitorLanguage;
 }
 
-/** The agent's configuration: admin only, and loaded only for the admin. */
-export interface AgentSettings {
-  systemPrompt: string;
-  model: string;
-  fallbackModels: string[];
-  zdr: boolean;
-  /** Null in each of these is "not set": nothing is sent to the model and nothing is applied (BOT-D12). */
-  reasoningEffort: ReasoningEffort | null;
-  maxOutputTokens: number | null;
-  turnTimeoutSeconds: number | null;
-  toolTimeoutSeconds: number | null;
-  maxSteps: number | null;
-  maxToolCalls: number | null;
-  /** Only this many of the newest messages of the conversation go to the model; null sends them all (AGT-D4). */
-  historyMessages: number | null;
-  /** Most calls at once to each of the bot's MCP servers; null puts no limit (TOL-D19). */
-  mcpConcurrentCalls: number | null;
-  /** The OpenRouter provider slug the bot pins for its models; null lets OpenRouter choose (BOT-D13). */
-  provider: string | null;
-  /** With a provider: only that one, rather than that one first. Always false without one. */
-  providerOnly: boolean;
-  /** The only hosts whose pictures the widget loads in an answer; empty shows none (BOT-D15). */
-  imageHosts: string[];
-}
+export type { AgentSettings } from "./internal/types";
 
 const listSchema = z.strictObject({
   clientId: z.string().max(128).optional(),
@@ -82,23 +62,6 @@ const columns = {
   createdAt: botBots.createdAt,
 };
 
-const agentColumns = {
-  systemPrompt: botBots.systemPrompt,
-  model: botBots.model,
-  fallbackModels: botBots.fallbackModels,
-  zdr: botBots.zdr,
-  reasoningEffort: botBots.reasoningEffort,
-  maxOutputTokens: botBots.maxOutputTokens,
-  turnTimeoutSeconds: botBots.turnTimeoutSeconds,
-  toolTimeoutSeconds: botBots.toolTimeoutSeconds,
-  maxSteps: botBots.maxSteps,
-  maxToolCalls: botBots.maxToolCalls,
-  historyMessages: botBots.historyMessages,
-  mcpConcurrentCalls: botBots.mcpConcurrentCalls,
-  provider: botBots.provider,
-  providerOnly: botBots.providerOnly,
-  imageHosts: botBots.imageHosts,
-};
 
 const languageColumns = { languages: botBots.languages, defaultLanguage: botBots.defaultLanguage };
 
@@ -142,15 +105,23 @@ export async function createBot(scope: Scope, input: CreateBotInput): Promise<{ 
     const [created] = await tx
       .insert(botBots)
       .values({ clientId, ...agent })
-      .returning({ id: botBots.id });
+      .returning({ id: botBots.id, ...agentColumns });
     if (!created) throw new Error("insert returned no row");
+    const { id, ...settings } = created;
+    await recordAgentVersion(tx, {
+      botId: id,
+      settings,
+      actor: { type: "admin", id: scope.userId },
+      origin: "created",
+      changedFields: AGENT_CONFIG_FIELDS,
+    });
     await record(
       actorOf(scope),
-      subject(created.id, clientId),
+      subject(id, clientId),
       { action: "bot.create", fields: ["name", "systemPrompt", "model", "fallbackModels", "zdr"] },
       tx,
     );
-    return { id: created.id };
+    return { id };
   });
 }
 
@@ -180,7 +151,7 @@ export async function updateAgentConfig(scope: Scope, id: string, input: AgentCo
     // Without a provider there is nothing to allow alone: clearing it clears «only» too.
     if (next.provider === null) next.providerOnly = false;
     checkFallbacks(next.model, next.fallbackModels);
-    const changed = (Object.keys(next) as (keyof AgentSettings)[]).filter(
+    const changed = AGENT_CONFIG_FIELDS.filter(
       (field) => JSON.stringify(next[field]) !== JSON.stringify(bot[field]),
     );
     if (changed.length === 0) return;
@@ -188,6 +159,13 @@ export async function updateAgentConfig(scope: Scope, id: string, input: AgentCo
       .update(botBots)
       .set({ ...Object.fromEntries(changed.map((field) => [field, next[field]])), updatedAt: sql`now()` })
       .where(eq(botBots.id, id));
+    await recordAgentVersion(tx, {
+      botId: id,
+      settings: next,
+      actor: { type: "admin", id: scope.userId },
+      origin: "updated",
+      changedFields: changed,
+    });
     await record(actorOf(scope), subject(id, bot.clientId), { action: "bot.update_agent", fields: changed }, tx);
   });
 }
