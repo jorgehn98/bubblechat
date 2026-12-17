@@ -87,6 +87,9 @@ export const knoDocuments = pgTable(
     ingestAttempts: integer("ingest_attempts").notNull().default(0),
     // The panel user who added it; no foreign key, the account may go away.
     createdBy: uuid("created_by"),
+    // The ingest key that added it through the API (KNO-D15); no foreign key, the key may rotate or go away.
+    // Mutually exclusive with created_by: a document has a panel author or an API key, never both.
+    createdByKey: uuid("created_by_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -100,10 +103,13 @@ export const knoDocuments = pgTable(
     check("kno_documents_error_code_check", sql`${table.errorCode} is null or ${table.errorCode} ~ '^[a-z][a-z0-9_.]{0,63}$'`),
     check("kno_documents_ready_check", sql`${table.status} <> 'ready' or (${table.embeddingModel} is not null and ${table.embeddingDimensions} is not null)`),
     check("kno_documents_replaces_check", sql`${table.replacesId} is null or ${table.replacesId} <> ${table.id}`),
+    check("kno_documents_author_check", sql`${table.createdBy} is null or ${table.createdByKey} is null`),
     // A name is taken once per bot: the replacement of a document is the only row allowed to share it.
     uniqueIndex("kno_documents_name_key_idx").on(table.botId, table.nameKey).where(sql`${table.replacesId} is null`),
     uniqueIndex("kno_documents_replaces_idx").on(table.replacesId),
     index("kno_documents_bot_created_idx").on(table.botId, table.createdAt, table.id),
+    // The queued files of one ingest key (KNO-D15): counting the 20 allowed per key reads only its queued rows.
+    index("kno_documents_queued_key_idx").on(table.createdByKey).where(sql`${table.status} = 'queued'`),
   ],
 );
 

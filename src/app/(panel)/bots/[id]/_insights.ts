@@ -1,4 +1,5 @@
 import { SENTIMENTS } from "@/cores/analytics";
+import type { BotModelMetrics } from "@/cores/models";
 import type { BotMetrics, Figures } from "@/crosscut/metrics";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import type { AppearanceMetric, BotInsightsProps, BotInsightsView, InsightRow, InsightsAnalysis } from "@/ui/templates/bot/BotInsights";
@@ -9,6 +10,7 @@ import { timeSavedKpi } from "../../_time-saved";
 import { ANALYTICS_SETTINGS_HREF } from "../../conversations/_analysis";
 import { conversationsHref, type AnalysisTab } from "../../conversations/_view";
 import { unansweredHref } from "../../unanswered/_view";
+import { modelMetricsBreakdown } from "./_model-metrics";
 import { timeSavedBreakdown, type TimeSavedRead } from "./_time-saved";
 
 type Appearance = { id: string; name: string; accent: string };
@@ -78,6 +80,7 @@ export function botInsightsBlock({
   status,
   cost,
   timeSaved,
+  modelMetrics,
 }: {
   locale: Locale;
   m: Messages;
@@ -92,6 +95,8 @@ export function botInsightsBlock({
   cost?: { value: string; note: string };
   /** Null when it could not be read. */
   timeSaved?: TimeSavedRead | null;
+  /** Admin only, null when it could not be read; absent for a client user. */
+  modelMetrics?: BotModelMetrics | null;
 }): BotInsightsProps {
   const t = m.bots.detail.insights;
   const { month, value, options } = pickMonth(locale, requestedMonth, today);
@@ -176,6 +181,7 @@ export function botInsightsBlock({
     view: metrics === null ? { state: "error", retryHref, ...(shown && { cost: shown.value }) } : ready(metrics),
     showCost: admin,
     ...(admin && timeSaved !== undefined && { timeSaved: timeSavedBreakdown(locale, m, timeSaved, retryHref) }),
+    ...(admin && modelMetrics !== undefined && { modelMetrics: modelMetricsBreakdown(locale, m, modelMetrics, retryHref) }),
     texts: {
       ...t.block,
       // The link to the settings is the admin's: a client user's page does not get its words either.

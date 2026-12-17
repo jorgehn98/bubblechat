@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 
 import { alertKeyStatus, alertSummaries, createAlertKey, getAlert, regenerateAlertKey } from "@/cores/alerts";
+import { createIngestKey, ingestKeyStatus, regenerateIngestKey } from "@/cores/ingest";
 import { analyticsSettings, analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses, unansweredQuestions } from "@/cores/analytics";
 import { countUsers, createClientUser, createMcpToken, listMcpTokens, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
@@ -15,7 +16,17 @@ import {
   recloseMonth,
   toInstanceCurrency,
 } from "@/cores/billing";
-import { agentModels, botsOfClients, getAgentSettings, getBot, getFeedbackSetting, listBots } from "@/cores/bots";
+import {
+  agentModels,
+  botsOfClients,
+  getAgentSettings,
+  getAgentVersion,
+  getBot,
+  getFeedbackSetting,
+  listAgentVersions,
+  listBots,
+  restoreAgentVersion,
+} from "@/cores/bots";
 import {
   applyImport,
   exportCsv,
@@ -67,6 +78,7 @@ import {
   testWebhook,
 } from "@/cores/leads";
 import {
+  botModelMetrics,
   botSpendCap,
   callsOfConversation,
   cappedBots,
@@ -1169,6 +1181,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "alerts.alertKeyStatus", call: (scope) => alertKeyStatus(scope, randomUUID()) },
   { name: "alerts.getAlert", call: (scope) => getAlert(scope, randomUUID()) },
   { name: "alerts.alertSummaries", call: (scope) => alertSummaries(scope, [randomUUID()]) },
+  // The placeholder client has no ingest key: the admin gets NotFoundError or nothing, and nothing is written.
+  { name: "ingest.createIngestKey", call: (scope) => createIngestKey(scope, randomUUID()) },
+  { name: "ingest.regenerateIngestKey", call: (scope) => regenerateIngestKey(scope, randomUUID()) },
+  { name: "ingest.ingestKeyStatus", call: (scope) => ingestKeyStatus(scope, randomUUID()) },
   { name: "analytics.analyticsSettings", call: (scope) => analyticsSettings(scope) },
   {
     name: "access.createClientUser",
@@ -1195,6 +1211,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "knowledge.setEmbeddingSettings", call: (scope) => setEmbeddingSettings(scope as AdminScope, { botId: randomUUID(), model: "", provider: null, providerOnly: false }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "bots.getFeedbackSetting", call: (scope) => getFeedbackSetting(scope, randomUUID()) },
+  { name: "bots.listAgentVersions", call: (scope) => listAgentVersions(scope, { botId: randomUUID(), limit: 10 }) },
+  { name: "bots.getAgentVersion", call: (scope) => getAgentVersion(scope, randomUUID(), "1") },
+  // The placeholder bot does not exist: NotFoundError after the scope check.
+  { name: "bots.restoreAgentVersion", call: (scope) => restoreAgentVersion(scope, randomUUID(), "1") },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "infra.connection", call: (scope) => connection(scope) },
   { name: "infra.lastSync", call: (scope) => lastSync(scope) },
@@ -1218,6 +1238,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "leads.retentionImpact", call: (scope) => leadsRetentionImpact(scope, randomUUID(), 3) },
   // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
   { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
+  { name: "models.botModelMetrics", call: (scope) => botModelMetrics(scope, { botId: `bot_${randomUUID()}`, month: "2026-01-01" }) },
   { name: "models.botSpendCap", call: (scope) => botSpendCap(scope, `bot_${randomUUID()}`) },
   { name: "models.cappedBots", call: (scope) => cappedBots(scope, [`bot_${randomUUID()}`]) },
   { name: "models.capStates", call: (scope) => capStates(scope, [`bot_${randomUUID()}`]) },
@@ -1314,6 +1335,7 @@ const provedBy = ({ file, test }: { file: string; test: string }) => `proved by 
 export const scopedExempt: Record<string, string> = {
   "alerts.deleteAlert": "admin-only (assertAdmin): deletes one alert; returns nothing",
   "alerts.revokeAlertKey": "admin-only (assertAdmin): revokes a client's alerts key; returns nothing",
+  "ingest.revokeIngestKey": "admin-only (assertAdmin): revokes a client's ingest key; returns nothing",
   "analytics.setAnalyticsSettings": "admin-only (assertAdmin): sets the analysis model, its provider and the idle minutes; returns nothing",
   "access.disableUser": "admin-only (assertAdmin): blocks one client user and ends their sessions; returns nothing",
   "access.enableUser": "admin-only (assertAdmin): unblocks one client user; returns nothing",

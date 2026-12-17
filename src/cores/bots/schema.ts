@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import type { ReasoningEffort } from "@/cores/models";
 import { VISITOR_LANGUAGES, VISITOR_LANGUAGES_SQL, type VisitorLanguage } from "@/platform/i18n/visitor-languages";
 
+import type { AgentSettings } from "./internal/types";
 import { BOT_LIMITS, REASONING_EFFORT_SQL } from "./internal/limits";
+import type { AgentConfigField } from "./internal/rules";
 
 // client_id references cli_clients(id): the foreign key is written by hand in the migration
 // because a core may not import another core's schema.
@@ -67,5 +69,34 @@ export const botBots = pgTable(
     ),
     index("bot_bots_client_created_idx").on(table.clientId, table.createdAt, table.id),
     index("bot_bots_created_idx").on(table.createdAt, table.id),
+  ],
+);
+
+// Immutable snapshots of the agent configuration (BOT-D16). The bot_id foreign key (bot_bots) is written by hand in
+// the migration because a core may not import another core's schema; restored_from is declared there too with SET NULL.
+export const botAgentVersions = pgTable(
+  "bot_agent_versions",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    botId: uuid("bot_id").notNull(),
+    // clock_timestamp() is the insertion instant, not the transaction start, so concurrent saves stay ordered.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    actorType: text("actor_type", { enum: ["admin", "system"] }).notNull(),
+    actorId: text("actor_id").notNull(),
+    origin: text("origin", { enum: ["initial", "created", "updated", "restored"] }).notNull(),
+    restoredFrom: bigint("restored_from", { mode: "number" }),
+    changedFields: text("changed_fields").array().$type<AgentConfigField[]>().notNull().default(sql`'{}'::text[]`),
+    schemaVersion: integer("schema_version").notNull().default(1),
+    settings: jsonb("settings").$type<AgentSettings>().notNull(),
+  },
+  (table) => [
+    check(
+      "bot_agent_versions_actor_check",
+      sql`${table.actorType} in ('admin', 'system') and char_length(${table.actorId}) between 1 and 128`,
+    ),
+    check("bot_agent_versions_origin_check", sql`${table.origin} in ('initial', 'created', 'updated', 'restored')`),
+    check("bot_agent_versions_schema_version_check", sql`${table.schemaVersion} >= 1`),
+    check("bot_agent_versions_settings_check", sql`jsonb_typeof(${table.settings}) = 'object'`),
+    index("bot_agent_versions_bot_created_idx").on(table.botId, table.createdAt, table.id),
   ],
 );

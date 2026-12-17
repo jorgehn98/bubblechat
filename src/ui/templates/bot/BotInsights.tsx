@@ -16,6 +16,8 @@ import { Missing } from "../client/Missing";
 import { fill } from "../fill";
 import { MonthPicker } from "../MonthPicker";
 import styles from "./insights.module.css";
+import { ModelMetricsCard } from "./ModelMetrics";
+import type { ModelMetricsBreakdown } from "./ModelMetrics";
 
 /** One line of a breakdown (an intent, a sentiment): its count and share, both preformatted. */
 export type InsightRow = { key: string; label: string; count: string; share: string };
@@ -152,11 +154,13 @@ export type BotInsightsProps = {
   showCost?: boolean;
   /** Absent when nothing reported any in the month. Never rendered without `showCost`. */
   timeSaved?: TimeSavedBreakdown;
+  /** Admin only: the model metrics of the month, read apart; never rendered without `showCost`. */
+  modelMetrics?: ModelMetricsBreakdown;
   texts: BotInsightsTexts;
 };
 
 /** The Resumen tab's month block: KPIs, intents, sentiment, what needs action and the table per appearance. */
-export function BotInsights({ title, meta, month, view, showCost = false, timeSaved, texts }: BotInsightsProps) {
+export function BotInsights({ title, meta, month, view, showCost = false, timeSaved, modelMetrics, texts }: BotInsightsProps) {
   const headingId = useId();
   const loading = view.state === "loading";
 
@@ -197,6 +201,7 @@ export function BotInsights({ title, meta, month, view, showCost = false, timeSa
       )}
       {view.state === "ready" && <Ready view={view} showCost={showCost} texts={texts} />}
       {showCost && timeSaved !== undefined && (view.state === "ready" || view.state === "error") && <TimeSavedCard data={timeSaved} missing={texts.missing} />}
+      {showCost && modelMetrics !== undefined && view.state !== "loading" && <ModelMetricsCard data={modelMetrics} />}
     </section>
   );
 }

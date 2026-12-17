@@ -14,6 +14,66 @@ On a page with a nonce-based Content Security Policy, give the script the page's
 
 A single-page app that takes the widget away fires `bubblechat:unmount` on the `<bubblechat-widget>` element before removing it: the widget unmounts its tree, so its listeners (such as the `matchMedia` ones for the colour scheme and the full-screen layout) do not outlive it. A host removed while the widget still loads its config mounts nothing. The panel's «Probar» view does both.
 
+## JavaScript API
+
+The page can control the widget and hear what it does through the `<bubblechat-widget>` element: methods on it and events that bubble from it. There is no global object and no queue for calls made before the script loads.
+
+### Methods
+
+Once the widget is ready, the element has these methods. Each returns a boolean synchronously: whether the order was accepted.
+
+| Method | Does | Needs a click or key press of the visitor |
+| --- | --- | --- |
+| `open()` | Opens the chat, exactly as the launcher does (the session starts and the focus goes to the panel). `true` if it is open, also when it already was; without the visitor's gesture `false`, even then. | Yes |
+| `close()` | Closes the chat. Always `true`. If the focus is on the page (the page's own button), it stays there. | No |
+| `toggle()` | `close()` when open, `open()` when closed. | Only when it opens |
+| `send(text)` | Sends `text` as the visitor's message, as a welcome button of kind `message` does: it opens the chat if needed, waits for the conversation to be ready and sends it. `false` for a text that is empty or longer than 2000 characters after `trim()`, while a reply is coming or another `send` waits, and when the chat cannot take messages (bot not active, failed start). `true` means accepted for sending, not delivered: delivery shows as `bubblechat:conversation-started` for the first message. A message still waiting is dropped if the visitor closes the chat or the conversation cannot start. | Yes |
+| `isOpen()` | Whether the chat is open. | No |
+
+```js
+document.querySelector("#talk-to-us").addEventListener("click", () => {
+  document.querySelector("bubblechat-widget")?.open?.();
+});
+```
+
+**The visitor's gesture.** Opening the chat creates the session and stores its token, and nothing may be stored before the visitor opens the chat (see [Widget rules](#widget-rules)). So `open()`, `toggle()` when it would open and `send()` act only inside a click or a key press of the visitor: the browser's transient user activation (`navigator.userActivation.isActive`), checked when the method is called. Called without one (on load, from a timer or after an `await` that outlived the activation), they do nothing, return `false` and write a warning in the console: no session is created and nothing is stored. The activation of a click lasts as long as the browser says, also for a short timer or `await` right after it: those may still work, a long one does not. A browser without `navigator.userActivation` (Safari before 16.4) is refused the same way. The activation lasts a few seconds after any click or key press on the page, whichever control it was on, so it is a barrier against opening without the visitor, not a proof that the visitor wanted the chat.
+
+### Events
+
+The widget fires `CustomEvent`s on its element with `bubbles: true`, so the page can listen on `window` or `document`, and can do it before the script loads.
+
+| Event | When |
+| --- | --- |
+| `bubblechat:ready` | Once per mount, when the config loaded and the launcher shows, also with the bot paused or out of service. Not fired if the config does not load. The methods exist from then on. |
+| `bubblechat:opened` | Every time the chat opens: launcher, proactive bubble, method. Opening it by any of them also uses up the proactive bubble. |
+| `bubblechat:closed` | Every time it closes: ×, Escape, launcher, method. |
+| `bubblechat:conversation-started` | The server accepted (`200` on `turn`) the first visitor message of a conversation. Not for a resumed conversation that already has visitor messages (a reload in the same tab); again with the first message after «New conversation», or of the new conversation that an expired session opens. Opening the chat without writing is not a conversation. |
+| `bubblechat:contact-saved` | The server created the conversation's contact (lead) in a turn that ended cleanly, as the epilogue of `turn` says. At most once per conversation; a later correction of the contact does not fire it. If that turn fails (a cut, «New conversation», the visitor leaves) the page does not hear of it, though the lead is saved and shows in the panel. Needs an instance whose `turn` sends the epilogue. |
+
+Every event has `detail` = `{ appearanceId, language }`, the language being the interface's when the event goes out, and nothing else: no visitor text, no contact data and no conversation, lead or session id.
+
+**Lifecycle.** Before `ready` the methods do not exist, so call them as `widget?.open?.()`. After `bubblechat:unmount` (see [Embedding](#embedding)) the methods are gone from the element and no event is fired, not even for a turn that ends afterwards. The panel's «Probar» view fires the events too; nobody listens there.
+
+**Sending them to analytics.** The widget loads and calls nothing of third parties. Forwarding an event is the page's code, under the page's consent banner (see the privacy note below):
+
+```js
+// Google Analytics 4
+window.addEventListener("bubblechat:conversation-started", () => gtag("event", "chat_conversation_started"));
+window.addEventListener("bubblechat:contact-saved", () => gtag("event", "generate_lead", { method: "chat" }));
+
+// Meta pixel
+window.addEventListener("bubblechat:contact-saved", () => fbq("track", "Lead"));
+
+// Google Tag Manager
+for (const name of ["conversation-started", "contact-saved"]) {
+  window.addEventListener(`bubblechat:${name}`, () => (window.dataLayer ||= []).push({ event: `bubblechat_${name.replaceAll("-", "_")}` }));
+}
+```
+
+Two measurement traps: a page button that calls `send()` starts a conversation with a single click, so it counts as one; and a single-page app must add these listeners once, not on every route or remount, or the same conversion is counted several times.
+
+**Privacy.** Sending these events to analytics or advertising is processing by the site, which needs its own legal basis and, for cookies or similar identifiers, the visitor's consent; the widget does not do it ([docs/legal/textos-privacidad-en-capas.md](legal/textos-privacidad-en-capas.md), §5).
+
 ## CORS
 
 Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin` gets `403` with `origin_denied`. On `config` and `session`, an `Origin` that is present but not authorized also gets `403 origin_denied` without CORS. On the routes that carry a session token (`history`, `turn`, `feedback`), a present but unauthorized `Origin` gets the same `401 unauthorized`, with CORS headers echoing it, as a missing or invalid token: the answer never reveals whether the token was valid.
@@ -190,6 +250,7 @@ The server limits are fixed and kept in memory, per IP address (an IPv6 address 
 - **Proactive bubble.** `/config` may ask the widget for a one-time bubble next to the launcher. It is shown only when `proactive.enabled` is true with a known `trigger`, an integer `delaySeconds` from 0 to 300 and a non-blank `texts.proactiveMessage`; missing, old-shaped or out-of-range values disable it. It also requires `status.state === "active"` from that initial config response (the status is a snapshot: the widget does not poll for a pause or cap reached later), no valid stored session in the tab, and a visitor who has not opened the chat or dismissed the bubble in this mounted widget. `after_delay` counts `delaySeconds` from when the config is painted and interaction does not reset it. `idle` counts from the visitor's last keyboard, pointer-press, scroll, wheel or touch interaction with the page or the widget; pointer movement alone does not reset it. A hidden tab pauses the countdown and shows nothing; returning to visible restarts the full delay. With 0 seconds the bubble appears asynchronously once the launcher is mounted, never before the launcher. The bubble is two sibling buttons—the message, which opens the chat like the launcher, and a dismiss icon with a localized `aria-label`—with the message announced in a polite status region always mounted in the widget root, never stealing focus; dismissing returns focus to the launcher. Showing or dismissing the bubble writes nothing to browser storage; opening the chat, from the bubble or the launcher, runs the normal session flow and stores the session token (and may clean an expired stored entry). After dismissing, opening the chat (even when `/session` fails) or unmounting it never returns in that mounted widget, and a new mount counts as a new page load.
 - **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in the widget's language) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
+- **Epilogue.** Every turn asks for the epilogue (`epilogue: true`). From the first U+001E on, the body is never shown, announced, kept in an incomplete answer or compared with the history: the visitor sees and hears only the text before it, also while it arrives and when the stream breaks. The widget reads the epilogue only after a clean end, ignores keys it does not know and an epilogue it cannot read, and turns `contact: "created"` into `bubblechat:contact-saved` (see [JavaScript API](#javascript-api)).
 - **Markdown.** Answers support paragraphs, bold, italics, inline code, fenced code blocks, bulleted and numbered lists, `https:` links and GFM tables (a header row, a `|---|:-:|--:|` delimiter row with the same number of cells, up to 20 columns, optional outer pipes, `\|` for a literal pipe). Short body rows are padded and extra cells dropped. A table ends at the first line without a `|` (a blank line, a code fence or a list item also end it) and has at most 200 body rows; the lines after that go on as ordinary text. A table whose delimiter row has not arrived yet shows as text until it does. A table indented under a list item (`1. Option` followed by indented rows) stays inside that item, so the numbering goes on. The table scrolls sideways inside the message; code and right-aligned columns do not wrap. Headings, quotes and nested lists are shown as text.
 - **Images.** `![description](https://…)` loads as an image only when the URL's host is in `imageHosts`, exactly (no subdomains, no other port); from any other host it is a link named by its description, or by its host without one. The visitor's browser asks that server directly, with `referrerpolicy="no-referrer"` and `loading="lazy"`. The image sits in a box of fixed shape, light in both themes, so nothing moves when it loads, and the box shows the description while the answer is still arriving (the image is requested once, when it ends) and if the image fails. A site whose own Content Security Policy restricts `img-src` must allow those hosts too. An image inside a link is not supported, and a space or a parenthesis in the URL must be percent-encoded.
 - **Links.** A URL written without link syntax (`https://…`) is a link too, without the punctuation after it; it reads as its whole host and the first 24 characters of the rest. While the answer arrives it is already a link, to what has arrived of it. Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
@@ -223,6 +284,8 @@ The host page applies deliberately hostile CSS to check the Shadow DOM isolation
 | `host` | `light` or `dark` background of the page itself. |
 | `twice` | `1` includes the script twice; the widget must mount once. |
 
+Its «JavaScript API» box has a button for each method (`send` sends a fixed question), one that calls `open()` five seconds after the click, when the activation has expired, so the widget must refuse it and warn in the console (unless there was another click or key press on the page in between, which gives a new activation), and a log of what each call returned and of every event that reached `window`, from a listener added before the script.
+
 Each mock appearance offers the languages listed above, the first being its default, and the mock server fits `lang` as `/config` does. Turn texts that trigger specific behavior:
 
 | Text | Result |
@@ -233,6 +296,8 @@ Each mock appearance offers the languages listed above, the first being its defa
 | `/401` | `401 unauthorized`; the session is dropped, as if it had expired. |
 | `/fail` | Starts streaming and drops the connection halfway. |
 | `/xss` | Streams Markdown with injection attempts (raw HTML, `javascript:` and `data:` links, an `http:` link, and a table whose header and cells hold raw HTML and a `javascript:` link) next to legitimate formatting. |
+| `/contact` | A short answer that, when the turn asks for the epilogue, ends with `{"contact":"created"}` sent in two pieces: the first time in the conversation only, as a real lead. |
+| `/epilogue` | The sample answer, ending with an epilogue whose only key the widget does not know (`{"unknown":"ignored"}`): no event, nothing shown. |
 | `/image` | A picture that loads, one that does not exist, one of a host that is not allowed (a link) and one in a table. The pictures come from `picsum.photos`, so it needs the internet. |
 | anything else | A Markdown answer in the turn's language that echoes the question, with bold, italics, a list, an https link, inline code and a table with code references and right-aligned numbers (to try the narrow-widget scroll). |
 
