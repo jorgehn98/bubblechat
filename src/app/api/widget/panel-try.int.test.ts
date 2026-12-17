@@ -14,6 +14,7 @@ import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import { GET as configGet } from "./config/route";
 import { GET as historyGet } from "./history/route";
+import { POST as persistencePost } from "./persistence/route";
 import { POST as sessionPost } from "./session/route";
 import { admin, answerWith, freshIp, ORIGIN, readBody, seed, startFakeModel, widgetRequest, type FakeModel, type Seeded } from "./_lib/test-kit";
 import { POST as turnPost } from "./turn/route";
@@ -89,6 +90,8 @@ const history = (token: string, from: From = {}) =>
   historyGet(widgetRequest("GET", "history", { origin: originOf(from), ip: from.ip ?? freshIp(), headers: headersOf(from), token }));
 const turn = (token: string, text: string, from: From = {}) =>
   turnPost(widgetRequest("POST", "turn", { origin: originOf(from), ip: from.ip ?? freshIp(), headers: headersOf(from), token, body: { text, language: "es" } }));
+const persistence = (token: string, body: unknown, from: From = {}) =>
+  persistencePost(widgetRequest("POST", "persistence", { origin: originOf(from), ip: from.ip ?? freshIp(), headers: headersOf(from), token, body }));
 
 async function tokenOf(response: Response): Promise<string> {
   expect(response.status).toBe(200);
@@ -147,7 +150,7 @@ describe("the panel's origin", () => {
     expect(await testFlags(seeded.appearanceId)).toEqual([true, true, false]);
   });
 
-  it("never offers conversation persistence, and test sessions keep the 24-hour token, even when the appearance enables it", async () => {
+  it("never offers conversation persistence, refuses to extend a test session and keeps its 24-hour token", async () => {
     const seeded = await seed();
     await updateAppearance(admin, seeded.appearanceId, { conversationPersistence: true });
     const cookie = signedIn(admin);
@@ -155,10 +158,20 @@ describe("the panel's origin", () => {
     expect(configured).not.toHaveProperty("conversationPersistence");
     const before = Date.now();
     const response = await session(seeded.appearanceId, { cookie });
-    const { expiresAt } = (await response.json()) as { expiresAt: string };
+    const { token, expiresAt } = (await response.json()) as { token: string; expiresAt: string };
     const span = new Date(expiresAt).getTime() - before;
     expect(span).toBeGreaterThan(24 * 3_600_000 - 5_000);
     expect(span).toBeLessThan(24 * 3_600_000 + 5_000);
+
+    const panelTry = await persistence(token, { remember: true }, { cookie });
+    expect(panelTry.status).toBe(403);
+    expect(await panelTry.json()).toEqual({ error: { code: "forbidden" } });
+    expect(panelTry.headers.get("access-control-allow-origin")).toBe(PANEL);
+    const fromSite = await persistence(token, { remember: true }, { origin: ORIGIN, site: "cross-site" });
+    expect(fromSite.status).toBe(401);
+    expect(await fromSite.json()).toEqual({ error: { code: "unauthorized" } });
+    const [row] = await rows<{ expires_at: string }>(sql`select expires_at from cnv_conversations where appearance_id = ${seeded.appearanceId}`);
+    expect(new Date(row!.expires_at).toISOString()).toBe(expiresAt);
   });
 
   it("takes the panel's Origin without Sec-Fetch-Site (an old browser, a client that is not one) as the panel's: the session decides", async () => {

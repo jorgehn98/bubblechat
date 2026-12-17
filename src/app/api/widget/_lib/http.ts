@@ -2,12 +2,13 @@ import type { PublicStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 
 // Mirrors ApiErrorCode of widget/src/api/types.ts (tests/unit/public-config-contract.test.ts compares them).
-export type ErrorCode = "origin_denied" | "not_found" | "unauthorized" | "not_active" | "rate_limited" | "invalid" | "internal";
+export type ErrorCode = "origin_denied" | "forbidden" | "not_found" | "unauthorized" | "not_active" | "rate_limited" | "invalid" | "internal";
 
 const STATUS: Record<ErrorCode, number> = {
   invalid: 400,
   unauthorized: 401,
   origin_denied: 403,
+  forbidden: 403,
   not_found: 404,
   not_active: 409,
   rate_limited: 429,

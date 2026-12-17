@@ -1,4 +1,4 @@
-import { brandFor, conversationPersistenceOf } from "@/cores/appearances";
+import { brandFor } from "@/cores/appearances";
 import { admitRead, admitSession, openSession } from "@/cores/conversations";
 import { publicStatus } from "@/cores/publication";
 import { clientIp } from "@/platform/http";
@@ -41,11 +41,7 @@ export function POST(request: Request): Promise<Response> {
     const admission = await admitSession({ ip, clientId, botId });
     if (!admission.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: admission.retryAfterSeconds });
 
-    // Test sessions and appearances without persistence keep the 24-hour token; persistent ones get 30 days
-    // (720 hours, within openSession's 744-hour maximum).
-    const persistence = test ? null : await conversationPersistenceOf(granted.appearanceId);
-    const ttlHours = persistence === null ? 24 : persistence.days * 24;
-    const session = await openSession({ clientId, botId, appearanceId: granted.appearanceId, language: brand.language, test, ttlHours });
+    const session = await openSession({ clientId, botId, appearanceId: granted.appearanceId, language: brand.language, test });
     return json({ token: session.token, expiresAt: session.expiresAt.toISOString(), status }, { cors: origin });
   });
 }

@@ -17,6 +17,7 @@ import {
   history,
   InvalidMessageError,
   openSession,
+  setSessionExpiry,
 } from "./index";
 import { cnvBotSettings, cnvConversations, cnvMessages } from "./schema";
 
@@ -89,14 +90,6 @@ describe("openSession", () => {
     expect(session.expiresAt.getTime() - (row?.createdAt.getTime() ?? 0)).toBe(24 * 3_600_000);
   });
 
-  it("honours the requested ttlHours, such as 30 days for an appearance with conversation persistence", async () => {
-    const ids = { clientId: await newClient(), botId: `bot_${++seq}`, appearanceId: `app_${seq}` };
-    const session = await openSession({ ...ids, language: "es", ttlHours: 720 }, db);
-    const row = await conversationRow(session.conversationId);
-    expect(session.expiresAt.getTime() - (row?.createdAt.getTime() ?? 0)).toBe(720 * 3_600_000);
-    expect(row?.expiresAt.getTime()).toBe(session.expiresAt.getTime());
-  });
-
   it("issues a different token for every session", async () => {
     const [a, b] = [await open(), await open()];
     expect(a.token).not.toBe(b.token);
@@ -107,12 +100,44 @@ describe("openSession", () => {
     ["a language that is not a tag", { language: "Español" }],
     ["a free-text client id", { clientId: "Ana García" }],
     ["an identifier that is not a client id", { clientId: "cli_x" }],
-    ["a ttl of zero hours", { ttlHours: 0 }],
-    ["a ttl over the maximum", { ttlHours: 745 }],
   ])("rejects %s", async (_, change) => {
     await expect(openSession({ clientId: randomUUID(), botId: "bot_x", appearanceId: "app_x", language: "es", ...change }, db)).rejects.toThrow(
       InvalidRecordError,
     );
+  });
+});
+
+describe("setSessionExpiry", () => {
+  it("sets a fixed expiry from created_at: 30 days on, 24 hours off, and repeating never slides it", async () => {
+    const session = await open();
+    const createdAt = (await conversationRow(session.conversationId))!.createdAt.getTime();
+
+    const extended = await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db);
+    expect(extended?.getTime()).toBe(createdAt + 720 * 3_600_000);
+    expect((await authenticate({ token: session.token }, db))?.expiresAt.getTime()).toBe(extended?.getTime());
+    expect((await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db))?.getTime()).toBe(extended?.getTime());
+
+    const shortened = await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 24 }, db);
+    expect(shortened?.getTime()).toBe(createdAt + 24 * 3_600_000);
+    expect((await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db))?.getTime()).toBe(extended?.getTime());
+  });
+
+  it("expires the session at once when shortening puts the 24-hour expiry in the past", async () => {
+    const session = await open();
+    await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db);
+    await db.update(cnvConversations).set({ createdAt: sql`now() - interval '25 hours'` }).where(eq(cnvConversations.id, session.conversationId));
+
+    const shortened = await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 24 }, db);
+    expect(shortened?.getTime()).toBeLessThan(Date.now());
+    expect(await authenticate({ token: session.token }, db)).toBeNull();
+  });
+
+  it("returns null for an unknown or malformed conversation and rejects a ttl outside 1..744 hours", async () => {
+    const session = await open();
+    expect(await setSessionExpiry({ conversationId: randomUUID(), ttlHours: 24 }, db)).toBeNull();
+    expect(await setSessionExpiry({ conversationId: "not-a-uuid", ttlHours: 24 }, db)).toBeNull();
+    await expect(setSessionExpiry({ conversationId: session.conversationId, ttlHours: 0 }, db)).rejects.toThrow(InvalidRecordError);
+    await expect(setSessionExpiry({ conversationId: session.conversationId, ttlHours: 745 }, db)).rejects.toThrow(InvalidRecordError);
   });
 });
 

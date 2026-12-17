@@ -1,6 +1,6 @@
 # Widget API
 
-The embeddable widget (`/widget.js`) talks to its BubbleChat instance through four JSON endpoints under `/api/widget/`. This page is the contract for people embedding the widget and for anyone implementing the server side. The TypeScript types live in [`widget/src/api/types.ts`](../widget/src/api/types.ts); this document mirrors them. Changes to the contract go through the project coordinator.
+The embeddable widget (`/widget.js`) talks to its BubbleChat instance through five JSON endpoints under `/api/widget/`. This page is the contract for people embedding the widget and for anyone implementing the server side. The TypeScript types live in [`widget/src/api/types.ts`](../widget/src/api/types.ts); this document mirrors them. Changes to the contract go through the project coordinator.
 
 ## Embedding
 
@@ -50,6 +50,7 @@ type ApiErrorBody = {
 | `invalid` | 400 | Malformed body or parameters, or turn text empty or longer than 2000 characters (JavaScript `.length`, UTF-16 code units, after `trim()`). |
 | `unauthorized` | 401 | Bearer token missing, unknown, expired or issued for another appearance. |
 | `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. |
+| `forbidden` | 403 | The authenticated operation is not allowed for this session or appearance (for example, asking to extend persistence for a test session or an appearance without the option). |
 | `not_found` | 404 | Unknown route, or a resource behind a valid token. |
 | `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
 | `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
@@ -114,7 +115,19 @@ type SessionRequest = { appearanceId: string; language: string };
 type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
 ```
 
-`token` is opaque and `expiresAt` is an ISO 8601 timestamp. It is 24 hours after opening, or 30 days when the appearance's `conversationPersistence` is present; test sessions from the panel's Try view stay at 24 hours. When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+`token` is opaque and `expiresAt` is an ISO 8601 timestamp. It is always 24 hours after opening, even when the appearance enables conversation persistence; extending it is a separate, visitor-initiated operation (`POST /api/widget/persistence`). When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+
+### `POST /api/widget/persistence`
+
+Header `Authorization: Bearer <token>`. Asks the server to change the session lifetime after the visitor's opt-in gesture; it is the only way a session becomes 30 days. The control is shown by the widget only when `config.conversationPersistence` is present (never in the panel's Try view).
+
+```ts
+type PersistenceRequest = { remember: boolean };
+type PersistenceResponse = { expiresAt: string }; // ISO 8601
+```
+
+- `remember: true` sets `expiresAt` to 30 days from the conversation's start (`created_at + 30 days`); `remember: false` shortens it back to the normal 24 hours from the conversation's start (`created_at + 24 hours`). It is fixed, never sliding: repeating the call, or unticking and ticking again, rewrites the same fixed instant and never extends it. When shortening puts the 24-hour expiry in the past, the session expires immediately and later authenticated calls get `401`; the operation itself still answers `200` with that past `expiresAt`.
+- Only an authenticated visitor session of an appearance with `conversationPersistence` is accepted (`403 forbidden` with CORS for a test session or an appearance without the option). A missing, invalid, expired or foreign token, an origin the session's appearance does not authorize, or a test token used from a site gets `401 unauthorized` with CORS; an unauthorized `Origin` gets `403 origin_denied` without CORS. Request bodies are limited to 16 KB and `remember` must be a boolean (`400 invalid`). The request counts towards the per-IP cheap-read budget like the other widget routes.
 
 ### `GET /api/widget/history`
 

@@ -38,7 +38,7 @@ export {
   type ToolUse,
 } from "./internal/counts";
 export { countToolCalls, recordToolCall } from "./internal/tool-calls";
-export { authenticate, holdConversation, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
+export { authenticate, holdConversation, openSession, setSessionExpiry, type OpenedSession, type SessionInfo } from "./internal/session";
 export {
   erasePerson,
   exportPerson,

@@ -26,8 +26,12 @@ const openSchema = z.strictObject({
   appearanceId: idSchema,
   language: languageSchema,
   test: z.boolean().default(false),
-  /** Session lifetime in hours (CNV-D2): 24 by default, 720 for an appearance with conversation persistence. */
-  ttlHours: z.number().int().min(1).max(744).default(24),
+});
+
+const expirySchema = z.strictObject({
+  conversationId: z.string(),
+  /** Fixed lifetime from the conversation's start: 24 normal, 30 days when the visitor opts into persistence (max 744 h). */
+  ttlHours: z.number().int().min(1).max(744),
 });
 
 const authenticateSchema = z.strictObject({
@@ -72,25 +76,49 @@ export async function holdConversation(tx: Executor, conversationId: string): Pr
 }
 
 /**
- * Opens a widget session and its conversation, valid for 24 hours from now by default
- * (not sliding); an appearance with conversation persistence asks for 30 days (CNV-D2, APP-D18).
- * Call it only when the visitor opens the chat: nothing is created before that (the widget API
- * route enforces it). `test` marks the conversation of the panel's «Probar» view (CNV-D18).
+ * Opens a widget session and its conversation, valid for 24 hours from now (not sliding).
+ * Every session starts with 24 hours, even when the appearance allows conversation persistence;
+ * the widget asks to extend it to 30 days only after the visitor opts in, with `setSessionExpiry`
+ * (CNV-D2, CNV-D20, APP-D18). Call it only when the visitor opens the chat: nothing is created
+ * before that (the widget API route enforces it). `test` marks the conversation of the panel's
+ * «Probar» view (CNV-D18).
  */
 export async function openSession(
-  input: { clientId: string; botId: string; appearanceId: string; language: string; test?: boolean; ttlHours?: number },
+  input: { clientId: string; botId: string; appearanceId: string; language: string; test?: boolean },
   db?: Db,
 ): Promise<OpenedSession> {
-  const { ttlHours, ...session } = parseRecord(openSchema, input, "session");
+  const session = parseRecord(openSchema, input, "session");
   const token = randomBytes(32).toString("base64url");
   const [row] = await guarded(() =>
     (db ?? getDb())
       .insert(cnvConversations)
-      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + make_interval(hours => ${ttlHours}::int)` })
+      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + interval '24 hours'` })
       .returning({ conversationId: cnvConversations.id, expiresAt: cnvConversations.expiresAt }),
   );
   if (!row) throw new Error("Session insert returned no row");
   return { token, ...row };
+}
+
+/**
+ * Sets a conversation's session expiry to a fixed lifetime from its creation (created_at + ttlHours),
+ * never sliding and never bounded by the current expiry: repeating or toggling rewrites the same fixed
+ * instant, and shortening below now makes the session expire at once (CNV-D20). Returns the stored
+ * expiry, or null for a malformed or unknown conversation id.
+ */
+export async function setSessionExpiry(
+  input: { conversationId: string; ttlHours: number },
+  db?: Db,
+): Promise<Date | null> {
+  const parsed = parseRecord(expirySchema, input, "session expiry");
+  if (!isUuid(parsed.conversationId)) return null;
+  const [row] = await guarded(() =>
+    (db ?? getDb())
+      .update(cnvConversations)
+      .set({ expiresAt: sql`${cnvConversations.createdAt} + make_interval(hours => ${parsed.ttlHours}::int)` })
+      .where(eq(cnvConversations.id, parsed.conversationId))
+      .returning({ expiresAt: cnvConversations.expiresAt }),
+  );
+  return row?.expiresAt ?? null;
 }
 
 /**
