@@ -1,11 +1,12 @@
 import { CATALOGUE_LIMITS, ImportFileError, type IngestCatalogueInput } from "@/cores/catalogue";
-import { beginIngest, ingestCatalogue, type IngestSession } from "@/cores/ingest";
+import { beginIngest, ingestCatalogue, IngestUnauthorizedError, type IngestSession } from "@/cores/ingest";
 import { safeErrorCode } from "@/platform/db";
 import { ConflictError, InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 
 import { json, methodNotAllowed } from "../../_lib/http";
 import {
   BODY_DEADLINE_MS,
+  declaredContentLength,
   InvalidMultipart,
   readMultipart,
   UploadTimeout,
@@ -25,7 +26,7 @@ const invalidBody = (fields: Record<string, string>) => json(400, { error: "inva
 type Parsed = { ok: true; value: IngestCatalogueInput } | { ok: false; fields: Record<string, string> };
 
 function parseMultipart(form: FormData): Parsed {
-  const fields: Record<string, string> = {};
+  const fields = Object.create(null) as Record<string, string>;
   const allowed = new Set(["botId", "file", "refColumn"]);
   for (const key of form.keys()) {
     if (!allowed.has(key)) fields[key] = "unknown";
@@ -59,6 +60,7 @@ function readFailure(error: unknown): Response | null {
 }
 
 function commandFailure(error: unknown): Response | null {
+  if (error instanceof IngestUnauthorizedError) return json(401, { error: "unauthorized" }, { "WWW-Authenticate": "Bearer" });
   if (error instanceof ImportFileError) {
     if (error.code === "too_large") return json(413, { error: "too_large" });
     return json(422, { error: error.code, ...(error.line > 0 ? { line: error.line } : {}) });
@@ -95,8 +97,8 @@ async function answer(request: Request): Promise<Response> {
   const session = started.session;
   const contentType = request.headers.get("content-type") ?? "";
   if (!/^multipart\/form-data(?:\s*;|$)/i.test(contentType)) return invalidBody({ input: "invalid" });
-  const declared = request.headers.get("content-length");
-  if (declared !== null && /^\d{1,15}$/.test(declared) && Number(declared) > MAX_MULTIPART_BYTES) return json(413, { error: "too_large" });
+  const declared = declaredContentLength(request);
+  if (declared !== null && declared > MAX_MULTIPART_BYTES) return json(413, { error: "too_large" });
 
   const release = uploadSlots.tryAcquire(`ingest:${session.keyId}`);
   if (release === null) return json(409, { error: "catalogue_busy" });

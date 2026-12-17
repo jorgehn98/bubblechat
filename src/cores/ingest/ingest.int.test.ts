@@ -3,17 +3,20 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
+import { createBot } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ConflictError, ForbiddenError, NotFoundError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
 
-import { beginIngest, createIngestKey, ingestKeyStatus, regenerateIngestKey, revokeIngestKey } from ".";
+import { beginIngest, createIngestKey, ingestDocument, ingestKeyStatus, IngestUnauthorizedError, regenerateIngestKey, revokeIngestKey } from ".";
+import { endpointOf, noteUse } from "./keys";
 import { resetIngestLimits } from "./session";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 const tag = () => randomUUID().slice(0, 8);
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await getDb().execute<T>(query))];
+const docs = (botId: string) => rows(sql`select 1 from kno_documents where bot_id = ${botId}`);
 
 beforeAll(() => runMigrations(inject("testDatabaseUrl")));
 beforeEach(() => resetIngestLimits());
@@ -142,6 +145,58 @@ describe("beginIngest", () => {
     expect(events[0]).toMatchObject({ level: "warn", clientId, subjectType: "ingest_key", data: {} });
     // Another client's key has its own window.
     expect((await beginIngest({ key: (await newClient()).key })).kind).toBe("ok");
+  });
+
+  it("rechecks the session just before writing: revoked, regenerated or archived gives unauthorized and stores nothing", async () => {
+    const setup = async () => {
+      const { clientId, key } = await newClient();
+      const botId = (await createBot(admin, { clientId, name: "Bot", systemPrompt: "p", model: "openai/gpt-5.5" })).id;
+      const started = await beginIngest({ key });
+      if (started.kind !== "ok") throw new Error("expected an active session");
+      return { clientId, botId, session: started.session };
+    };
+    const revoked = await setup();
+    await revokeIngestKey(admin, revoked.clientId);
+    await expect(ingestDocument(revoked.session, { botId: revoked.botId, name: "FAQ", text: "Should not be stored." })).rejects.toThrow(
+      IngestUnauthorizedError,
+    );
+    expect(await docs(revoked.botId)).toHaveLength(0);
+
+    const rotated = await setup();
+    await regenerateIngestKey(admin, rotated.clientId);
+    await expect(ingestDocument(rotated.session, { botId: rotated.botId, name: "FAQ", text: "Should not be stored." })).rejects.toThrow(
+      IngestUnauthorizedError,
+    );
+    expect(await docs(rotated.botId)).toHaveLength(0);
+
+    const archived = await setup();
+    await archiveClient(admin, archived.clientId);
+    await expect(ingestDocument(archived.session, { botId: archived.botId, name: "FAQ", text: "Should not be stored." })).rejects.toThrow(
+      IngestUnauthorizedError,
+    );
+    expect(await docs(archived.botId)).toHaveLength(0);
+  });
+
+  it("notes use only for the authenticated hash and an active row", async () => {
+    const { clientId, key } = await newClient();
+    const first = await endpointOf(key);
+    if (!first) throw new Error("missing endpoint");
+    await noteUse(first.id, first.keyHash);
+    expect((await statusOf(clientId))?.lastUsedAt).toBeInstanceOf(Date);
+
+    const { key: second } = await regenerateIngestKey(admin, clientId);
+    expect((await statusOf(clientId))?.lastUsedAt).toBeNull();
+    await noteUse(first.id, first.keyHash);
+    expect((await statusOf(clientId))?.lastUsedAt).toBeNull();
+    const next = await endpointOf(second);
+    if (!next) throw new Error("missing endpoint");
+    await noteUse(next.id, next.keyHash);
+    expect((await statusOf(clientId))?.lastUsedAt).toBeInstanceOf(Date);
+
+    await getDb().execute(sql`update ing_endpoints set last_used_at = null where client_id = ${clientId}`);
+    await revokeIngestKey(admin, clientId);
+    await noteUse(next.id, next.keyHash);
+    expect((await statusOf(clientId))?.lastUsedAt).toBeNull();
   });
 
   it("notes the last use at most once a minute", async () => {

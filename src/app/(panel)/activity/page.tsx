@@ -117,7 +117,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
       ...(changes?.page.items ?? []).filter((entry) => entry.actor.type !== "system").map((entry) => entry.actor.id),
       ...(query.actor === undefined ? [] : [query.actor]),
     ]),
-    // userNames refuses an id longer than a uuid; only uuids name a user anyway (a system actor's id is a word).
+    // userNames refuses an id longer than a uuid. System actors are left out above; their ids may be a word
+    // or a uuid (a system actor records an ingest key id).
   ].filter(isUuid);
   // The title and source of the page's alerts, in one read; the log itself holds only their ids.
   const alertIds = [

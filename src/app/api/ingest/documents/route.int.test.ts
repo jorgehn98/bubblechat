@@ -6,9 +6,9 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { createBot } from "@/cores/bots";
-import { createClient } from "@/cores/clients";
+import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { createIngestKey, revokeIngestKey } from "@/cores/ingest";
-import { addFile } from "@/cores/knowledge";
+import { addFile, extractQueued } from "@/cores/knowledge";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 import type * as Jobs from "@/platform/jobs";
@@ -273,6 +273,216 @@ describe("POST /api/ingest/documents", () => {
              count(*) filter (where created_by_key = ${keyId})::int as key
       from kno_documents where bot_id = ${botId} and status = 'queued'`);
     expect(queued).toEqual([{ panel: 1, key: 20 }]);
+  });
+
+  it("extracts a queued PDF using its stored type even when the visible name has no extension or another one", async () => {
+    const { botId, key } = await newKey();
+    const noExtension = await sendMultipart({ botId, name: "Manual de uso" }, pdf(), { key });
+    expect(noExtension.status).toBe(202);
+    const { id: firstId } = (await noExtension.json()) as { id: string };
+    await extractQueued({ documentId: firstId });
+    const first = (await docsOf(botId)).find((doc) => doc.id === firstId);
+    expect(first).toMatchObject({ status: "processing", type: "pdf", name: "Manual de uso" });
+    expect(first?.text.length).toBeGreaterThan(100);
+
+    const otherExtension = await sendMultipart({ botId, name: "Manual.txt" }, pdf("manual.pdf"), { key });
+    expect(otherExtension.status).toBe(202);
+    const { id: secondId } = (await otherExtension.json()) as { id: string };
+    await extractQueued({ documentId: secondId });
+    const second = (await docsOf(botId)).find((doc) => doc.id === secondId);
+    expect(second).toMatchObject({ status: "processing", type: "pdf", name: "Manual.txt" });
+    expect(second?.text.length).toBeGreaterThan(100);
+  });
+
+  it("takes the key's upload slot for JSON too and refuses with 409 without reading the body", async () => {
+    const { key, keyId } = await newKey();
+    const held = userUploads.tryAcquire(`ingest:${keyId}`);
+    expect(held).not.toBeNull();
+    let read = false;
+    const fake = {
+      headers: new Headers({ authorization: `Bearer ${key}`, "content-type": "application/json", "content-length": "10" }),
+      get body() {
+        read = true;
+        return null;
+      },
+    } as unknown as Request;
+    try {
+      const refused = await POST(fake);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "extraction_busy" });
+      expect(read).toBe(false);
+    } finally {
+      held?.();
+    }
+  });
+
+  it("waits for a shared reception turn before reading a JSON body", async () => {
+    const { botId, key, keyId } = await newKey();
+    const t1 = await readTurns.take();
+    const t2 = await readTurns.take();
+    let settled = false;
+    const pending = sendJson({ botId, name: "FAQ", text: "Waits for a reception turn before reading." }, { key }).then((response) => {
+      settled = true;
+      return response;
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(settled).toBe(false);
+      t1();
+      const response = await pending;
+      expect(response.status).toBe(202);
+    } finally {
+      t1();
+      t2();
+    }
+    const place = userUploads.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+  });
+
+  it("cancels a streamed JSON body over 2 MiB without Content-Length, with 413, and frees its slot and turn", async () => {
+    const { key, keyId } = await newKey();
+    let cancelled = false;
+    const chunk = new Uint8Array(512 * 1024).fill(0x61);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 10) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const response = await POST(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too_large" });
+    expect(cancelled).toBe(true);
+    const place = userUploads.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+    const turns = await Promise.all([readTurns.take(), readTurns.take()]);
+    for (const release of turns) release();
+  });
+
+  it("cancels a streamed multipart body over 20 MiB + 64 KiB without Content-Length, with 413, and frees its slot and turn", async () => {
+    const { key, keyId } = await newKey();
+    let cancelled = false;
+    const chunk = new Uint8Array(1024 * 1024).fill(0x61);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 25) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const response = await POST(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "multipart/form-data; boundary=x" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too_large" });
+    expect(cancelled).toBe(true);
+    const place = userUploads.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+    const turns = await Promise.all([readTurns.take(), readTurns.take()]);
+    for (const release of turns) release();
+  });
+
+  it("answers 413 to a 16-digit declared Content-Length before reserving a slot or reading the body", async () => {
+    const { key, keyId } = await newKey();
+    let read = false;
+    const fake = {
+      headers: new Headers({ authorization: `Bearer ${key}`, "content-type": "application/json", "content-length": "9999999999999999" }),
+      get body() {
+        read = true;
+        return null;
+      },
+    } as unknown as Request;
+    const response = await POST(fake);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too_large" });
+    expect(read).toBe(false);
+    const place = userUploads.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+  });
+
+  it("limits 120 requests a minute per key through the route with Retry-After", async () => {
+    const { key } = await newKey();
+    for (let i = 0; i < 120; i++) expect((await sendJson({}, { key })).status).toBe(400);
+    const refused = await sendJson({}, { key });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(refused.headers.get("cache-control")).toBe("no-store");
+    expect(await refused.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("refuses the key over HTTP while the client is archived and accepts it again after restoring", async () => {
+    const { clientId, botId, key } = await newKey();
+    await archiveClient(admin, clientId);
+    const refused = await sendJson({ botId, name: "FAQ", text: "Refused while archived." }, { key });
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toEqual({ error: "unauthorized" });
+    await restoreClient(admin, clientId);
+    expect((await sendJson({ botId, name: "FAQ", text: "Accepted after restoring." }, { key })).status).toBe(202);
+  });
+
+  it("rechecks the key after reading the body and answers 401 if it was revoked meanwhile", async () => {
+    const { clientId, botId, key } = await newKey();
+    const payload = new TextEncoder().encode(JSON.stringify({ botId, name: "FAQ", text: "Body read before the revocation." }));
+    let revoked = false;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (revoked) return;
+        revoked = true;
+        await revokeIngestKey(admin, clientId);
+        controller.enqueue(payload);
+        controller.close();
+      },
+    });
+    const response = await POST(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+    expect(await docsOf(botId)).toEqual([]);
+  });
+
+  it("maps an invalid file name to fields.file and ignores a __proto__ body key safely", async () => {
+    const { botId, key } = await newKey();
+    const longName = await sendMultipart({ botId }, new File(["x"], `${"a".repeat(201)}.txt`, { type: "text/plain" }), { key });
+    expect(longName.status).toBe(400);
+    expect(await longName.json()).toEqual({ error: "invalid_body", fields: { file: "too_long" } });
+    const proto = await sendJson(null, {
+      key,
+      raw: `{"botId":"${botId}","name":"FAQ","text":"x","__proto__":"polluted"}`,
+    });
+    expect(proto.status).toBe(400);
+    const body = (await proto.json()) as { error: string; fields: Record<string, string> };
+    expect(body.error).toBe("invalid_body");
+    expect(Object.getOwnPropertyDescriptor(body.fields, "__proto__")?.value).toBe("unknown");
   });
 
   it("answers 405 with Allow: POST to other methods, uncached and without CORS", async () => {
