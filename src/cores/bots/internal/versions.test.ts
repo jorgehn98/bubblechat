@@ -44,7 +44,11 @@ describe("bots: agent configuration snapshots", () => {
   });
 
   it("accepts a complete canonical snapshot of the current schema version and preserves its values", () => {
-    expect(parseAgentSnapshot(AGENT_SNAPSHOT_VERSION, settings)).toEqual(settings);
+    const parsed = parseAgentSnapshot(AGENT_SNAPSHOT_VERSION, settings);
+    expect(parsed).toEqual(settings);
+    expect(Object.keys(parsed)).toEqual([...AGENT_CONFIG_FIELDS]);
+    const reversed = Object.fromEntries(Object.entries(settings).toReversed());
+    expect(parseAgentSnapshot(AGENT_SNAPSHOT_VERSION, reversed)).toEqual(settings);
     expect(parseAgentSnapshot(AGENT_SNAPSHOT_VERSION, { ...settings, fallbackModels: [], maxSteps: null, provider: null, providerOnly: false, imageHosts: [] })).toMatchObject({
       fallbackModels: [],
       maxSteps: null,
@@ -60,6 +64,8 @@ describe("bots: agent configuration snapshots", () => {
     expect(() => parseAgentSnapshot(1, { ...settings, extra: true })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, zdr: "no" })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: "" })).toThrow(InvalidInputError);
+    expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: "   " })).toThrow(InvalidInputError);
+    expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: " padded prompt " })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: "x".repeat(200_001) })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, maxOutputTokens: 99 })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, maxSteps: 101 })).toThrow(InvalidInputError);

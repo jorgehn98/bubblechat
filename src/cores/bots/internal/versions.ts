@@ -8,6 +8,7 @@ import { assertAdmin, isUuid, InvalidInputError, NotFoundError, parseInput, type
 
 import type { AgentSettings } from "./types";
 import { botBots, botAgentVersions } from "../schema";
+import { agentColumns } from "./columns";
 import {
   AGENT_CONFIG_FIELDS,
   AGENT_SNAPSHOT_VERSION,
@@ -45,25 +46,6 @@ export interface AgentVersionInput {
   restoredFrom?: number | null;
 }
 
-/** The same column selection as bots.ts: this internal module cannot import bots.ts at runtime without a cycle. */
-const agentColumns = {
-  systemPrompt: botBots.systemPrompt,
-  model: botBots.model,
-  fallbackModels: botBots.fallbackModels,
-  zdr: botBots.zdr,
-  reasoningEffort: botBots.reasoningEffort,
-  maxOutputTokens: botBots.maxOutputTokens,
-  turnTimeoutSeconds: botBots.turnTimeoutSeconds,
-  toolTimeoutSeconds: botBots.toolTimeoutSeconds,
-  maxSteps: botBots.maxSteps,
-  maxToolCalls: botBots.maxToolCalls,
-  historyMessages: botBots.historyMessages,
-  mcpConcurrentCalls: botBots.mcpConcurrentCalls,
-  provider: botBots.provider,
-  providerOnly: botBots.providerOnly,
-  imageHosts: botBots.imageHosts,
-};
-
 /** Saves a complete snapshot in the transaction that changed the bot (BOT-D16). */
 export async function recordAgentVersion(tx: Executor, input: AgentVersionInput): Promise<void> {
   await tx.insert(botAgentVersions).values({
@@ -81,7 +63,7 @@ export async function recordAgentVersion(tx: Executor, input: AgentVersionInput)
 const listSchema = z.strictObject({
   botId: z.string().max(128),
   cursor: z.string().max(512).optional(),
-  limit: pageLimitSchema,
+  limit: pageLimitSchema.optional().default(25),
 });
 
 export type ListAgentVersionsInput = z.input<typeof listSchema>;
@@ -114,36 +96,41 @@ export async function listAgentVersions(scope: Scope, input: ListAgentVersionsIn
   assertAdmin(scope);
   const { botId, cursor, limit } = parseInput(listSchema, input);
   if (!isUuid(botId)) return { items: [], nextCursor: null, total: 0 };
-  const db = getDb();
-  const [currentRows, [totalRow]] = await Promise.all([
-    db.select(agentColumns).from(botBots).where(eq(botBots.id, botId)),
-    db.select({ total: count() }).from(botAgentVersions).where(eq(botAgentVersions.botId, botId)),
-  ]);
-  const current = currentRows[0];
-  const matchesCurrent = current
-    ? sql<boolean>`${botAgentVersions.settings} = ${JSON.stringify(current)}::jsonb`
-    : sql<boolean>`false`;
   const filter = eq(botAgentVersions.botId, botId);
-  const rows = await db
-    .select({
-      id: botAgentVersions.id,
-      createdAt: botAgentVersions.createdAt,
-      actorType: botAgentVersions.actorType,
-      actorId: botAgentVersions.actorId,
-      origin: botAgentVersions.origin,
-      restoredFrom: botAgentVersions.restoredFrom,
-      changedFields: botAgentVersions.changedFields,
-      matchesCurrent,
-      cursorAt: cursorAt(botAgentVersions.createdAt),
-    })
-    .from(botAgentVersions)
-    .where(and(filter, afterCursor(botAgentVersions.createdAt, botAgentVersions.id, cursor, botId, isNumericId)))
-    .orderBy(desc(botAgentVersions.createdAt), desc(botAgentVersions.id))
-    .limit(limit + 1);
+  const snapshot = await getDb().transaction(
+    async (tx) => {
+      const [currentRows, [totalRow]] = await Promise.all([
+        tx.select(agentColumns).from(botBots).where(eq(botBots.id, botId)),
+        tx.select({ total: count() }).from(botAgentVersions).where(filter),
+      ]);
+      const current: AgentSettings | undefined = currentRows[0];
+      const matchesCurrent = current
+        ? sql<boolean>`${botAgentVersions.settings} = ${JSON.stringify(current)}::jsonb`
+        : sql<boolean>`false`;
+      const rows = await tx
+        .select({
+          id: botAgentVersions.id,
+          createdAt: botAgentVersions.createdAt,
+          actorType: botAgentVersions.actorType,
+          actorId: botAgentVersions.actorId,
+          origin: botAgentVersions.origin,
+          restoredFrom: botAgentVersions.restoredFrom,
+          changedFields: botAgentVersions.changedFields,
+          matchesCurrent,
+          cursorAt: cursorAt(botAgentVersions.createdAt),
+        })
+        .from(botAgentVersions)
+        .where(and(filter, afterCursor(botAgentVersions.createdAt, botAgentVersions.id, cursor, botId, isNumericId)))
+        .orderBy(desc(botAgentVersions.createdAt), desc(botAgentVersions.id))
+        .limit(limit + 1);
+      return { rows, total: totalRow?.total ?? 0 };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
   return toPage(
-    rows,
+    snapshot.rows,
     limit,
-    totalRow?.total ?? 0,
+    snapshot.total,
     ({ cursorAt: _cursor, ...row }) => summaryFromRow(row),
     botId,
   );
@@ -186,6 +173,7 @@ export async function getAgentVersion(scope: Scope, botId: string, versionId: st
     db.select(agentColumns).from(botBots).where(eq(botBots.id, botId)),
   ]);
   if (!row || !current) return null;
+  const currentSettings: AgentSettings = current;
   let settings: AgentSettings;
   try {
     settings = parseAgentSnapshot(row.schemaVersion, row.settings);
@@ -194,7 +182,7 @@ export async function getAgentVersion(scope: Scope, botId: string, versionId: st
     throw error;
   }
   return {
-    ...summaryFromRow({ ...row, matchesCurrent: sameSettings(settings, current) }),
+    ...summaryFromRow({ ...row, matchesCurrent: sameSettings(settings, currentSettings) }),
     settings,
   };
 }
@@ -225,23 +213,8 @@ export async function restoreAgentVersion(scope: Scope, botId: string, versionId
       .where(and(eq(botAgentVersions.id, id), eq(botAgentVersions.botId, botId)));
     if (!version) throw new NotFoundError();
     const restored = parseAgentSnapshot(version.schemaVersion, version.settings);
-    const current: AgentSettings = {
-      systemPrompt: bot.systemPrompt,
-      model: bot.model,
-      fallbackModels: bot.fallbackModels,
-      zdr: bot.zdr,
-      reasoningEffort: bot.reasoningEffort,
-      maxOutputTokens: bot.maxOutputTokens,
-      turnTimeoutSeconds: bot.turnTimeoutSeconds,
-      toolTimeoutSeconds: bot.toolTimeoutSeconds,
-      maxSteps: bot.maxSteps,
-      maxToolCalls: bot.maxToolCalls,
-      historyMessages: bot.historyMessages,
-      mcpConcurrentCalls: bot.mcpConcurrentCalls,
-      provider: bot.provider,
-      providerOnly: bot.providerOnly,
-      imageHosts: bot.imageHosts,
-    };
+    const { id: _botId, clientId: _clientId, ...botSettings } = bot;
+    const current: AgentSettings = botSettings;
     const changed = AGENT_CONFIG_FIELDS.filter(
       (field) => JSON.stringify(restored[field]) !== JSON.stringify(current[field]),
     );

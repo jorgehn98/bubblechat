@@ -95,7 +95,12 @@ export type AgentConfigField = (typeof AGENT_CONFIG_FIELDS)[number];
 /** The snapshot schema version written by this build (BOT-D16). */
 export const AGENT_SNAPSHOT_VERSION = 1;
 
-const promptSnapshotSchema = z.string().min(1, "required").max(MAX_PROMPT_CHARS, "too_long");
+const promptSnapshotSchema = z
+  .string()
+  .min(1, "required")
+  .max(MAX_PROMPT_CHARS, "too_long")
+  .refine((value) => value.trim().length > 0, "required")
+  .refine((value) => value === value.trim(), "invalid");
 const modelSnapshotSchema = z.string().refine(isModelSlug, "invalid");
 const fallbackSnapshotSchema = z.string().refine(isModelSlug, "invalid");
 const providerSnapshotSchema = z.string().refine(isProviderSlug, "invalid").nullable();

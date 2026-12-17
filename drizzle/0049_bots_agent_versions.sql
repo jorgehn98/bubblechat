@@ -16,7 +16,7 @@ CREATE TABLE "bot_agent_versions" (
 );
 --> statement-breakpoint
 CREATE INDEX "bot_agent_versions_bot_created_idx" ON "bot_agent_versions" USING btree ("bot_id","created_at","id");--> statement-breakpoint
--- Written by hand: bots may not import another core's schema, so Drizzle does not know these foreign keys.
+-- Written by hand: bots may not import another core's schema, so Drizzle does not know the bot_bots key; restored_from is declared beside it with SET NULL.
 ALTER TABLE "bot_agent_versions" ADD CONSTRAINT "bot_agent_versions_bot_id_bot_bots_id_fk" FOREIGN KEY ("bot_id") REFERENCES "public"."bot_bots"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "bot_agent_versions" ADD CONSTRAINT "bot_agent_versions_restored_from_bot_agent_versions_id_fk" FOREIGN KEY ("restored_from") REFERENCES "public"."bot_agent_versions"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 -- Seed every existing bot with a complete initial snapshot (BOT-D16), attributed to the migration.

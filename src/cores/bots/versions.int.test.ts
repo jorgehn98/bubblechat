@@ -5,7 +5,10 @@ import path from "node:path";
 
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+
+import type { record as auditRecord } from "@/platform/audit";
+import type { recordAgentVersion } from "./internal/versions";
 
 import { createClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
@@ -18,6 +21,7 @@ import {
   getAgentSettings,
   getAgentVersion,
   listAgentVersions,
+  listBots,
   restoreAgentVersion,
   setAdminStatus,
   setBotLanguages,
@@ -25,14 +29,42 @@ import {
   type AgentSettings,
   type AgentVersionSummary,
 } from ".";
-import { AGENT_CONFIG_FIELDS } from "./internal/rules";
+import { AGENT_CONFIG_FIELDS, AGENT_SNAPSHOT_VERSION, parseAgentSnapshot } from "./internal/rules";
 import { botAgentVersions, botBots } from "./schema";
+
+const faults = vi.hoisted(() => ({ version: false, audit: false }));
+
+// Scoped to this file: lets a test force the version insert or the audit write to fail inside the real transaction.
+vi.mock("./internal/versions", async (importOriginal) => {
+  const actual = (await importOriginal()) as { recordAgentVersion: typeof recordAgentVersion };
+  return {
+    ...actual,
+    recordAgentVersion: async (...args: Parameters<typeof recordAgentVersion>) => {
+      if (faults.version) throw new Error("version write failed");
+      return actual.recordAgentVersion(...args);
+    },
+  };
+});
+vi.mock("@/platform/audit", async (importOriginal) => {
+  const actual = (await importOriginal()) as { record: typeof auditRecord };
+  return {
+    ...actual,
+    record: async (...args: Parameters<typeof auditRecord>) => {
+      if (faults.audit) throw new Error("audit write failed");
+      return actual.record(...args);
+    },
+  };
+});
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 const asClient = (clientId: string): Scope => ({ kind: "client", userId: randomUUID(), clientId });
 
 beforeAll(() => runMigrations(inject("testDatabaseUrl")));
 afterAll(() => closeDb());
+beforeEach(() => {
+  faults.version = false;
+  faults.audit = false;
+});
 
 const tag = () => randomUUID().slice(0, 8);
 const newClient = async () => (await createClient(admin, { name: `Client ${tag()}` })).id;
@@ -57,6 +89,18 @@ async function allVersions(botId: string): Promise<AgentVersionSummary[]> {
 }
 
 const auditEntries = async (botId: string) => (await auditFor({ type: "bot", id: botId }, { limit: 100 })).items.toReversed();
+const updatedAtOf = async (botId: string) => {
+  const [row] = await getDb().select({ updatedAt: botBots.updatedAt }).from(botBots).where(eq(botBots.id, botId));
+  return row?.updatedAt;
+};
+async function failsWhile(flag: "version" | "audit", run: () => Promise<unknown>, message: string) {
+  faults[flag] = true;
+  try {
+    await expect(run()).rejects.toThrow(message);
+  } finally {
+    faults[flag] = false;
+  }
+}
 
 describe("bots: agent configuration versions", () => {
   it("records a complete created version in the same transaction as the bot, with real defaults and no prompt in the list", async () => {
@@ -115,10 +159,12 @@ describe("bots: agent configuration versions", () => {
     expect(update?.change.fields).toEqual(["systemPrompt", "maxSteps", "provider", "imageHosts"]);
     expect(JSON.stringify(audit)).not.toContain("New prompt");
 
-    // Whitespace, uppercase provider and repeated hosts normalize to the same values: no new version and no audit.
+    // Whitespace, uppercase provider and repeated hosts normalize to the same values: no new version, audit or updated_at.
+    const updatedBefore = await updatedAtOf(id);
     await updateAgentConfig(admin, id, { systemPrompt: "  New prompt  ", model: baseAgent.model, fallbackModels: baseAgent.fallbackModels, zdr: false, provider: "openai", imageHosts: ["img.example.com"] });
     expect(await allVersions(id)).toHaveLength(2);
     expect((await auditEntries(id)).filter((entry) => entry.change.action === "bot.update_agent")).toHaveLength(1);
+    expect(await updatedAtOf(id)).toEqual(updatedBefore);
 
     // Status and visitor languages are not part of AgentSettings and must not create versions.
     await setAdminStatus(admin, id, "paused");
@@ -162,6 +208,12 @@ describe("bots: agent configuration versions", () => {
     await expect(listAgentVersions(admin, { botId: id, cursor: "not-a-cursor", limit: 2 })).rejects.toThrow(InvalidCursorError);
     await expect(listAgentVersions(admin, { botId: "nope", limit: 2 })).resolves.toEqual({ items: [], nextCursor: null, total: 0 });
     await expect(listAgentVersions(admin, { botId: randomUUID(), limit: 2 })).resolves.toEqual({ items: [], nextCursor: null, total: 0 });
+    // The limit is optional in the contract: a page with the default returns every version of this small history.
+    const withoutLimit = await listAgentVersions(admin, { botId: id });
+    expect(withoutLimit.total).toBe(4);
+    expect(withoutLimit.items).toHaveLength(4);
+    expect(withoutLimit.nextCursor).toBeNull();
+    await expect(listAgentVersions(admin, { botId: randomUUID() })).resolves.toEqual({ items: [], nextCursor: null, total: 0 });
   });
 
   it("marks every version whose snapshot matches the current configuration, even repeated content", async () => {
@@ -211,11 +263,13 @@ describe("bots: agent configuration versions", () => {
     expect(back).toHaveLength(4);
     expect(back[0]).toMatchObject({ origin: "restored", restoredFrom: v2?.id, changedFields: ["systemPrompt", "maxSteps"] });
 
-    // Restoring what is already current writes nothing, audits nothing and appends nothing.
+    // Restoring what is already current writes nothing, audits nothing, appends nothing and leaves updated_at intact.
     const auditBeforeNoop = await auditEntries(id);
+    const updatedBeforeNoop = await updatedAtOf(id);
     await restoreAgentVersion(admin, id, v2?.id ?? "");
     expect(await allVersions(id)).toHaveLength(4);
     expect(await auditEntries(id)).toHaveLength(auditBeforeNoop.length);
+    expect(await updatedAtOf(id)).toEqual(updatedBeforeNoop);
   });
 
   it("returns null for invalid stored snapshots and refuses to restore them without changing anything", async () => {
@@ -237,11 +291,12 @@ describe("bots: agent configuration versions", () => {
       return String(row?.id);
     };
     const corrupt = await insertRaw(1, { ...valid, extra: true });
+    const blankPrompt = await insertRaw(1, { ...valid, systemPrompt: "   " });
     const unknownVersion = await insertRaw(99, valid);
     const badCrossRule = await insertRaw(1, { ...valid, provider: null, providerOnly: true });
     const before = await allVersions(id);
     const auditBefore = (await auditEntries(id)).length;
-    for (const versionId of [corrupt, unknownVersion, badCrossRule]) {
+    for (const versionId of [corrupt, blankPrompt, unknownVersion, badCrossRule]) {
       expect(await getAgentVersion(admin, id, versionId)).toBeNull();
       await expect(restoreAgentVersion(admin, id, versionId)).rejects.toThrow(InvalidInputError);
     }
@@ -273,6 +328,37 @@ describe("bots: agent configuration versions", () => {
     await expect(getAgentVersion(clientScope, "malformed", "abc")).rejects.toThrow(ForbiddenError);
     await expect(restoreAgentVersion(clientScope, botA, versionA)).rejects.toThrow(ForbiddenError);
     await expect(restoreAgentVersion(clientScope, "malformed", "abc")).rejects.toThrow(ForbiddenError);
+  });
+
+  it("rolls back bot, version and audit when the version insert or the audit write fails", async () => {
+    const clientId = await newClient();
+    const failedName = `Bot ${tag()}`;
+    await failsWhile("version", () => createBot(admin, { clientId, name: failedName, ...baseAgent }), "version write failed");
+    expect((await listBots(admin, { clientId, search: failedName, limit: 10 })).total).toBe(0);
+    await failsWhile("audit", () => createBot(admin, { clientId, name: failedName, ...baseAgent }), "audit write failed");
+    expect((await listBots(admin, { clientId, search: failedName, limit: 10 })).total).toBe(0);
+
+    const id = await newBot(clientId);
+    const initial = (await allVersions(id))[0];
+    const original = await getAgentSettings(admin, id);
+    await failsWhile("version", () => updateAgentConfig(admin, id, { systemPrompt: "Never persisted" }), "version write failed");
+    expect(await getAgentSettings(admin, id)).toEqual(original);
+    expect(await allVersions(id)).toHaveLength(1);
+    expect((await auditEntries(id)).map((entry) => entry.change.action)).toEqual(["bot.create"]);
+    await failsWhile("audit", () => updateAgentConfig(admin, id, { systemPrompt: "Never persisted either" }), "audit write failed");
+    expect(await getAgentSettings(admin, id)).toEqual(original);
+    expect(await allVersions(id)).toHaveLength(1);
+
+    await updateAgentConfig(admin, id, { systemPrompt: "Version B" });
+    const changed = await getAgentSettings(admin, id);
+    const versionsBefore = await allVersions(id);
+    const updatedBefore = await updatedAtOf(id);
+    const auditBefore = await auditEntries(id);
+    await failsWhile("audit", () => restoreAgentVersion(admin, id, initial?.id ?? ""), "audit write failed");
+    expect(await getAgentSettings(admin, id)).toEqual(changed);
+    expect(await allVersions(id)).toHaveLength(versionsBefore.length);
+    expect(await auditEntries(id)).toHaveLength(auditBefore.length);
+    expect(await updatedAtOf(id)).toEqual(updatedBefore);
   });
 
   it("serializes concurrent updates and a concurrent restore without losing changes or leaving the latest version stale", async () => {
@@ -318,21 +404,52 @@ describe("bots: bots_agent_versions migration backfill", () => {
       await adminDb.unsafe(`create database "${scratchName}"`);
       const journalPath = path.join(process.cwd(), "drizzle/meta/_journal.json");
       const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
-      const previous = journal.entries.slice(0, -1);
-      mkdirSync(path.join(folder, "meta"), { recursive: true });
-      writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries: previous }, null, 2));
-      for (const entry of previous) cpSync(path.join(process.cwd(), "drizzle", `${entry.tag}.sql`), path.join(folder, `${entry.tag}.sql`));
-      await runMigrations(scratchUrl, { migrationsFolder: folder });
+      const target = journal.entries.findIndex((entry) => entry.tag.includes("bots_agent_versions"));
+      expect(target).toBeGreaterThanOrEqual(0);
+      const writeFolder = (name: string, entries: { tag: string }[]) => {
+        const dir = path.join(folder, name);
+        mkdirSync(path.join(dir, "meta"), { recursive: true });
+        writeFileSync(path.join(dir, "meta/_journal.json"), JSON.stringify({ ...journal, entries }, null, 2));
+        for (const entry of entries) cpSync(path.join(process.cwd(), "drizzle", `${entry.tag}.sql`), path.join(dir, `${entry.tag}.sql`));
+        return dir;
+      };
+      const beforeFolder = writeFolder("before", journal.entries.slice(0, target));
+      const throughFolder = writeFolder("through", journal.entries.slice(0, target + 1));
+      await runMigrations(scratchUrl, { migrationsFolder: beforeFolder });
 
       scratch = postgres(scratchUrl, { max: 1, onnotice: () => {} });
       const [client] = await scratch<{ id: string }[]>`insert into cli_clients (name) values (${`Backfill ${tag()}`}) returning id`;
       const [bot] = await scratch<{ id: string }[]>`
-        insert into bot_bots (client_id, name, system_prompt, model, fallback_models, zdr, max_steps, provider, provider_only, image_hosts)
-        values (${client?.id as string}, 'Backfill bot', 'Prompt', 'openai/gpt-5.5', array['x-ai/grok-4.7'], true, 7, 'openai', true, array['img.example.com'])
+        insert into bot_bots (
+          client_id, name, system_prompt, model, fallback_models, zdr, reasoning_effort, max_output_tokens,
+          turn_timeout_seconds, tool_timeout_seconds, max_steps, max_tool_calls, history_messages,
+          mcp_concurrent_calls, provider, provider_only, image_hosts
+        )
+        values (
+          ${client?.id as string}, 'Backfill bot', 'Prompt', 'openai/gpt-5.5', array['x-ai/grok-4.7'], true, 'high', 1200,
+          45, 9, 4, 6, 15, 3, 'openai', true, array['img.example.com']
+        )
         returning id`;
       const botId = bot?.id as string;
+      const expectedSettings: AgentSettings = {
+        systemPrompt: "Prompt",
+        model: "openai/gpt-5.5",
+        fallbackModels: ["x-ai/grok-4.7"],
+        zdr: true,
+        reasoningEffort: "high",
+        maxOutputTokens: 1200,
+        turnTimeoutSeconds: 45,
+        toolTimeoutSeconds: 9,
+        maxSteps: 4,
+        maxToolCalls: 6,
+        historyMessages: 15,
+        mcpConcurrentCalls: 3,
+        provider: "openai",
+        providerOnly: true,
+        imageHosts: ["img.example.com"],
+      };
 
-      await runMigrations(scratchUrl, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+      await runMigrations(scratchUrl, { migrationsFolder: throughFolder });
       const rows = await scratch<
         {
           bot_id: string;
@@ -350,28 +467,13 @@ describe("bots: bots_agent_versions migration backfill", () => {
         actor_type: "system",
         actor_id: "migration",
         origin: "initial",
-        schema_version: 1,
+        schema_version: AGENT_SNAPSHOT_VERSION,
       });
       expect(rows[0]?.changed_fields).toEqual([...AGENT_CONFIG_FIELDS]);
-      expect(rows[0]?.settings).toEqual({
-        systemPrompt: "Prompt",
-        model: "openai/gpt-5.5",
-        fallbackModels: ["x-ai/grok-4.7"],
-        zdr: true,
-        reasoningEffort: null,
-        maxOutputTokens: null,
-        turnTimeoutSeconds: null,
-        toolTimeoutSeconds: null,
-        maxSteps: 7,
-        maxToolCalls: null,
-        historyMessages: null,
-        mcpConcurrentCalls: null,
-        provider: "openai",
-        providerOnly: true,
-        imageHosts: ["img.example.com"],
-      });
+      expect(rows[0]?.settings).toEqual(expectedSettings);
+      expect(parseAgentSnapshot(rows[0]?.schema_version ?? 0, rows[0]?.settings)).toEqual(expectedSettings);
       const [unchanged] = await scratch<{ system_prompt: string; max_steps: number | null }[]>`select system_prompt, max_steps from bot_bots where id = ${botId}`;
-      expect(unchanged).toEqual({ system_prompt: "Prompt", max_steps: 7 });
+      expect(unchanged).toEqual({ system_prompt: "Prompt", max_steps: 4 });
     } finally {
       if (scratch) await scratch.end({ timeout: 5 });
       rmSync(folder, { recursive: true, force: true });

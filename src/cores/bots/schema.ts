@@ -70,8 +70,8 @@ export const botBots = pgTable(
   ],
 );
 
-// Immutable snapshots of the agent configuration (BOT-D16). The bot_id and restored_from foreign keys are written
-// by hand in the migration because a core may not import another core's schema.
+// Immutable snapshots of the agent configuration (BOT-D16). The bot_id foreign key (bot_bots) is written by hand in
+// the migration because a core may not import another core's schema; restored_from is declared there too with SET NULL.
 export const botAgentVersions = pgTable(
   "bot_agent_versions",
   {

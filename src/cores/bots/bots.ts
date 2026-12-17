@@ -19,6 +19,7 @@ import {
   type BotLanguagesInput,
   type CreateBotInput,
 } from "./internal/rules";
+import { agentColumns } from "./internal/columns";
 import type { AgentSettings } from "./internal/types";
 import { recordAgentVersion } from "./internal/versions";
 import { botBots } from "./schema";
@@ -61,23 +62,6 @@ const columns = {
   createdAt: botBots.createdAt,
 };
 
-const agentColumns = {
-  systemPrompt: botBots.systemPrompt,
-  model: botBots.model,
-  fallbackModels: botBots.fallbackModels,
-  zdr: botBots.zdr,
-  reasoningEffort: botBots.reasoningEffort,
-  maxOutputTokens: botBots.maxOutputTokens,
-  turnTimeoutSeconds: botBots.turnTimeoutSeconds,
-  toolTimeoutSeconds: botBots.toolTimeoutSeconds,
-  maxSteps: botBots.maxSteps,
-  maxToolCalls: botBots.maxToolCalls,
-  historyMessages: botBots.historyMessages,
-  mcpConcurrentCalls: botBots.mcpConcurrentCalls,
-  provider: botBots.provider,
-  providerOnly: botBots.providerOnly,
-  imageHosts: botBots.imageHosts,
-};
 
 const languageColumns = { languages: botBots.languages, defaultLanguage: botBots.defaultLanguage };
 
