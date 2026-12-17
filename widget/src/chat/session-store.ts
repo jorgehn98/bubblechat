@@ -178,42 +178,52 @@ export function createSessionStore(appearanceId: string) {
     }
   }
 
-  function clear(): void {
-    memory = null;
-    memoryActive = false;
-    removeKey("local");
-    removeKey("session");
+  /**
+   * Clears the entries of one conversation token, leaving another tab's remembered conversation alone.
+   * Without a token it clears both stores (only for explicit full cleanup in tests).
+   */
+  function clear(token?: string): void {
+    if (token === undefined) {
+      memory = null;
+      memoryActive = false;
+      removeKey("local");
+      removeKey("session");
+      return;
+    }
+    const rawLocal = rawFrom("local");
+    if (rawLocal !== null && rawLocal !== "unavailable") {
+      const local = parse(rawLocal, true);
+      if (local?.token === token) removeKey("local");
+    }
+    const rawSession = rawFrom("session");
+    if (rawSession !== null && rawSession !== "unavailable") {
+      const session = parse(rawSession, false);
+      if (session?.token === token) removeKey("session");
+    }
+    if (memoryActive && memory?.token === token) {
+      memory = null;
+      memoryActive = false;
+    }
   }
 
   /**
-   * The visitor's language from now on (undefined forgets it). With a token, only the entry of that
-   * conversation is updated (never another tab's remembered conversation). Saved with the session if
-   * it exists and holds another; taking the language back from the entry on reload writes nothing.
+   * The visitor's language from now on (undefined forgets it). Without a token it only lives in
+   * memory for the next session: writes always require the token of the conversation they update,
+   * so a config or boot choice cannot change another tab's remembered conversation.
    */
   function choose(language: string | undefined, token?: string): void {
     chosen = language;
-    if (token !== undefined) {
-      for (const kind of ["session", "local"] as const) {
-        if (kind === "local" && !allowLocal()) continue;
-        const raw = rawFrom(kind);
-        if (raw === null || raw === "unavailable") continue;
-        const session = parse(raw, kind === "local");
-        if (!usable(session, kind === "local") || session.token !== token) continue;
-        if (session.language !== language) writeKey(kind, withoutLanguage(session, language));
-        return;
-      }
-      if (memoryActive && memory !== null && memory.token === token) {
-        memory = withoutLanguage(memory, language);
-        if (!memoryActive) writeKey("session", memory);
-      }
+    if (token === undefined) return;
+    for (const kind of ["session", "local"] as const) {
+      if (kind === "local" && !allowLocal()) continue;
+      const raw = rawFrom(kind);
+      if (raw === null || raw === "unavailable") continue;
+      const session = parse(raw, kind === "local");
+      if (!usable(session, kind === "local") || session.token !== token) continue;
+      if (session.language !== language) writeKey(kind, withoutLanguage(session, language));
       return;
     }
-    const session = peek();
-    if (session && session.language !== language) {
-      const sessionEntry = peekFrom("session");
-      const kind: StorageKind = sessionEntry?.token === session.token ? "session" : "local";
-      if (kind === "session" || allowLocal()) writeKey(kind, withoutLanguage(session, language));
-    }
+    if (memoryActive && memory !== null && memory.token === token) memory = withoutLanguage(memory, language);
   }
 
   /**

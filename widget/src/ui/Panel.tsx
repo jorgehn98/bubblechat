@@ -206,11 +206,13 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                   checked={chat.remembered}
                   aria-disabled={chat.remembering ? "true" : undefined}
                   aria-describedby="bc-remember-hint"
+                  onClick={(event) => {
+                    // Cancel the activation itself while a change is in flight, so the visual state,
+                    // the accessible state and the focus stay as they are.
+                    if (chat.remembering) event.preventDefault();
+                  }}
                   onChange={(event) => {
-                    if (chat.remembering) {
-                      event.preventDefault();
-                      return;
-                    }
+                    if (chat.remembering) return;
                     void chat.remember(event.currentTarget.checked);
                   }}
                 />

@@ -1245,6 +1245,12 @@ describe("conversation persistence", () => {
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull();
 
+    // A second activation while the POST is pending changes nothing and keeps the focus.
+    rememberBox()?.click();
+    expect(callsTo("POST persistence")).toHaveLength(1);
+    expect(rememberBox()?.checked).toBe(false);
+    expect(focused()).toBe(rememberBox());
+
     pending.resolve(json({ expiresAt: extended }));
     await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
     expect(localEntry()?.expiresAt).toBe(extended);
@@ -1362,18 +1368,20 @@ describe("conversation persistence", () => {
   it.each([
     ["401", () => json({ error: { code: "unauthorized" } }, 401)],
     ["past expiry", persistenceReply("2000-01-01T00:00:00.000Z")],
-  ] as const)("ends the session and opens a fresh 24-hour unremembered one when marking hits %s", async (_, failure) => {
+  ] as const)("ends the session and opens a fresh 24-hour unremembered one when marking hits %s without touching another tab's entry", async (_, failure) => {
     routes["GET config"] = () => json(enabledConfig());
     routes["POST session"] = [() => session("tok_1"), () => session("tok_new")];
     routes["POST turn"] = textReply("Hola.");
     routes["POST persistence"] = failure;
     await openWidget();
     await waitForField();
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
 
     rememberBox()?.click();
 
     await vi.waitFor(() => expect(sessionEntry()?.token).toBe("tok_new"));
-    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(localEntry()).toEqual(other);
     expect(rememberBox()?.checked).toBe(false);
     expect(callsTo("POST session")).toHaveLength(2);
     expect(sessionStorage.getItem(SESSION_KEY)).not.toContain("tok_1");
@@ -1385,7 +1393,7 @@ describe("conversation persistence", () => {
   it.each([
     ["401", () => json({ error: { code: "unauthorized" } }, 401)],
     ["past expiry", persistenceReply("2000-01-01T00:00:00.000Z")],
-  ] as const)("ends the session and opens a fresh 24-hour unremembered one when unticking hits %s", async (_, failure) => {
+  ] as const)("ends the session and opens a fresh 24-hour unremembered one when unticking hits %s without touching another tab's entry", async (_, failure) => {
     routes["GET config"] = () => json(enabledConfig());
     routes["POST session"] = [() => session("tok_1"), () => session("tok_new")];
     routes["POST turn"] = textReply("Hola.");
@@ -1395,11 +1403,13 @@ describe("conversation persistence", () => {
     rememberBox()?.click();
     await vi.waitFor(() => expect(localEntry()?.token).toBe("tok_1"));
     await vi.waitFor(() => expect(rememberBox()?.checked).toBe(true));
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
 
     rememberBox()?.click();
 
     await vi.waitFor(() => expect(sessionEntry()?.token).toBe("tok_new"));
-    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(localEntry()).toEqual(other);
     expect(rememberBox()?.checked).toBe(false);
     expect(callsTo("POST session")).toHaveLength(2);
     expect(sessionStorage.getItem(SESSION_KEY)).not.toContain("tok_1");
@@ -1532,6 +1542,123 @@ describe("conversation persistence", () => {
     expect(authOf(callsTo("POST persistence")[0])).toBe("Bearer tok_1");
     expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
     expect(localEntry()?.expiresAt).not.toBe(other.expiresAt);
+  });
+
+  it("a 401 resuming the tab's session keeps another conversation's remembered entry and opens a fresh one", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = () => session("tok_new");
+    routes["GET history"] = () => json({ error: { code: "unauthorized" } }, 401);
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_1", expiresAt: inDays(1), language: "es" }));
+    await openWidget();
+    await waitForField();
+
+    expect(sessionEntry()?.token).toBe("tok_new");
+    expect(localEntry()).toEqual(other);
+    expect(rememberBox()?.checked).toBe(false);
+  });
+
+  it("opens a new conversation fresh without resuming another tab's remembered entry, even while config is pending", async () => {
+    const pendingConfig = deferred();
+    routes["GET config"] = [
+      () => json(enabledConfig()),
+      () => json(makeConfig({ language: "en", languages: ["es", "en"], conversationPersistence: { days: 30 } })),
+      pendingConfig.route,
+    ];
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "Mensaje ajeno", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+    await openWidget();
+    await waitForField();
+    await pickLanguage("English");
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(2));
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("en"));
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    calls = [];
+
+    activate(newButton());
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(1));
+    pendingConfig.resolve(json(makeConfig({ language: "en", languages: ["es", "en"], conversationPersistence: { days: 30 } })));
+
+    await vi.waitFor(() => expect(sessionEntry()?.token).toBe("tok_2"));
+    expect(localEntry()).toEqual(other);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(text()).not.toContain("Mensaje ajeno");
+    expect(rememberBox()?.checked).toBe(false);
+  });
+
+  it("shows a normal failure and retry when the replacement session fails after a 401, never continuing with the old token", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const pendingSession = deferred();
+    routes["POST session"] = [() => session("tok_1"), pendingSession.route, () => session("tok_new")];
+    routes["POST persistence"] = () => json({ error: { code: "unauthorized" } }, 401);
+    routes["POST turn"] = textReply("Hola.");
+    await openWidget();
+    await waitForField();
+
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(2));
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(field()?.readOnly).toBe(true);
+
+    pendingSession.resolve(json({ error: { code: "internal" } }, 500));
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+    expect(sessionEntry()?.token).toBe("tok_new");
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    expect(authOf(callsTo("POST turn")[0])).toBe("Bearer tok_new");
+  });
+
+  it("ignores a pending turn's 401 while renewing the session and opens only one replacement session", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const pendingSession = deferred();
+    const pendingTurn = deferred();
+    routes["POST session"] = [() => session("tok_1"), pendingSession.route];
+    routes["POST persistence"] = () => json({ error: { code: "unauthorized" } }, 401);
+    routes["POST turn"] = [pendingTurn.route, textReply("Hola.")];
+    await openWidget();
+    await waitForField();
+    await sendMessage("Primera");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(2));
+    pendingTurn.resolve(json({ error: { code: "unauthorized" } }, 401));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(text()).not.toContain("Primera");
+
+    pendingSession.resolve(session("tok_new"));
+    await waitForField();
+    expect(sessionEntry()?.token).toBe("tok_new");
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(2));
+    expect(authOf(callsTo("POST turn")[1])).toBe("Bearer tok_new");
+  });
+
+  it("does not rewrite another tab's remembered language while waiting for the first config before opening", async () => {
+    const x = { token: "tok_X", expiresAt: inDays(20), language: "es" };
+    const y = { token: "tok_Y", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(x));
+    const pendingConfig = deferred();
+    routes["GET config"] = pendingConfig.route;
+
+    start(document);
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(1));
+    localStorage.setItem(SESSION_KEY, JSON.stringify(y));
+    pendingConfig.resolve(json(enabledConfig()));
+    await vi.waitFor(() => expect(launcher()).not.toBeNull());
+
+    expect(localEntry()).toEqual(y);
+    expect(rememberBox()).toBeNull();
   });
 
   it("language changes only update this conversation's entry and never rewrite another remembered token", async () => {

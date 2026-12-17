@@ -48,10 +48,10 @@ describe("session store", () => {
     store.write({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z" });
     expect(sessionStored()).toEqual({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z" });
 
-    store.choose("de");
+    store.choose("de", "tok_1");
     expect(sessionStored()).toEqual({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z", language: "de" });
 
-    store.choose(undefined);
+    store.choose(undefined, "tok_1");
     expect(sessionStored()).toEqual({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z" });
   });
 
@@ -424,6 +424,38 @@ describe("conversation persistence opt-in", () => {
     expect(storeA.peek()?.token).toBe("B");
     expect(storeA.isRemembered("B")).toBe(true);
     expect(storeA.isRemembered("A")).toBe(false);
+  });
+
+  it("choose without a token only keeps the language in memory and never rewrites an existing entry", () => {
+    const entry = { token: "tok_other", expiresAt: future(20), language: "de" };
+    localStorage.setItem(KEY, JSON.stringify(entry));
+    const store = createSessionStore("app_1");
+    store.configure({ days: 30 });
+
+    store.choose("fr");
+    expect(localStored()).toEqual(entry);
+    expect(sessionStored()).toBeNull();
+
+    store.write({ token: "tok_new", expiresAt: future(1) });
+    expect(JSON.parse(sessionStorage.getItem(KEY) ?? "null")).toMatchObject({ token: "tok_new", language: "fr" });
+  });
+
+  it("clear(token) removes only that token's entries and leaves another conversation's remembered entry", () => {
+    const store = createSessionStore("app_1");
+    store.configure({ days: 30 });
+    const other = { token: "tok_other", expiresAt: future(20), language: "fr" };
+    localStorage.setItem(KEY, JSON.stringify(other));
+    sessionStorage.setItem(KEY, JSON.stringify({ token: "tok_current", expiresAt: future(1), language: "es" }));
+
+    store.clear("tok_current");
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStored()).toEqual(other);
+
+    store.write({ token: "tok_next", expiresAt: future(1) });
+    store.remember(true, "tok_next", future(30));
+    store.clear("tok_next");
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
   it("unremember removes the local entry immediately and moves it to this tab's sessionStorage", () => {

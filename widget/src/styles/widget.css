@@ -338,7 +338,7 @@
 .w-remember label { cursor: pointer; }
 .w-remember b { display: block; color: var(--w-text-1); font-weight: var(--bc-weight-medium); }
 .w-remember span { display: block; }
-.w-remember input[aria-disabled="true"] { opacity: 0.5; cursor: progress; }
+.w-remember input[aria-disabled="true"] { accent-color: var(--w-text-3); cursor: progress; }
 .w-status { display: block; color: var(--w-text-2); }
 .w-note { color: var(--w-text-3); font-size: var(--bc-text-sm); }
 .msg .w-note { display: block; }
