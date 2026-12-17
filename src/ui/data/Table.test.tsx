@@ -38,6 +38,26 @@ describe("Table", () => {
     expect(roles("thead th")).toEqual([null, "title", "side", "hidden"]);
   });
 
+  it("renders the missing mark in total cells whose value is null or absent", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(
+        <Table
+          caption="Contacts"
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.id}
+          total={{ date: "Total", email: null, delivery: undefined }}
+          missingLabel="No data"
+        />,
+      );
+    });
+    const cells = [...host.querySelectorAll("tfoot tr > *")];
+    expect(cells.map((cell) => cell.textContent)).toEqual(["Total", "—No data", "—No data", "—No data"]);
+  });
+
   it.each<[string, Column<Row>[], string]>([
     ["the phone title, even after an emphasised column", [{ ...columns[0]!, emphasis: true }, columns[1]!], "ana@example.com"],
     ["without one, the emphasised text column", [columns[0]!, { ...columns[2]!, phone: undefined, emphasis: true }], "Sent"],
