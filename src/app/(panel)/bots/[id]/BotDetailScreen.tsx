@@ -16,6 +16,7 @@ type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> &
   /** Only for the admin: a client user's page never receives the agent's data. */
   agent?: {
     values: AgentPanelProps["values"];
+    versionsHref?: AgentPanelProps["versionsHref"];
     modelsUrl: AgentPanelProps["modelsUrl"];
     providersUrl: AgentPanelProps["providersUrl"];
     texts: AgentPanelTexts;

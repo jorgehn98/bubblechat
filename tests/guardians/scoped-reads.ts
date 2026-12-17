@@ -15,7 +15,16 @@ import {
   recloseMonth,
   toInstanceCurrency,
 } from "@/cores/billing";
-import { agentModels, botsOfClients, getAgentSettings, getBot, listBots } from "@/cores/bots";
+import {
+  agentModels,
+  botsOfClients,
+  getAgentSettings,
+  getAgentVersion,
+  getBot,
+  listAgentVersions,
+  listBots,
+  restoreAgentVersion,
+} from "@/cores/bots";
 import {
   applyImport,
   exportCsv,
@@ -1164,6 +1173,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // A command that hands back an estimate; the empty model fails its validation after the scope check, so nothing is called or written.
   { name: "knowledge.setEmbeddingSettings", call: (scope) => setEmbeddingSettings(scope as AdminScope, { botId: randomUUID(), model: "", provider: null, providerOnly: false }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
+  { name: "bots.listAgentVersions", call: (scope) => listAgentVersions(scope, { botId: randomUUID(), limit: 10 }) },
+  { name: "bots.getAgentVersion", call: (scope) => getAgentVersion(scope, randomUUID(), "1") },
+  // The placeholder bot does not exist: NotFoundError after the scope check.
+  { name: "bots.restoreAgentVersion", call: (scope) => restoreAgentVersion(scope, randomUUID(), "1") },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "infra.connection", call: (scope) => connection(scope) },
   { name: "infra.lastSync", call: (scope) => lastSync(scope) },

@@ -254,6 +254,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             ? undefined
             : {
                 values: agentFormValues(settings),
+                versionsHref: `${base}/versions`,
                 modelsUrl: MODELS_CATALOGUE_URL,
                 providersUrl: providersPageUrl(settings.model),
                 texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: m.tools.mcp.list },
