@@ -90,9 +90,10 @@ export async function readFormData(request: Request, deadlineMs: number = BODY_D
   }
 }
 
-function declaredLength(request: Request): number | null {
-  const value = request.headers.get("content-length");
-  if (value === null || !/^\d{1,15}$/.test(value)) return null;
+/** The declared Content-Length in bytes, when the header is digits; 16+ digits are a number far over any cap. */
+export function declaredContentLength(request: Pick<Request, "headers">): number | null {
+  const value = request.headers.get("content-length")?.trim() ?? "";
+  if (!/^\d+$/.test(value)) return null;
   return Number(value);
 }
 
@@ -106,7 +107,7 @@ export async function readBoundedBody(
   maxBytes: number,
   deadlineMs: number = BODY_DEADLINE_MS,
 ): Promise<Buffer> {
-  const declared = declaredLength(request);
+  const declared = declaredContentLength(request);
   if (declared !== null && declared > maxBytes) throw new UploadTooLarge();
   const body = request.body;
   if (body === null) return Buffer.alloc(0);
@@ -129,7 +130,7 @@ export async function readBoundedBody(
       if (done) break;
       size += value.byteLength;
       if (size > maxBytes) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel().catch(() => {});
         throw new UploadTooLarge();
       }
       chunks.push(value);
@@ -152,10 +153,9 @@ export async function readMultipart(
   const contentType = request.headers.get("content-type") ?? "";
   if (!/^multipart\/form-data\b/i.test(contentType)) throw new InvalidMultipart();
   const body = await readBoundedBody(request, maxBytes, deadlineMs);
-  const copy = new Uint8Array(body.byteLength);
-  copy.set(body);
   try {
-    return await new Response(copy, { headers: { "content-type": contentType } }).formData();
+    // A Buffer is an ArrayBufferView at runtime; TS's DOM types only admit an ArrayBuffer-backed view here.
+    return await new Response(body as unknown as BodyInit, { headers: { "content-type": contentType } }).formData();
   } catch {
     throw new InvalidMultipart();
   }

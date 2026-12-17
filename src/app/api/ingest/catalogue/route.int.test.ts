@@ -280,6 +280,87 @@ describe("POST /api/ingest/catalogue", () => {
     expect(await badMultipart.json()).toEqual({ error: "invalid_body", fields: { input: "invalid" } });
   });
 
+  it("rechecks the key after reading the body and answers 401 if it was revoked meanwhile", async () => {
+    const { clientId, botId, key } = await newKey();
+    const form = new FormData();
+    form.append("botId", botId);
+    form.append("file", csv("ref,nombre\nA-1,Uno\n"));
+    const encoded = new Response(form);
+    const bytes = new Uint8Array(await encoded.arrayBuffer());
+    let revoked = false;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (revoked) return;
+        revoked = true;
+        await revokeIngestKey(admin, clientId);
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    const response = await POST(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": encoded.headers.get("content-type") ?? "" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+    expect((await listRows(admin, { botId, limit: 10 })).total).toBe(0);
+  });
+
+  it("cancels a streamed multipart body over 20 MiB + 64 KiB without Content-Length and frees its slot", async () => {
+    const { botId, key, keyId } = await newKey();
+    let cancelled = false;
+    const chunk = new Uint8Array(1024 * 1024).fill(0x61);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 25) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const response = await POST(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "multipart/form-data; boundary=x" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too_large" });
+    expect(cancelled).toBe(true);
+    const place = uploadSlots.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+    expect((await listRows(admin, { botId, limit: 10 })).total).toBe(0);
+  });
+
+  it("answers 413 to a 16-digit declared Content-Length before reserving a slot or reading the body", async () => {
+    const { key, keyId } = await newKey();
+    let read = false;
+    const fake = {
+      headers: new Headers({ authorization: `Bearer ${key}`, "content-type": "multipart/form-data; boundary=x", "content-length": "9999999999999999" }),
+      get body() {
+        read = true;
+        return null;
+      },
+    } as unknown as Request;
+    const response = await POST(fake);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too_large" });
+    expect(read).toBe(false);
+    const place = uploadSlots.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+  });
+
   it("answers 405 with Allow: POST to other methods, uncached and without CORS", async () => {
     for (const handler of [GET, DELETE, PUT, PATCH, HEAD, OPTIONS]) {
       const response = handler();

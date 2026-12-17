@@ -7,6 +7,7 @@ import {
   actorOf,
   assertAdmin,
   ConflictError,
+  InvalidInputError,
   isUuid,
   NotFoundError,
   parseInput,
@@ -35,7 +36,9 @@ const nameSchema = z
 const textInputSchema = z.strictObject({ botId: z.string().max(128), name: nameSchema, text: z.string() });
 const filePayloadSchema = z.strictObject({ name: z.string().max(1_000), bytes: z.instanceof(Uint8Array) });
 const fileInputSchema = z.strictObject({ botId: z.string().max(128), file: filePayloadSchema });
-const ingestFileInputSchema = z.strictObject({ botId: z.string().max(128), name: nameSchema.optional(), file: filePayloadSchema });
+// The file name's length is checked after cleaning, by nameSchema, and reported under the file field (KNO-D15).
+const ingestFilePayloadSchema = z.strictObject({ name: z.string(), bytes: z.instanceof(Uint8Array) });
+const ingestFileInputSchema = z.strictObject({ botId: z.string().max(128), name: nameSchema.optional(), file: ingestFilePayloadSchema });
 
 const subject = (id: string, clientId: string) => ({ type: "knowledge_document", id, clientId });
 
@@ -77,7 +80,16 @@ async function addFileForIngestCommand(
 ): Promise<AddedDocument> {
   const { botId, name, file } = parseInput(ingestFileInputSchema, input);
   // The type and extraction come from the file's own name; the document name may be overridden.
-  const fileName = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
+  let fileName: string;
+  try {
+    fileName = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
+  } catch (error) {
+    if (error instanceof InvalidInputError) {
+      const code = error.fields.input ?? Object.values(error.fields)[0] ?? "invalid";
+      throw new InvalidInputError({ file: code });
+    }
+    throw error;
+  }
   const owner = await visibleBotOf(credential.clientId, botId);
   return addFileWith(authorOfCredential(credential), botId, owner.clientId, name ?? fileName, fileName, file.bytes);
 }

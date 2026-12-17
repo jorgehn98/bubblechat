@@ -244,6 +244,7 @@
       "tablePrefix": "ing_",
       "publicSurface": "src/cores/ingest/index.ts",
       "channels": [
+        "IngestUnauthorizedError",
         "beginIngest",
         "createIngestKey",
         "ingestCatalogue",

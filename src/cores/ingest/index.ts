@@ -3,4 +3,4 @@
 export { createIngestKey, ingestKeyStatus, regenerateIngestKey, revokeIngestKey, type IngestKey } from "./keys";
 export { ingestCatalogue } from "./catalogue";
 export { ingestDocument, type IngestDocumentInput } from "./documents";
-export { beginIngest, type BeginIngestResult, type IngestSession } from "./session";
+export { beginIngest, IngestUnauthorizedError, type BeginIngestResult, type IngestSession } from "./session";

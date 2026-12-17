@@ -166,3 +166,7 @@ La API de ingesta añade dos canales restringidos a `ingest` (`consumers` en `ow
 - **Auditoría:** `knowledge.add_document` y `knowledge.replace_document` se registran con actor `{ type: "system", id: keyId }` (nunca `user`), sin valores.
 - **Límite de 20 en cola:** se cuenta `status = 'queued' AND created_by_key = keyId` con un bloqueo `kno_queued:ingest:<keyId>`; el panel sigue con `created_by = userId` y `kno_queued:<userId>`. Un índice parcial `(created_by_key) WHERE status = 'queued'` sirve ese conteo. Un `name` opcional en `addFileForIngest` cambia solo el nombre del documento; el tipo y la extracción salen del nombre del fichero original.
 - **Migración:** `knowledge_created_by_key` añade la columna, el CHECK y el índice; no reescribe datos existentes.
+
+## KNO-D16. La extracción en cola usa el tipo guardado, no el nombre visible (2026-12-17)
+
+Un documento de la API puede llevar un `name` distinto del nombre del fichero original (sin extensión o con otra), que es solo el nombre visible. El tipo que acepta `addFileForIngest` sale del nombre del fichero (`screenFile`) y se guarda en `kno_documents.type`. Cuando la cola de extracción lee los bytes, `extractQueued` pasa `pending.type` a `extractQueuedFile`, que repite las comprobaciones de bytes de ese tipo (tamaño, firma PDF/ZIP y directorio del DOCX) y elige el extractor por el tipo guardado, nunca por `pending.name`. Así un PDF subido con `name: "Manual de uso"` o `name: "Manual.txt"` se extrae como PDF. La lectura de `.txt`/`.md` sigue rechazando bytes binarios como antes.
