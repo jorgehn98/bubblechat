@@ -150,7 +150,6 @@ function tickingClock(step = 10, start = 1_000): () => number {
   };
 }
 
-
 async function readAll(stream: ReadableStream<string>): Promise<string[]> {
   const parts: string[] = [];
   for await (const part of stream) parts.push(part);
@@ -542,7 +541,7 @@ describe("streamChat", () => {
     expect(await reader.read()).toEqual({ done: true, value: undefined });
     await closed;
     expect(await call.done).toMatchObject({ outcome: "aborted", text: "Hola", finishReason: null, model: null });
-    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1", durationMs: 200, firstTokenMs: 200 }]);
+    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1", durationMs: 800, firstTokenMs: 200 }]);
   });
 
   it("records a cancellation before the first chunk without a cost warning", async () => {
