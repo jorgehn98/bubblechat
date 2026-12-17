@@ -154,7 +154,32 @@ describe("runChild", () => {
     expect(await codeOf({ script: script("shape.mjs", 'process.stdout.write(JSON.stringify({ ok: true, kind: "pdf", pages: "no" }))') })).toBe("extraction_failed");
   });
 
-  it("kills a child that runs out of memory without taking this process down", async () => {
+  it("starts the child with the 256 MB old-space heap, so a file that eats memory hits its limit", async () => {
+    // The child reports V8's own heap limit instead of exhausting it: a real out-of-memory abort leaves a crash
+    // report on hosts with systemd-coredump on every run (#54). Old space plus young space, which V8 derives
+    // from the old space: 352 MB on Node 26 for 256, 608 for 512 and gigabytes without the flag. Remeasure on a
+    // Node upgrade.
+    const probe = script(
+      "heap.mjs",
+      'import { getHeapStatistics } from "node:v8"; process.stdout.write(JSON.stringify({ ok: true, kind: "docx", markdown: String(getHeapStatistics().heap_size_limit), warnings: [] }));',
+    );
+    const result = await runChild("docx", Buffer.from("x"), { script: probe });
+    const limitMb = Number((result as { markdown: string }).markdown) / 1024 / 1024;
+    expect(limitMb).toBeGreaterThanOrEqual(256);
+    expect(limitMb).toBeLessThan(384);
+  });
+
+  it("reports a child killed by a signal as extraction_failed and stays usable for the next file", async () => {
+    // SIGKILL stands in for the kernel's OOM killer and for V8's abort on a full heap, without a core dump.
+    const killed = script("killed.mjs", 'process.kill(process.pid, "SIGKILL")');
+    expect(await exitOf({ script: killed })).toEqual({ code: null, signal: "SIGKILL", spawnError: null });
+    expect(await codeOf({ script: killed })).toBe("extraction_failed");
+    expect(await codeOf({ script: script("after.mjs", `process.stdout.write('${ok}')`) })).toBe("no error");
+  });
+
+  // Destructive and opt-in: the child really exhausts its heap, and V8 aborts it (SIGABRT), which leaves a
+  // crash report wherever systemd-coredump or another core handler runs. KNOWLEDGE_OOM_STRESS=1 to run it.
+  it.runIf(process.env.KNOWLEDGE_OOM_STRESS === "1")("kills a child that runs out of memory without taking this process down (KNOWLEDGE_OOM_STRESS=1)", async () => {
     const hog = script("hog.mjs", "const keep = []; for (;;) keep.push(new Array(1_000_000).fill(1));");
     expect(await codeOf({ script: hog })).toBe("extraction_failed");
   }, 60_000);
