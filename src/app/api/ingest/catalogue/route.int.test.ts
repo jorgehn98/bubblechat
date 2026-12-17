@@ -344,6 +344,21 @@ describe("POST /api/ingest/catalogue", () => {
     expect((await listRows(admin, { botId, limit: 10 })).total).toBe(0);
   });
 
+  it("answers 409 catalogue_busy when the command's bot lock is held, and leaves no import or slot held", async () => {
+    const { botId, key, keyId } = await newKey();
+    await getDb().transaction(async (tx) => {
+      // The same advisory lock the catalogue takes for a bot (CAT-D5), held while the API request arrives.
+      await tx.execute(sql`select pg_advisory_xact_lock(24001, hashtext(lower(${botId})))`);
+      const refused = await send({ botId }, csv("ref,nombre\nA-1,Uno\n"), { key });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "catalogue_busy" });
+    });
+    expect(await rows(sql`select 1 from cat_imports where bot_id = ${botId}`)).toHaveLength(0);
+    const place = uploadSlots.tryAcquire(`ingest:${keyId}`);
+    expect(place).not.toBeNull();
+    place?.();
+  }, 15_000);
+
   it("answers 413 to a 16-digit declared Content-Length before reserving a slot or reading the body", async () => {
     const { key, keyId } = await newKey();
     let read = false;

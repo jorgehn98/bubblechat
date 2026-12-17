@@ -155,7 +155,7 @@ async function stageFile(db: Executor, importId: string, opened: OpenedFile, ref
   return lines;
 }
 
-/** Shared preview implementation for a caller that already checked the bot belongs to the client. */
+// Input of the shared preview; its caller has already checked the bot belongs to the client.
 type PreviewInput = {
   botId: string;
   file: z.output<typeof importFileSchema>;
@@ -343,7 +343,7 @@ const applySchema = z.strictObject({
 const sameOptions = (a: ImportOptions, b: ImportOptions) =>
   a.refColumn === b.refColumn && a.deleteMissingRows === b.deleteMissingRows && a.removeMissingColumns === b.removeMissingColumns;
 
-/** Shared apply implementation for a caller that already checked the bot belongs to the client. */
+// Input of the shared apply; its caller has already checked the bot belongs to the client.
 type ApplyInput = { botId: string; importId: string; options: ImportOptions; confirmLargeDelete: boolean };
 type ApplyResult = { counts: ImportCounts; durationMs: number; appliedAt: Date };
 
