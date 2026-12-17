@@ -1,6 +1,6 @@
 # Dueño `metrics`: registro de decisiones
 
-Transversal (`crosscut`, `src/crosscut/metrics`), sin tablas. Importa las superficies de `conversations` (`countConversations`, `countMessages`, `minutesSavedByTools`, `toolUses`), `leads` (`countLeads`, `minutesSavedByContacts`, `deliveredContacts`), `models` (`tokenUsage`) y `analytics` (`botInsights`, `clientInsights`), y `@/platform/domain`. Lo usan las pantallas del panel y el MCP del admin. Canales: `clientMetrics`, `botMetrics` y, solo para el admin, `botTimeSaved`.
+Transversal (`crosscut`, `src/crosscut/metrics`), sin tablas. Importa las superficies de `conversations` (`countConversations`, `countFeedback`, `countMessages`, `minutesSavedByTools`, `toolUses`), `leads` (`countLeads`, `minutesSavedByContacts`, `deliveredContacts`), `models` (`tokenUsage`) y `analytics` (`botInsights`, `clientInsights`), y `@/platform/domain`. Lo usan las pantallas del panel y el MCP del admin. Canales: `clientMetrics`, `botMetrics` y, solo para el admin, `botTimeSaved`.
 
 ## MET-D1. Solo compone
 
@@ -17,10 +17,12 @@ No hace ninguna consulta propia, no suma dinero y pasa **siempre** el `Scope` de
 | `contacts` | Leads | Creación del lead |
 | `inputTokens`, `outputTokens` | **Todas** las finalidades (chat, embeddings y analítica). El reparto por finalidad es del admin y no sale de aquí | La de la llamada |
 | `insights` | Conversaciones analizadas | **El momento del análisis** (`analyzed_at`, ANA-D2) |
+| `feedback` | Valoraciones de respuestas del asistente (`positive`, `negative`) | La de la valoración (`feedback_at`, CNV-D20) |
 
 - **Las fechas no son la misma.** Una conversación creada el último día del mes puede tener mensajes y análisis del mes siguiente, así que `insights.analyzed` no tiene por qué coincidir con `conversations`, ni `resolved + unresolved + unclear` sumar las conversaciones del mes. El panel no debe calcular un porcentaje de una cifra sobre la otra.
 - **Lo borrado deja de contar.** La retención o un borrado quitan conversaciones, mensajes, leads y análisis de meses pasados; los tokens se conservan (`models.forgetConversations` solo suelta el puntero). No hay foto mensual de las métricas.
 - `clientId` en las lecturas de recuento (CNV-D17, LED-D21, MDL-D22) es lo que permite agrupar por bot y por apariencia las filas de un solo cliente.
+- **`feedback`** es un campo aparte de `BotMetrics`/`ClientMetrics` (no está en `Figures` ni se reparte por apariencia): `{ positive, negative }` suma las valoraciones de respuestas del mes hechas por `feedback_at` (CNV-D20) de ese bot o cliente, leídas con `conversations.countFeedback({ by: "appearance", botId | clientId, since, until })`. Excluye conversaciones de prueba, respeta el ámbito (otro cliente/bot da ceros) y no hay foto histórica: cambiar un voto lo mueve a su nueva fecha y quitarlo lo elimina. `get_metrics` de MCP proyecta esos dos totales.
 
 - **Las pruebas del panel** ([0019](../decisions/0019-panel-probar-widget-real.md)) no cuentan en `conversations`, `messages`, `contacts` ni `insights`: las lecturas que se componen las dejan fuera (CNV-D18, LED-D22, ANA-D12). Sus tokens **sí** cuentan en `inputTokens` y `outputTokens`, porque son consumo real de la clave del cliente, igual que su coste cuenta en el gasto.
 

@@ -455,7 +455,7 @@ describe("the eight tools", () => {
     // The saved time is beside the totals, for a client and for a bot, and without the tools it comes from.
     for (const subject of [{ clientId: seeded.clientId }, { botId: seeded.botId }]) {
       const { output } = await call(token, "get_metrics", subject);
-      expect(output).toMatchObject({ timeSavedMinutes: 5 });
+      expect(output).toMatchObject({ timeSavedMinutes: 5, feedback: { positive: 0, negative: 0 } });
       expect(JSON.stringify(output)).not.toContain("search_catalogue");
     }
 

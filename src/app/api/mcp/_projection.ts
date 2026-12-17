@@ -98,6 +98,9 @@ export const projectFigures = (figures: Figures) => pick(figures, ["conversation
 /** The total only: the names of the tools it comes from stay inside. */
 export const projectTimeSaved = (metrics: BotMetrics) => pick(metrics, ["timeSavedMinutes"]);
 
+/** Audience ratings of assistant answers in the month: only the two counts, no visitor data. */
+export const projectFeedback = (metrics: BotMetrics) => pick(metrics.feedback, ["positive", "negative"]);
+
 export const projectInsights = (insights: BotInsights) => ({
   ...pick(insights, ["analyzed", "resolved", "unresolved", "unclear", "resolvedPercent", "sentimentMean", "flagged", "withUnanswered"]),
   sentiment: pick(insights.sentiment, ["negative", "neutral", "positive"]),

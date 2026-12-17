@@ -32,11 +32,14 @@ export {
 } from "./internal/analysis";
 export {
   countConversations,
+  countFeedback,
   countMessages,
   minutesSavedByTools,
   toolUses,
   type CountConversationsInput,
+  type CountFeedbackInput,
   type CountMessagesInput,
+  type FeedbackCount,
   type ToolUse,
 } from "./internal/counts";
 export { countToolCalls, recordToolCall } from "./internal/tool-calls";

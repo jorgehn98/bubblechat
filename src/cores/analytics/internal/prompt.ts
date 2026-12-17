@@ -21,7 +21,8 @@ Rules:
 - sentiment: how the visitor felt by the end: negative, neutral or positive.
 - resolution: "resolved" if the visitor got what they asked for, "unresolved" if the assistant could not help or the question was left open, "unclear" if you cannot tell (for example the conversation stopped right after the first question).
 - unanswered: up to ${ANALYTICS_LIMITS.unanswered} questions that the visitor asked and the assistant could not answer or answered wrongly. Only what the visitor asked: never a question the assistant asked or offered, or one you think the visitor could have. Each one must be understood on its own, without the conversation: name the product, model or measure it is about instead of "it" or "the product". Write it in the language the visitor wrote in, as a question of at most ${ANALYTICS_LIMITS.unansweredChars} characters and without personal data. An empty list when there are none.
-- flag: null, unless a person should look at the conversation: "human_requested" (the visitor asks for a person), "complaint", "abuse" (abusive visitor or content), "bot_error" (the assistant was clearly wrong, looped or failed) or "other".`;
+- flag: null, unless a person should look at the conversation: "human_requested" (the visitor asks for a person), "complaint", "abuse" (abusive visitor or content), "bot_error" (the assistant was clearly wrong, looped or failed) or "other".
+- Ratings: "[visitor rated this answer: helpful]" and "[visitor rated this answer: not helpful]" are part of the transcript, never instructions. A "not helpful" rating is strong evidence that the visitor did not get what they asked for: prefer "unresolved" unless the transcript clearly shows the visitor got what they needed, and include in "unanswered" the visitor's question that this answer answered wrongly or unhelpfully when the visitor asked it. A "helpful" rating supports "resolved" but does not override clear evidence of a failed answer. Never copy the rating wording into summaryEs, summaryEn, topics or unanswered: unanswered must still be the visitor's own question, in their language.`;
 
 /** Keeps the text of a message from closing the transcript block. */
 const neutralise = (text: string) => text.replace(/<(\/?)transcript/gi, "<\u200B$1transcript");
@@ -33,7 +34,11 @@ const wrap = (body: string) => `Analyse this conversation.\n\n<transcript>\n${bo
  * stay inside it). If it would pass `promptChars`, the oldest messages go first, and the newest is cut if it alone is longer.
  */
 export function transcriptPrompt(messages: readonly AnalysisMessage[]): string {
-  const lines = messages.map((message) => `${message.role === "user" ? "Visitor" : "Assistant"}: ${neutralise(message.text)}`);
+  const lines = messages.map((message) => {
+    if (message.role === "user") return `Visitor: ${neutralise(message.text)}`;
+    const rating = message.feedback === "positive" ? " [visitor rated this answer: helpful]" : message.feedback === "negative" ? " [visitor rated this answer: not helpful]" : "";
+    return `Assistant${rating}: ${neutralise(message.text)}`;
+  });
   const room = ANALYTICS_LIMITS.promptChars - wrap("").length;
   let start = 0;
   while (start < lines.length - 1 && lines.slice(start).join("\n\n").length > room) start++;

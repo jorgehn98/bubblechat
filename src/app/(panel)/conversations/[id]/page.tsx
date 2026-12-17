@@ -117,6 +117,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       from: message.role === "user" ? "visitor" : "assistant",
       text: message.text,
       time: message.complete ? at.format(message.at) : `${at.format(message.at)} · ${c.detail.incomplete}`,
+      ...(message.role === "assistant" && message.feedback !== null ? { feedback: message.feedback } : {}),
     },
   }));
   // Everyone sees each call as a translated summary; the internal name and the JSON details (the input

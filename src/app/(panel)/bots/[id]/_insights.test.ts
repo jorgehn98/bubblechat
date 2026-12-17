@@ -27,6 +27,7 @@ const none = { ...insights, analyzed: 0, resolved: 0, unresolved: 0, unclear: 0,
 const metrics: BotMetrics = {
   month: "2026-11-01",
   timeSavedMinutes: 0,
+  feedback: { positive: 0, negative: 0 },
   totals: figures({ conversations: 3, messages: 9, contacts: 1, inputTokens: 1500, outputTokens: 500 }),
   byAppearance: {
     a1: figures({ conversations: 2, messages: 7, contacts: 1, inputTokens: 1000, outputTokens: 200 }),
@@ -88,6 +89,16 @@ describe("a bot's month", () => {
     expect(analysis.resolvedPct).toBe("66,7");
     expect(analysis.sentiment.words).toBe("Algo positivo");
     expect(analysis.intents).toEqual([{ key: "price", label: "Precio", count: "3", share: expect.stringContaining("75") }]);
+  });
+
+  it("shows the answer feedback KPI only when there are ratings", () => {
+    expect(ready().metrics.feedback).toBeUndefined();
+    const rated = ready({ metrics: { ...metrics, feedback: { positive: 3, negative: 1 } } });
+    expect(rated.metrics.feedback).toEqual({ label: "Respuestas útiles", value: "75 %", delta: "3 útiles · 1 no útiles" });
+    const html = renderToStaticMarkup(createElement(BotInsights, block({ metrics: { ...metrics, feedback: { positive: 3, negative: 1 } } })));
+    expect(html).toContain("Respuestas útiles");
+    expect(html).toContain("3 útiles · 1 no útiles");
+    expect(renderToStaticMarkup(createElement(BotInsights, block()))).not.toContain("Respuestas útiles");
   });
 
   it("gives the cost to the admin only", () => {

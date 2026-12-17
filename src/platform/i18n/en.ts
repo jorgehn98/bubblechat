@@ -856,7 +856,7 @@ export const en = {
       },
       texts: {
         back: "Conversations",
-        thread: { title: "Conversation", visitor: "Visitor" },
+        thread: { title: "Conversation", visitor: "Visitor", feedback: { helpful: "Helpful", notHelpful: "Not helpful" } },
         system: { aiNotice: "AI", privacy: "Privacy:" },
         tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", interrupted: "Interrupted", notSaved: "Not saved", details: "Details" },
         markdown: { table: "Table", newTab: "(opens in a new tab)" },
@@ -1882,12 +1882,14 @@ export const en = {
           kpis: {
             conversations: "Conversations",
             contacts: "Contacts",
+            feedback: "Helpful answers",
             resolved: "Resolved",
             unanswered: "With unanswered questions",
             sentiment: "Mean sentiment",
           },
           resolvedNote: "Unclear ones, not counted: {n}",
           unansweredNote: "Conversations with at least one",
+          feedbackNote: "{positive} helpful · {negative} not helpful",
           sentimentNote: "{figure} on a scale from −1 to 1",
           intents: { title: "Top intents", intent: "Intent", conversations: "Conversations", share: "Of the total" },
           sentiment: { title: "Sentiment", sentiment: "Sentiment", conversations: "Conversations", share: "Of the total" },

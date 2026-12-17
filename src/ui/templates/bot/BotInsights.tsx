@@ -37,6 +37,8 @@ export type InsightsMetrics = {
   contacts: string;
   /** The work the bot's flows said they saved, an estimate that `delta` names as such; absent when it is none. */
   timeSaved?: { label: string; value: string; delta: string };
+  /** Visitor ratings of assistant answers in the month; absent when there are none. */
+  feedback?: { label: string; value: string; delta: string };
   appearances: AppearanceMetric[];
   total: { conversations: string; messages: string; contacts: string; tokens: string };
 };
@@ -109,10 +111,12 @@ export type TimeSavedBreakdown = {
 
 export type BotInsightsTexts = {
   filter: { label: string; month: string; apply: string };
-  kpis: { conversations: string; contacts: string; resolved: string; unanswered: string; sentiment: string };
+  kpis: { conversations: string; contacts: string; feedback: string; resolved: string; unanswered: string; sentiment: string };
   /** `{n}` is how many "unclear" conversations were left out of the percentage. */
   resolvedNote: string;
   unansweredNote: string;
+  /** `{positive}` and `{negative}` are formatted counts. */
+  feedbackNote: string;
   /** Under the sentiment word; `{figure}` is the mean. */
   sentimentNote: string;
   intents: { title: string; intent: string; conversations: string; share: string };
@@ -320,10 +324,11 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
 
   return (
     <>
-      <KpiStrip cols={(ready ? 5 : 2) + (metrics.timeSaved ? 1 : 0)}>
+      <KpiStrip cols={(ready ? 5 : 2) + (metrics.timeSaved ? 1 : 0) + (metrics.feedback ? 1 : 0)}>
         <Kpi label={texts.kpis.conversations} value={metrics.conversations} main />
         <Kpi label={texts.kpis.contacts} value={metrics.contacts} />
         {metrics.timeSaved && <Kpi {...metrics.timeSaved} />}
+        {metrics.feedback && <Kpi {...metrics.feedback} />}
         {ready && (
           <>
             <Kpi

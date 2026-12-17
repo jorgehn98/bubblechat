@@ -187,6 +187,7 @@ const month = {
   month: "2026-12-01",
   totals: { conversations: 16, messages: 98, contacts: 4, inputTokens: 80000, outputTokens: 6200, costUsd: "2.11" },
   timeSavedMinutes: 95,
+  feedback: { positive: 0, negative: 0 },
   timeSaved,
   byBot: {},
   byAppearance: {},

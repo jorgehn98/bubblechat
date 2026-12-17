@@ -99,6 +99,7 @@ export function botInsightsBlock({
   const base = `/bots/${botId}`;
   const number = new Intl.NumberFormat(locale);
   const share = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
   const shown = admin ? cost : undefined;
 
   // The tabs filter by the analysis date, so with the month's days they list what the block's figures count.
@@ -134,16 +135,24 @@ export function botInsightsBlock({
   };
 
   const ready = (data: BotMetrics): BotInsightsView => {
-    const { totals, byAppearance, insights, timeSavedMinutes } = data;
+    const { totals, byAppearance, insights, timeSavedMinutes, feedback } = data;
     if (insights.analyzed === 0 && timeSavedMinutes === 0 && Object.values(totals).every((figure) => figure === 0)) {
       return { state: "empty", action: { href: `${base}#appearances`, label: t.emptyAction } };
     }
+    const rated = feedback.positive + feedback.negative;
     return {
       state: "ready",
       metrics: {
         conversations: number.format(totals.conversations),
         contacts: number.format(totals.contacts),
         timeSaved: timeSavedKpi(locale, m, timeSavedMinutes),
+        ...(rated > 0 && {
+          feedback: {
+            label: t.block.kpis.feedback,
+            value: percent.format(feedback.positive / rated),
+            delta: fill(t.block.feedbackNote, { positive: number.format(feedback.positive), negative: number.format(feedback.negative) }),
+          },
+        }),
         appearances: appearanceRows(byAppearance, appearances, locale, { none: t.noAppearance, unknown: m.conversations.unknownAppearance }),
         total: {
           conversations: number.format(totals.conversations),

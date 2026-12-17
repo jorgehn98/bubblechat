@@ -856,7 +856,7 @@ export const es: Messages = {
       },
       texts: {
         back: "Conversaciones",
-        thread: { title: "Conversación", visitor: "Visitante" },
+        thread: { title: "Conversación", visitor: "Visitante", feedback: { helpful: "Útil", notHelpful: "No útil" } },
         system: { aiNotice: "IA", privacy: "Privacidad:" },
         tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", interrupted: "Interrumpida", notSaved: "Sin guardar", details: "Detalles" },
         markdown: { table: "Tabla", newTab: "(se abre en otra pestaña)" },
@@ -1883,12 +1883,14 @@ export const es: Messages = {
           kpis: {
             conversations: "Conversaciones",
             contacts: "Contactos",
+            feedback: "Respuestas útiles",
             resolved: "Resueltas",
             unanswered: "Con preguntas sin respuesta",
             sentiment: "Sentimiento medio",
           },
           resolvedNote: "Poco claras, sin contar: {n}",
           unansweredNote: "Conversaciones con alguna",
+          feedbackNote: "{positive} útiles · {negative} no útiles",
           sentimentNote: "{figure} en una escala de −1 a 1",
           intents: { title: "Intenciones principales", intent: "Intención", conversations: "Conversaciones", share: "Del total" },
           sentiment: { title: "Sentimiento", sentiment: "Sentimiento", conversations: "Conversaciones", share: "Del total" },
