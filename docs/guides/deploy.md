@@ -250,7 +250,7 @@ The volume name is `<project>_db-data`; the compose project is `bubblechat`, but
 
 ## Upgrading
 
-1. Read the release notes for the version you move to, and take a backup (above).
+1. Read the release notes for the version you move to, and take a backup (above). Wait for every `pg_dump` to finish, scheduled ones included, before the next step: a dump keeps every table locked against schema changes while it runs, and the migrations would wait for it.
 2. Note the digest you are running now (you need it to roll back), then change the version and digest in `BUBBLECHAT_IMAGE` (or check out the new tag if you build from source), then:
 
    ```sh
@@ -259,7 +259,7 @@ The volume name is `<project>_db-data`; the compose project is `bubblechat`, but
    docker compose ps       # app: healthy
    ```
 
-3. The new container applies pending migrations before it serves, under a Postgres advisory lock, so even two instances starting together apply each one once. `/healthz` answers 503 until the migrations are done and the worker has beaten once; the container healthcheck allows 60 seconds before failures count. A migration that fails makes the process exit, so `docker compose logs app` tells you why.
+3. The new container applies pending migrations before it serves, under a Postgres advisory lock, so even two instances starting together apply each one once. `/healthz` answers 503 until the migrations are done and the worker has beaten once; the container healthcheck allows 60 seconds before failures count. A migration that fails makes the process exit, so `docker compose logs app` tells you why. If another database session keeps a table locked (a `pg_dump` still running, a forgotten transaction), the app waits for it in attempts of a few seconds, so that a version still serving can go on between them, and exits after about 90 seconds with a message that says so. Nothing is left half applied: once that session ends, the next start applies the migrations.
 
 Stopping or replacing the app (`stop`, `restart`, `up` with a new image) takes no new requests and lets the answers in progress finish and be stored, for up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (120 by default; an answer lasts as long as the model takes). With none in progress it stops at once. When that time runs out, the app itself cuts each answer still running: the call to the model is aborted, the answer so far is stored as incomplete (the widget shows it as such) and its cost is queued for settlement, and only then the connection closes; whatever is still open 5 seconds after that is closed. The process exits with code 143. Ten seconds after the signal it also closes any connection that is not being answered: idle ones, and requests whose headers or body never finished arriving (Node stops timing those out once the server closes), so a stalled client cannot hold the stop.
 

@@ -345,7 +345,7 @@ Releases are listed in the [changelog](CHANGELOG.md). To move to a new one with 
    Building from source: check out the new tag and run `docker compose up -d --build`. On Railway: change the image tag and deploy.
 4. Check that `docker compose ps` shows the app as `healthy`.
 
-**Migrations apply on start**, before the app serves, under a Postgres advisory lock: only one process applies them at a time, and one that starts meanwhile waits and then finds nothing to do. Pending migrations run in a single transaction, and if one fails the process exits instead of serving.
+**Migrations apply on start**, before the app serves, under a Postgres advisory lock: only one process applies them at a time, and one that starts meanwhile waits and then finds nothing to do. Pending migrations run in a single transaction, and if one fails the process exits instead of serving. Let any running `pg_dump` finish before you upgrade: it keeps the tables locked, and the migrations give up after about 90 seconds of waiting.
 
 **Rolling back** means running the previous image tag again. Migrations are never reversed: the older app runs against the newer schema, which works because releases follow expand and contract ([decision 0011](docs/decisions/0011-topologia-railway-por-cliente.md), which replaces 0008): a release only adds what the previous one can ignore, and removals ship one release later. That covers going back one release; do not count on it further back. Restoring the backup is for lost or damaged data, or for that longer way back, and it loses what was written since the copy and brings back what was deleted ([after a restore](docs/guides/deploy.md#restoring)). 1.0.0 is the first release, so it has no earlier image to return to.
 

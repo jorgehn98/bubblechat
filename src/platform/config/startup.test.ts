@@ -72,6 +72,16 @@ describe("startNodeServer", () => {
     expect(jobs.startWorker).not.toHaveBeenCalled();
   });
 
+  it("exits 1 when another session keeps a table locked, saying what to do", async () => {
+    vi.resetModules();
+    const { MigrationBlockedError } = await import("@/platform/db");
+    db.runMigrations.mockRejectedValue(new MigrationBlockedError(90_000, { cause: { code: "55P03" } }));
+    await (await import("./startup")).startNodeServer();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(String(logged.mock.calls[0]?.[0])).toContain("another database session");
+    expect(jobs.startWorker).not.toHaveBeenCalled();
+  });
+
   it("exits 1 when the job queue fails to start", async () => {
     jobs.startWorker.mockRejectedValue(new Error("password authentication failed for pw-in-url"));
     await freshStart();
