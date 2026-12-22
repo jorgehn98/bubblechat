@@ -1,0 +1,1 @@
+ALTER TABLE "cat_catalogues" ADD COLUMN "price_version" integer DEFAULT 0 NOT NULL;

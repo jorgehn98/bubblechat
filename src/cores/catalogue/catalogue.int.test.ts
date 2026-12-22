@@ -1130,6 +1130,23 @@ describe("catalogue: a long query", () => {
   });
 });
 
+describe("catalogue: a number followed by a short word that is not a unit", () => {
+  it("finds the same rows whichever goes first, the ones with both words ahead", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["ref", "nombre", "color", "talla"], [
+      // Only this one holds «42 azul» as written: it must not hide the other blue one.
+      ["Z-1", "Zapatilla 42 azul", "azul", "42"],
+      ["Z-2", "Zapatilla Runner", "azul", "42"],
+      ["Z-3", "Zapatilla Runner", "rojo", "42"],
+      ["Z-4", "Zapatilla Runner", "azul", "38"],
+      ["Z-5", "Zapatilla Runner", "blanco", "42"],
+    ]));
+    const refs = async (query: string) => (await search(botId, query)).rows.map((row) => row.ref);
+    for (const query of ["42 azul", "azul 42", "zapatilla 42 azul"]) expect([query, ...(await refs(query)).slice(0, 2).toSorted()]).toEqual([query, "Z-1", "Z-2"]);
+    expect((await refs("talla 42 rojo"))[0]).toBe("Z-3");
+  });
+});
+
 describe("catalogue: a quantity matches with or without a space before its unit", () => {
   it("finds the unit written apart when the query glues it", async () => {
     const botId = await chargers();
