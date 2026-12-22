@@ -3,7 +3,7 @@
 // about the domains or an image must not throw the person back to the first tab.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { copy } from "@/app/dev/ui/templates/appearance/_copy";
 import { appearance } from "@/app/dev/ui/templates/appearance/_sample";
@@ -186,5 +186,83 @@ describe("AppearanceScreen version", () => {
     expect(postedVersion()).toBe("v3");
     await render("v4");
     expect(postedVersion()).toBe("v3");
+  });
+});
+
+const button = () => host.querySelector<HTMLElement>("form[novalidate] button[type=submit]")!;
+/** What each scroll was asked to bring into view: happy-dom has no layout to scroll. */
+const scrolled = () => {
+  const targets: Array<string | null> = [];
+  const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+    targets.push(this.textContent);
+  });
+  onTestFinished(() => spy.mockRestore());
+  return targets;
+};
+
+describe("AppearanceScreen refused save", () => {
+  it("brings the notice into view on every refusal no field explains, says it once and leaves the focus on the button", async () => {
+    const targets = scrolled();
+    button().focus();
+    await save({ errors: {}, notice: { tone: "danger", text: "changed since" } });
+    expect(targets).toEqual(["changed since"]);
+    await save({ errors: {}, notice: { tone: "danger", text: "changed since" } });
+    expect(targets).toEqual(["changed since", "changed since"]);
+    expect(document.activeElement).toBe(button());
+    expect([...host.querySelectorAll("[role=alert], [role=status]")].filter((node) => node.textContent === "changed since")).toHaveLength(1);
+  });
+
+  it("goes to the field that explains the refusal instead", async () => {
+    const targets = scrolled();
+    button().focus();
+    await save({ errors: { name: "bad" }, notice: { tone: "danger", text: "x" } });
+    expect(document.activeElement).toBe(host.querySelector("input[name=name]"));
+    expect(targets).toEqual([]);
+  });
+
+  it("does not move the page when it was saved", async () => {
+    const targets = scrolled();
+    button().focus();
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(targets).toEqual([]);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("goes to a file that is too big, refused before it is sent, and not back to it once the save is accepted", async () => {
+    await act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="images"
+          title="Faro"
+          canEditStyle
+          initial={appearance}
+          sharedSuffixes={[]}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          images={{}}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => next}
+        />,
+      );
+    });
+    const logo = host.querySelector<HTMLInputElement>("input[type=file][name=logo]")!;
+    const choose = (size: number) => {
+      const files = new DataTransfer();
+      files.items.add(new File([new Uint8Array(size)], "logo.png", { type: "image/png" }));
+      logo.files = files.files;
+    };
+    choose(256 * 1024 + 1);
+    button().focus();
+    await save({ notice: { tone: "success", text: "never sent" } });
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("refused");
+    expect(document.activeElement).toBe(logo);
+
+    choose(1);
+    button().focus();
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(host.textContent).toContain("saved");
+    expect(document.activeElement).toBe(button());
   });
 });
