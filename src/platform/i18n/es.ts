@@ -3010,7 +3010,7 @@ export const es: Messages = {
       outsideMeta: "La app no puede borrarlo",
       delivered: "Contactos que ya se habían enviado a un webhook, que los conserva: {list}.",
       noDelivered: "Ningún contacto se había enviado a un webhook.",
-      possible: "Contactos cuyo envío a un webhook estaba en curso al borrarlos, así que el receptor puede tenerlos aunque la app no llegara a ver la respuesta (último intento: {list}).",
+      possible: "Contactos que se intentó enviar a un webhook que no confirmó la recepción, así que el receptor puede tenerlos (último intento: {list}).",
       external: "El bot llamó a herramientas externas, cuyos dueños conservan lo que se les envió: {list}.",
       noExternal: "El bot no llamó a ninguna herramienta externa en estas conversaciones.",
       providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos, y cada bot puede pedir endpoints con retención cero (ZDR), lo que no excluye que OpenRouter o el proveedor guarden el texto para prevenir abusos salvo en una cuenta de OpenRouter «ZDR only».",

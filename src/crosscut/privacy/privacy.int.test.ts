@@ -478,7 +478,7 @@ describe("eraseSubject", () => {
     expect(await count("led_leads", [bystanderOfConversation])).toBe(1);
   });
 
-  it("reports as possibly delivered only the erased leads whose delivery job worked them within its expiry window and that are not already delivered", async () => {
+  it("reports as possibly delivered every erased lead whose delivery was attempted without a confirmation, whatever its state or age", async () => {
     const bot = await seedBot();
     const make = async (set: string) => {
       const id = await leadWithoutConversation(bot, { email: `inflight.${tag()}@example.com` });
@@ -488,12 +488,14 @@ describe("eraseSubject", () => {
     const recent = await make("delivery = 'pending', last_attempt_at = now() - interval '20 seconds'");
     const waiting = await make("delivery = 'pending', last_attempt_at = now() - interval '10 minutes'");
     const neverTried = await make("delivery = 'pending'");
-    const failed = await make("delivery = 'failed', last_attempt_at = now()");
+    const failed = await make("delivery = 'failed', last_attempt_at = now() - interval '3 days', last_error_code = 'timeout'");
+    // Corrected after an attempt, with the webhook already off.
+    const switchedOff = await make("delivery = 'none', last_attempt_at = now() - interval '1 hour'");
     const resent = await make("delivery = 'pending', last_attempt_at = now(), delivered_revision = 1, delivered_at = now() - interval '1 day'");
 
-    const { outside, erased } = await eraseSubject(admin, { leadIds: [recent, waiting, neverTried, failed, resent], conversationIds: [] });
-    expect(erased.leads).toBe(5);
-    expect(outside.possiblyDeliveredLeads.map((entry) => entry.leadId)).toEqual([recent]);
+    const { outside, erased } = await eraseSubject(admin, { leadIds: [recent, waiting, neverTried, failed, switchedOff, resent], conversationIds: [] });
+    expect(erased.leads).toBe(6);
+    expect(outside.possiblyDeliveredLeads.map((entry) => entry.leadId).toSorted()).toEqual([recent, waiting, failed, switchedOff].toSorted());
     expect(outside.deliveredLeads.map((entry) => entry.leadId)).toEqual([resent]);
   });
 

@@ -1,6 +1,6 @@
 import { exportConversations as exportAnalyses, forgetConversations as forgetAnalyses } from "@/cores/analytics";
 import { erasePerson as eraseConversations, exportPerson as exportConversations } from "@/cores/conversations";
-import { deliverLeadJob, erasePerson as eraseLeads, exportPerson as exportLeads, findByConversations, type ErasedLead } from "@/cores/leads";
+import { erasePerson as eraseLeads, exportPerson as exportLeads, findByConversations, type ErasedLead } from "@/cores/leads";
 import { forgetConversations } from "@/cores/models";
 import { assertAdmin, parseInput, type Scope } from "@/platform/domain";
 
@@ -15,8 +15,8 @@ export interface ErasureReport {
     /** Leads the webhook had accepted: the receiver keeps them. */
     deliveredLeads: DeliveredLead[];
     /**
-     * Leads whose delivery was in flight when they were deleted: a request may have left before the lead
-     * went and the receiver may have it, though the app never saw the answer (PRV-D5).
+     * Leads whose delivery was attempted without the webhook ever confirming it: the receiver may have them
+     * all the same, after a timeout or an error answer, or because a request was on its way (PRV-D5).
      */
     possiblyDeliveredLeads: PossiblyDeliveredLead[];
     /** Calls to tools outside the app (webhooks, MCP servers): what was sent stays there. */
@@ -39,18 +39,14 @@ export interface ErasureReport {
   };
 }
 
-/** The delivery job gives up on a run after this long, so a request that started within it may still be running. */
-const IN_FLIGHT_MS = deliverLeadJob.options.expireInSeconds * 1000;
-
 const subjectsOf = (leads: ReadonlyArray<{ id: string; clientId: string }>) => leads.map((lead) => ({ type: "lead" as const, id: lead.id, clientId: lead.clientId }));
 
-/** The erased leads whose delivery may be on its way: pending, and worked by the job within its own expiry window. */
-function inFlight(erased: readonly ErasedLead[], now: number): PossiblyDeliveredLead[] {
-  return erased.flatMap((lead) =>
-    lead.delivery === "pending" && lead.lastAttemptAt !== null && now - lead.lastAttemptAt.getTime() <= IN_FLIGHT_MS
-      ? [{ leadId: lead.id, lastAttemptAt: lead.lastAttemptAt }]
-      : [],
-  );
+/**
+ * The erased leads with an attempt and no accepted delivery, whatever their state: a correction or a resend
+ * clears the error and the count of attempts, but never the date of the last one.
+ */
+function attempted(erased: readonly ErasedLead[]): PossiblyDeliveredLead[] {
+  return erased.flatMap((lead) => (lead.deliveredAt === null && lead.lastAttemptAt !== null ? [{ leadId: lead.id, lastAttemptAt: lead.lastAttemptAt }] : []));
 }
 
 /**
@@ -109,7 +105,7 @@ export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<Era
     erased: { leads: erasedLeads.length, conversations: erasedConversations },
     outside: {
       deliveredLeads: delivered,
-      possiblyDeliveredLeads: inFlight(erasedLeads, Date.now()).filter((lead) => !deliveredIds.has(lead.leadId)),
+      possiblyDeliveredLeads: attempted(erasedLeads).filter((lead) => !deliveredIds.has(lead.leadId)),
       externalToolCalls: report.externalToolCalls,
       providers: true,
       analyticsProvider: analyses.length > 0,
