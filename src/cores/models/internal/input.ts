@@ -69,8 +69,9 @@ export interface ToolOutcome {
 }
 
 /**
- * A JSON Schema passed to the model as is, with no validation in this process: the tool's own server validates
- * (MCP). It is never converted to Zod, which would run a third party's `pattern` regular expressions here.
+ * A JSON Schema passed to the model as is (only an empty `properties` is added when the root has none), with no
+ * validation in this process: the tool's own server validates (MCP). It is never converted to Zod, which would run
+ * a third party's `pattern` regular expressions here.
  */
 export interface JsonSchemaInput {
   jsonSchema: Record<string, unknown>;
