@@ -1,17 +1,25 @@
 import { ImportFileError, type CatalogueColumn, type ColumnRole, type ImportOptions } from "@/cores/catalogue";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "@/platform/domain";
 import type { Messages } from "@/platform/i18n";
+import { decodeKey } from "@/ui/templates/catalogue/column-field";
 
 import { describeError, errorText } from "../../_errors";
 
 const text = (value: FormDataEntryValue | null): string => (typeof value === "string" ? value : "");
+/** A column's key: the forms send it encoded (`encodeKey`). */
+const keyOf = (value: FormDataEntryValue | null): string => decodeKey(text(value));
+/** A text with its line breaks as LF: a form sends every one as CR LF. */
+const linesOf = (value: string): string => value.replace(/\r\n?/g, "\n");
 const ROLES = ["name", "price", "category"] as const satisfies readonly ColumnRole[];
 
-/** The row editor posts one `col.<key>` field per column; the bot and the row come bound, not from the form. */
+/**
+ * The row editor posts one `col.<key>` field per column; the bot and the row come bound, not from the form. A cell
+ * goes back to LF, or saving a row would change, and lengthen, the cells nobody touched.
+ */
 export function rowValues(formData: FormData): Record<string, string> {
   // fromEntries defines own properties: a column called __proto__ stays a column.
   return Object.fromEntries(
-    [...formData].flatMap(([name, value]) => (name.startsWith("col.") && typeof value === "string" ? [[name.slice("col.".length), value]] : [])),
+    [...formData].flatMap(([name, value]) => (name.startsWith("col.") && typeof value === "string" ? [[decodeKey(name.slice("col.".length)), linesOf(value)]] : [])),
   );
 }
 
@@ -34,20 +42,20 @@ export function columnsInput(
   twoRoles: string[];
   roles: Record<ColumnRole, string>;
 } {
-  const ticked = (name: string) => new Set(formData.getAll(name).map(text));
+  const ticked = (name: string) => new Set(formData.getAll(name).map(keyOf));
   const visible = ticked("agentVisible");
   const searchable = ticked("searchable");
   const listed = ticked("inList");
-  const chosen = ROLES.map((role) => text(formData.get(`role.${role}`)));
+  const chosen = ROLES.map((role) => keyOf(formData.get(`role.${role}`)));
   const roleOf = (key: string) => ROLES.find((_, index) => chosen[index] === key) ?? null;
   const twoRoles = [...new Set(chosen.filter((key, index) => key !== "" && chosen.indexOf(key) !== index))];
   return {
     columns: formData.getAll("key").map((entry) => {
-      const key = text(entry);
+      const key = keyOf(entry);
       const isRef = key === refKey;
       return {
         key,
-        label: text(formData.get(`label.${key}`)),
+        label: linesOf(text(formData.get(`label.${text(entry)}`))),
         agentVisible: isRef || visible.has(key),
         searchable: isRef || searchable.has(key),
         inList: isRef || listed.has(key),
@@ -64,7 +72,7 @@ export function columnsInput(
 /** The import options as the preview's forms post them (checkboxes post "on" only while ticked). */
 export function importOptions(formData: FormData): ImportOptions {
   return {
-    refColumn: text(formData.get("refColumn")),
+    refColumn: keyOf(formData.get("refColumn")),
     deleteMissingRows: formData.get("deleteAbsent") === "on",
     removeMissingColumns: formData.get("removeMissingColumns") === "on",
   };

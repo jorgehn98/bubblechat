@@ -7,6 +7,7 @@ import { Select } from "../../controls/Select";
 import { Card } from "../../data/Card";
 import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
+import { decodeKey, encodeKey } from "./column-field";
 import { optionsKey } from "./import-options-key";
 import { useImportDraft } from "./ImportDraft";
 import styles from "./catalogue.module.css";
@@ -80,7 +81,7 @@ export function ImportOptions({
       action={action}
       onChange={(e) => {
         const data = new FormData(e.currentTarget);
-        change(optionsKey(String(data.get("refColumn") ?? ""), data.has("deleteAbsent"), data.has("removeMissingColumns")));
+        change(optionsKey(decodeKey(String(data.get("refColumn") ?? "")), data.has("deleteAbsent"), data.has("removeMissingColumns")));
       }}
       // A reset (React's, after a refused "Recalcular") puts the preview's options back on screen.
       onReset={() => change(applied)}
@@ -103,10 +104,10 @@ export function ImportOptions({
           <div className={styles.optionGroup}>
             <Field label={texts.refColumn} help={texts.refColumnHelp}>
               {(p) => (
-                <Select {...p} name="refColumn" defaultValue={known ? refColumn : ""} required>
+                <Select {...p} name="refColumn" defaultValue={known ? encodeKey(refColumn) : ""} required>
                   {!known && <option value="">{texts.refColumnChoose}</option>}
                   {fileColumns.map((c) => (
-                    <option key={c} value={c}>
+                    <option key={c} value={encodeKey(c)}>
                       {c}
                     </option>
                   ))}

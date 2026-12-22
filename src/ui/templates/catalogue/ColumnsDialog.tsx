@@ -7,6 +7,7 @@ import { Checkbox } from "../../controls/Checkbox";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { Textarea } from "../../controls/Textarea";
 import { cx } from "../../cx";
 import { Table } from "../../data/Table";
 import { Dialog } from "../../feedback/Dialog";
@@ -17,6 +18,7 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import type { CatalogueColumn, ColumnRole } from "./column";
+import { encodeKey } from "./column-field";
 import styles from "./catalogue.module.css";
 
 export type ColumnsDialogTexts = {
@@ -49,8 +51,9 @@ export type ColumnsForm = {
    * checked in `agentVisible`, `searchable`, `inList` and `remove`, the key
    * chosen in `role.name`, `role.price` and `role.category` (empty for none),
    * and `confirmRemove=on` when any is removed. The reference column sends only
-   * its key and label. The checkbox is required only in the browser: the
-   * server must also refuse a removal without `confirmRemove`.
+   * its key and label. Every key goes as `encodeKey` writes it. The checkbox is
+   * required only in the browser: the server must also refuse a removal without
+   * `confirmRemove`.
    */
   action: FormAction;
   /** A new value opens the dialog (Dialog's `openKey`): `?columns`, or a token of each failed result. */
@@ -95,7 +98,7 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
     return (
       <Checkbox
         name={name}
-        value={column.key}
+        value={encodeKey(column.key)}
         // The reference is always visible, searchable and listed: shown checked, not editable.
         defaultChecked={isRef || (name !== "remove" && column[name] === true)}
         disabled={isRef}
@@ -143,17 +146,19 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                   const error = form.errors?.[column.key];
                   // By position: a key comes from a CSV header and is not a safe id.
                   const errorId = `${errorIdBase}-${columns.indexOf(column)}`;
+                  const field = {
+                    name: `label.${encodeKey(column.key)}`,
+                    defaultValue: column.label,
+                    required: true,
+                    "aria-label": fill(a.label, { column: column.key }),
+                    "aria-invalid": error === undefined ? undefined : true,
+                    "aria-describedby": error === undefined ? undefined : errorId,
+                  };
                   return (
                     <span className={styles.columnLabel}>
-                      <input type="hidden" name="key" value={column.key} />
-                      <Input
-                        name={`label.${column.key}`}
-                        defaultValue={column.label}
-                        required
-                        aria-label={fill(a.label, { column: column.key })}
-                        aria-invalid={error === undefined ? undefined : true}
-                        aria-describedby={error === undefined ? undefined : errorId}
-                      />
+                      <input type="hidden" name="key" value={encodeKey(column.key)} />
+                      {/* An imported label is the header, line breaks included: a one-line input would drop them. */}
+                      {/[\r\n]/.test(column.label) ? <Textarea {...field} rows={2} /> : <Input {...field} />}
                       {error !== undefined && (
                         <span id={errorId} className={styles.inlineError}>
                           {error}
@@ -183,13 +188,13 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                 {(p) => (
                   // React applies a select's defaultValue only when it mounts, and the reset after the action goes back to
                   // that one: keyed by it, the select mounts again with what was submitted (checkboxes follow defaultChecked).
-                  <Select {...p} key={chosen} name={`role.${role}`} defaultValue={chosen}>
+                  <Select {...p} key={chosen} name={`role.${role}`} defaultValue={encodeKey(chosen)}>
                     <option value="">{texts.roles.none}</option>
                     {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered. */}
                     {columns
                       .filter((column) => column.key !== refKey && column.agentVisible)
                       .map((column) => (
-                        <option key={column.key} value={column.key}>
+                        <option key={column.key} value={encodeKey(column.key)}>
                           {column.label}
                         </option>
                       ))}

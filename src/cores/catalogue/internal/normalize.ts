@@ -27,14 +27,21 @@ export interface QueryTerm {
 }
 
 const NUMBER = /^\d+(?:[.,]\d+)?$/u;
-const UNIT = /^\p{L}{1,4}$/u;
+/** The units a catalogue measures or counts in, folded, that may be written apart from their number. */
+const UNITS = new Set(
+  (
+    "w kw wh kwh v kv vac vdc va kva ma ah mah ohm hz khz mhz ghz k lm lux cd db nm um mm cm dm m mts km pulg ft yd mg g gr kg t oz lb lbs " +
+    "ml cl dl l lt cc gal kb mb gb tb mbps gbps px mp fps dpi rpm ms min h bar psi pa kpa mpa n hp cv btu ud uds und pz pza pzas pcs pc"
+  ).split(" "),
+);
 const GLUED_QUANTITY = /^(\d+(?:[.,]\d+)?)(\p{L}{1,4})$/u;
 
 /**
- * The words of a folded query. A number meeting a short run of letters ("15w", or "15 w" as two words) is
+ * The words of a folded query. A number glued to a short run of letters ("15w"), or followed by a unit ("15 w"), is
  * one term that carries both spellings, because the stored text has no fixed form for it: "15 W" in one
  * column and "15W" in a description are the same power. Queries are the only side that changes, so rows
- * already stored keep working without being recomputed.
+ * already stored keep working without being recomputed. A number before any other word («42 azul») stays a word of its
+ * own: a size and a colour are in different columns.
  */
 export function queryTerms(folded: string): QueryTerm[] {
   const words = folded.split(" ").filter((word) => word !== "");
@@ -45,7 +52,7 @@ export function queryTerms(folded: string): QueryTerm[] {
     const glued = GLUED_QUANTITY.exec(word);
     if (glued) {
       terms.push({ joined: word, split: `${glued[1]} ${glued[2]}` });
-    } else if (NUMBER.test(word) && next !== undefined && UNIT.test(next)) {
+    } else if (NUMBER.test(word) && next !== undefined && UNITS.has(next)) {
       terms.push({ joined: word + next, split: `${word} ${next}` });
       i++;
     } else {
