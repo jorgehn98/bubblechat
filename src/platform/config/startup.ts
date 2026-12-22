@@ -1,5 +1,5 @@
 import { purgeExpiredAudit } from "@/platform/audit";
-import { getDb, runMigrations, safeErrorCode } from "@/platform/db";
+import { getDb, MigrationBlockedError, runMigrations, safeErrorCode } from "@/platform/db";
 import { purgeExpiredEvents } from "@/platform/events";
 import { clientIpChannelInstalled, closeAllConnections, closeStalledConnections, endDrain, trackConnections } from "@/platform/http";
 import { registerJob, startSender, startWorker, stopFetching } from "@/platform/jobs";
@@ -17,8 +17,8 @@ const ABORT_SETTLE_MS = 5_000;
  * Core jobs must be registered (registerJob) before this runs. Next.js logs an
  * error thrown from instrumentation but keeps serving, so any failure here
  * ends the process instead of serving with a broken setup. Only the stage and
- * an error code are logged: messages can carry connection details or query
- * parameters.
+ * an error code are logged, except for the errors written here for the operator:
+ * other messages can carry connection details or query parameters.
  */
 export async function startNodeServer(): Promise<void> {
   let stage = "configuration";
@@ -71,7 +71,7 @@ export async function startNodeServer(): Promise<void> {
       stopFetching().catch((error: unknown) => console.error(`Job queue did not stop cleanly: ${safeErrorCode(error)}`));
     });
   } catch (error) {
-    if (error instanceof InvalidEnvError) console.error(error.message);
+    if (error instanceof InvalidEnvError || error instanceof MigrationBlockedError) console.error(error.message);
     else console.error(`Startup failed during ${stage}: ${safeErrorCode(error)}`);
     process.exit(1);
   }
