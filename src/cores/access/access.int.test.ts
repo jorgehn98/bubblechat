@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
@@ -161,6 +161,8 @@ describe("temporary passwords", () => {
     expect((same as InvalidInputError).fields).toEqual({ newPassword: "same_as_current" });
     const short = await changeOwnPassword(headers, { currentPassword: temporaryPassword, newPassword: "short" }).catch((e: unknown) => e);
     expect((short as InvalidInputError).fields).toEqual({ newPassword: "too_short" });
+    const long = await changeOwnPassword(headers, { currentPassword: temporaryPassword, newPassword: "x".repeat(129) }).catch((e: unknown) => e);
+    expect((long as InvalidInputError).fields).toEqual({ newPassword: "too_long" });
     expect(await getScope(headers)).toMatchObject({ status: "password-change-required", userId });
 
     await changeOwnPassword(headers, { currentPassword: temporaryPassword, newPassword: "a-brand-new-password" });
@@ -514,22 +516,19 @@ describe("the client address of the sign-in rate limit", () => {
   });
 });
 
-/** Runs `before` and then Better Auth's changePassword, or `after` once it returns. */
-async function interceptChangePassword(
-  hooks: { before?: () => Promise<void>; after?: () => Promise<void>; newPassword?: string },
-  run: () => Promise<unknown>,
-): Promise<unknown> {
-  const api = getAuth().api;
-  const original = api.changePassword;
-  const spy = vi.spyOn(api, "changePassword").mockImplementation((async (context: Parameters<typeof original>[0]) => {
-    await hooks.before?.();
-    const body = hooks.newPassword ? { ...context?.body, newPassword: hooks.newPassword } : context?.body;
-    const result = await original({ ...context, body } as Parameters<typeof original>[0]);
-    await hooks.after?.();
-    return result;
-  }) as typeof original);
+/** Runs `action` once, inside the next password check: after the stored hash was read, before anything is written. */
+async function duringPasswordCheck(action: () => Promise<unknown>, run: () => Promise<unknown>): Promise<unknown> {
+  const { password } = await getAuth().$context;
+  const verify = password.verify;
+  const spy = vi.spyOn(password, "verify").mockImplementationOnce(async (input) => {
+    const valid = await verify(input);
+    await action();
+    return valid;
+  });
   try {
-    return await run().catch((error: unknown) => error);
+    const result = await run().catch((error: unknown) => error);
+    expect(spy).toHaveBeenCalled();
+    return result;
   } finally {
     spy.mockRestore();
   }
@@ -546,34 +545,74 @@ const wrongPasswordChange = (headers: Headers) =>
   changeOwnPassword(headers, { currentPassword: "not-the-password", newPassword: "whatever-new-password" }).catch((e: unknown) => e);
 
 describe("changeOwnPassword", () => {
-  it("keeps the obligation of a temporary password the admin issued while the change was in flight", async () => {
+  it("replaces every session with a new one and clears the obligation", async () => {
+    const admin = await adminScope();
+    const user = await newClientUser(admin);
+    await signIn(user.email, user.temporaryPassword);
+    await changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" });
+    expect(await getScope(user.headers)).toEqual({ status: "anonymous" });
+    expect(await sessionsOf(user.userId)).toBe(1);
+    expect(await getScope(await signIn(user.email, "a-brand-new-password"))).toMatchObject({ status: "ok" });
+  });
+
+  it("writes nothing over a temporary password the admin issued after the current one was checked", async () => {
+    const admin = await adminScope();
+    const user = await activeClientUser(admin);
+    let issued = "";
+    const error = await duringPasswordCheck(
+      async () => void ({ temporaryPassword: issued } = await setTemporaryPassword(admin, { clientId: user.clientId, userId: user.userId })),
+      () => changeOwnPassword(user.headers, { currentPassword: user.password, newPassword: "a-brand-new-password" }),
+    );
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(await sessionsOf(user.userId)).toBe(0);
+    expect((await signInResponse(user.email, "a-brand-new-password")).status).toBe(401);
+    expect(await getScope(await signIn(user.email, issued))).toMatchObject({ status: "password-change-required", userId: user.userId });
+    expect((await actionsOf("user", user.userId)).at(-1)).toBe("admin:access.user_password_reset");
+  });
+
+  it("writes nothing over a reset-admin run after the current password was checked", async () => {
+    await removeAdmin();
+    // The other tests bootstrap an admin whose password is ADMIN_PASSWORD.
+    onTestFinished(removeAdmin);
+    const admin = await adminScope();
+    const headers = await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
+    let issued = "";
+    const error = await duringPasswordCheck(
+      async () => void (issued = await resetAdmin()),
+      () => changeOwnPassword(headers, { currentPassword: ADMIN_PASSWORD, newPassword: "a-brand-new-password" }),
+    );
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect((await signInResponse(ADMIN_EMAIL, "a-brand-new-password")).status).toBe(401);
+    expect(await getScope(await signIn(ADMIN_EMAIL, issued))).toMatchObject({ status: "password-change-required", userId: admin.userId });
+  });
+
+  it("keeps the obligation of a temporary password the admin issued right after the change, before its new session", async () => {
     const admin = await adminScope();
     const user = await newClientUser(admin);
     let issued = "";
-    const error = await interceptChangePassword(
-      { after: async () => void ({ temporaryPassword: issued } = await setTemporaryPassword(admin, { clientId: user.clientId, userId: user.userId })) },
-      () => changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" }),
-    );
-    expect(error).toBeInstanceOf(ForbiddenError);
+    const api = getAuth().api;
+    const original = api.signInEmail;
+    const spy = vi.spyOn(api, "signInEmail").mockImplementationOnce((async (context: Parameters<typeof original>[0]) => {
+      ({ temporaryPassword: issued } = await setTemporaryPassword(admin, { clientId: user.clientId, userId: user.userId }));
+      return original(context);
+    }) as typeof original);
+    onTestFinished(() => spy.mockRestore());
+    await expect(
+      changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" }),
+    ).rejects.toThrow(ForbiddenError);
+    expect(await sessionsOf(user.userId)).toBe(0);
     expect(await getScope(await signIn(user.email, issued))).toMatchObject({ status: "password-change-required", userId: user.userId });
   });
 
-  it("maps Better Auth's refusals to domain errors", async () => {
+  it("changes nothing when the session ends after the current password was checked", async () => {
     const admin = await adminScope();
-    const user = await newClientUser(admin);
-    const change = () => changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" });
-
-    const short = await interceptChangePassword({ newPassword: "short" }, change);
-    expect((short as InvalidInputError).fields).toEqual({ newPassword: "too_short" });
-    const long = await interceptChangePassword({ newPassword: "x".repeat(129) }, change);
-    expect((long as InvalidInputError).fields).toEqual({ newPassword: "too_long" });
-
-    // The session ends between getScope and the change.
-    const revoked = await interceptChangePassword(
-      { before: async () => void (await getDb().execute(sql`delete from acc_session where user_id = ${user.userId}`)) },
-      change,
+    const user = await activeClientUser(admin);
+    const error = await duringPasswordCheck(
+      () => getDb().execute(sql`delete from acc_session where user_id = ${user.userId}`),
+      () => changeOwnPassword(user.headers, { currentPassword: user.password, newPassword: "a-brand-new-password" }),
     );
-    expect(revoked).toBeInstanceOf(ForbiddenError);
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(await getScope(await signIn(user.email, user.password))).toMatchObject({ status: "ok" });
   });
 
   it("ends every session after five wrong current passwords in a row; a right one starts the count again", async () => {

@@ -20,7 +20,7 @@ import {
 } from "@/platform/domain";
 
 import { getAuth, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./internal/auth";
-import { setCredential } from "./internal/credentials";
+import { getCredential, setCredential } from "./internal/credentials";
 import { generateTemporaryPassword } from "./internal/passwords";
 import { accSession, accUser } from "./schema";
 import { getScope } from "./session";
@@ -161,14 +161,15 @@ export async function enableUser(scope: Scope, target: ClientUserRef): Promise<v
   });
 }
 
-/** Wrong current passwords in a row before every session of the user ends (changePassword skips the rate limiter). */
+/** Wrong current passwords in a row before every session of the user ends (a password change skips the rate limiter). */
 const MAX_PASSWORD_FAILURES = 5;
 
 /**
  * Changes the caller's own password (admin or client user, also while a change
- * is required) and clears the obligation to change it. Better Auth checks the
- * current password and replaces every session of the user with a new one,
- * whose cookie nextCookies sets in a Server Action. After 5 wrong current
+ * is required) and clears the obligation to change it. Every session of the user
+ * is replaced with a new one, whose cookie nextCookies sets in a Server Action.
+ * ForbiddenError, writing nothing, when the password was replaced or the session
+ * ended while the current password was being checked. After 5 wrong current
  * passwords in a row, every session of the user ends.
  */
 export async function changeOwnPassword(
@@ -179,51 +180,53 @@ export async function changeOwnPassword(
   const userId = result.status === "ok" ? result.scope.userId : result.status === "password-change-required" ? result.userId : null;
   if (userId === null) throw new ForbiddenError();
   const { currentPassword, newPassword } = parseInput(passwordChangeSchema, input);
-  let token: string | null;
-  try {
-    ({ token } = await getAuth().api.changePassword({ body: { currentPassword, newPassword, revokeOtherSessions: true }, headers }));
-  } catch (error) {
-    if (!isAPIError(error)) throw error;
-    const code = error.body?.code;
-    if (code === "INVALID_PASSWORD") {
-      await countPasswordFailure(userId);
-      throw new InvalidInputError({ currentPassword: "invalid" });
-    }
-    if (code === "PASSWORD_TOO_SHORT") throw new InvalidInputError({ newPassword: "too_short" });
-    if (code === "PASSWORD_TOO_LONG") throw new InvalidInputError({ newPassword: "too_long" });
-    // The session ended between getScope and the change (revoked, expired).
-    if (error.statusCode === 401) throw new ForbiddenError();
-    // Codes only, and no cause: Better Auth error bodies can carry request details.
-    // oxlint-disable-next-line eslint/preserve-caught-error
-    throw new Error(`Password change failed: ${error.statusCode} ${typeof code === "string" ? code : ""}`.trim());
+  const auth = getAuth();
+  const current = await auth.api.getSession({ headers });
+  if (!current) throw new ForbiddenError();
+  const checkedHash = await getCredential(getDb(), userId);
+  if (checkedHash === null) throw new Error("Password change failed: the user has no password");
+  const { password } = await auth.$context;
+  if (!(await password.verify({ hash: checkedHash, password: currentPassword }))) {
+    await countPasswordFailure(userId);
+    throw new InvalidInputError({ currentPassword: "invalid" });
   }
-  // Better Auth committed the new password in its own transaction. Between that and
-  // here, setTemporaryPassword or resetAdmin may have replaced it with a temporary one;
-  // both delete the user's sessions in their transaction, under this same row lock.
-  // So the obligation is cleared only while the session Better Auth just created lives.
-  const kept = await getDb().transaction(async (tx) => {
+  const newHash = await hashPassword(newPassword);
+  // Hashing is slow, so it runs before the lock. setTemporaryPassword and resetAdmin replace the
+  // password and delete the sessions under this same row lock: whatever they wrote meanwhile stays.
+  const email = await getDb().transaction(async (tx) => {
     const [user] = await tx
-      .select({ role: accUser.role, clientId: accUser.clientId })
+      .select({ role: accUser.role, clientId: accUser.clientId, email: accUser.email })
       .from(accUser)
       .where(eq(accUser.id, userId))
       .for("update");
-    if (!user) return false;
-    const [session] = token
-      ? await tx
-          .select({ id: accSession.id })
-          .from(accSession)
-          .where(and(eq(accSession.token, token), eq(accSession.userId, userId)))
-      : [];
+    const [session] = await tx
+      .select({ id: accSession.id })
+      .from(accSession)
+      .where(and(eq(accSession.id, current.session.id), eq(accSession.userId, userId)));
+    if (!user || !session || (await getCredential(tx, userId)) !== checkedHash) throw new ForbiddenError();
+    await setCredential(tx, userId, newHash);
+    await tx.delete(accSession).where(eq(accSession.userId, userId));
     await tx
       .update(accUser)
-      .set({ passwordFailures: 0, ...(session ? { mustChangePassword: false } : {}), updatedAt: sql`now()` })
+      .set({ passwordFailures: 0, mustChangePassword: false, updatedAt: sql`now()` })
       .where(eq(accUser.id, userId));
     const actor = { type: user.role === "admin" ? "admin" : "user", id: userId } as const;
     const subject = user.clientId ? userSubject(userId, user.clientId) : { type: "user", id: userId };
     await record(actor, subject, { action: "access.password_change", fields: ["password"] }, tx);
-    return session !== undefined;
+    return user.email;
   });
-  if (!kept) throw new ForbiddenError();
+  // After the commit: Better Auth uses its own connection, and its session insert would wait for the row lock.
+  try {
+    await auth.api.signInEmail({ body: { email, password: newPassword }, headers });
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    // The password was replaced again right after the change.
+    if (error.statusCode === 401) throw new ForbiddenError();
+    const code = error.body?.code;
+    // Codes only, and no cause: Better Auth error bodies can carry request details.
+    // oxlint-disable-next-line eslint/preserve-caught-error
+    throw new Error(`Sign-in after a password change failed: ${error.statusCode} ${typeof code === "string" ? code : ""}`.trim());
+  }
 }
 
 /** Counts a wrong current password; the fifth in a row ends every session of the user. */
