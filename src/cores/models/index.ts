@@ -1,6 +1,6 @@
 export { provisionAccount, provisionAccountJob, provisionClientAccount, clientAccount, clientAccounts, setClientKeyEnabled, setManualKey, type ClientAccount } from "./internal/accounts";
 export { MODELS_CATALOGUE_URL, providersPageUrl } from "./internal/catalogue";
-export { checkBudget, type BudgetDecision } from "./internal/budget";
+export { checkBudget, reserveTurn, type BudgetDecision, type TurnReservation } from "./internal/budget";
 export { botSpendCap, cappedBots, capStates, setBotSpendCap, type BotSpendCap } from "./internal/caps";
 export { settleCallJob } from "./internal/calls";
 export { forgetConversations } from "./internal/forget";

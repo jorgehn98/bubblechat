@@ -5,7 +5,7 @@ import { setAdminStatus, updateAgentConfig } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
 import { markContactNotice } from "@/cores/conversations";
 import { defineForm } from "@/cores/leads";
-import { settleCallJob } from "@/cores/models";
+import { setBotSpendCap, settleCallJob } from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
@@ -488,6 +488,54 @@ describe("limits", () => {
     expect(Number(response.headers.get("retry-after"))).toBeLessThanOrEqual(600);
     expect(fake.requests).toHaveLength(requests);
     expect(await messages(conversation.appearanceId)).toHaveLength(40);
+  });
+});
+
+describe("a bot with a spend cap", () => {
+  it("answers as many turns at once as its cap has room for, and more when they end", async () => {
+    const seeded = await seed();
+    const visit = async (): Promise<Conversation> => {
+      const response = await sessionPost(
+        widgetRequest("POST", "session", { origin: ORIGIN, ip: freshIp(), body: { appearanceId: seeded.appearanceId, language: "en" } }),
+      );
+      return { ...seeded, token: ((await response.json()) as { token: string }).token };
+    };
+    await setBotSpendCap(admin, { clientId: seeded.clientId, botId: seeded.botId, monthlyUsd: "1" });
+    // A turn of this bot costs 0.20 USD: two at once fit under the hourly ceiling of 0.50, and a third does not.
+    await db.execute(sql`
+      insert into mdl_calls (turn_id, step, client_id, bot_id, purpose, key_mode, model_requested, outcome, cost_state, cost_usd, at)
+      values (gen_random_uuid(), 0, ${seeded.clientId}, ${seeded.botId}, 'chat', 'instance', 'openai/gpt-x', 'completed', 'known', 0.2, now() - interval '2 hours')`);
+    const visitors = await Promise.all(Array.from({ length: 6 }, visit));
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    fake.answer = async (res, request) => {
+      await waiting;
+      await answerWith(["ok"])(res, request);
+    };
+    const before = fake.requests.length;
+
+    const first = say(visitors[0]!, "Hi");
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(before + 1));
+    // A refusal for another reason takes no room.
+    for (let attempt = 0; attempt < 3; attempt += 1) expect((await say(visitors[0]!, "Again")).status).toBe(429);
+    let refused = 0;
+    const rest = visitors.slice(1).map(async (visitor) => {
+      const response = await say(visitor, "Hi");
+      if (response.status === 409) refused += 1;
+      return response;
+    });
+    await vi.waitFor(() => expect([fake.requests.length - before, refused]).toEqual([2, 4]));
+    release();
+    const responses = await Promise.all([first, ...rest]);
+    expect(responses.map(({ status }) => status).toSorted()).toEqual([200, 200, 409, 409, 409, 409]);
+    expect(await responses.find(({ status }) => status === 409)?.json()).toMatchObject({ error: { code: "not_active" }, status: { state: "limit_reached" } });
+    expect(fake.requests).toHaveLength(before + 2);
+    for (const response of responses.filter(({ status }) => status === 200)) await readBody(response);
+
+    fake.answer = answerWith(["ok"]);
+    const later = await say(visitors[1]!, "And now?");
+    expect(later.status).toBe(200);
+    await readBody(later);
   });
 });
 
