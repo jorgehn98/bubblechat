@@ -25,7 +25,8 @@ const QUOTE = 'Pantalla (")';
 const BREAK = "Precio\n(IVA)";
 const LITERAL = "Descuento %22";
 const KEYS = ["ref", QUOTE, BREAK, LITERAL];
-const columns = KEYS.map((key) => ({ key, label: key === BREAK ? "Precio" : key, agentVisible: true, searchable: true, inList: true }));
+// As an import leaves them: the label is the header.
+const columns = KEYS.map((key) => ({ key, label: key, agentVisible: true, searchable: true, inList: true }));
 
 let root: Root;
 let host: HTMLElement;
@@ -69,7 +70,7 @@ describe("catalogue forms over multipart", () => {
     expect(rowValues(await posted(formWith('[name="rowId"]')))).toEqual(values);
   });
 
-  it("saves the columns, their roles and a removal under the very keys", async () => {
+  it("saves the columns, their roles and a removal under the very keys, with the labels nobody touched as they were", async () => {
     const withRole = columns.map((column) => (column.key === BREAK ? { ...column, role: "price" as const } : column));
     await render(<ColumnsDialog columns={withRole} refKey="ref" form={{ action: () => undefined }} texts={m.texts.columns} />);
     await act(async () => host.querySelectorAll<HTMLInputElement>('input[name="remove"]')[0]!.click());
@@ -77,7 +78,7 @@ describe("catalogue forms over multipart", () => {
     expect(input.columns.map(({ key, label, agentVisible, searchable, inList, role }) => [key, label, agentVisible && searchable && inList, role])).toEqual([
       ["ref", "ref", true, null],
       [QUOTE, QUOTE, true, null],
-      [BREAK, "Precio", true, "price"],
+      [BREAK, BREAK, true, "price"],
       [LITERAL, LITERAL, true, null],
     ]);
     expect(input.remove).toEqual([QUOTE]);

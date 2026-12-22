@@ -7,6 +7,7 @@ import { Checkbox } from "../../controls/Checkbox";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { Textarea } from "../../controls/Textarea";
 import { cx } from "../../cx";
 import { Table } from "../../data/Table";
 import { Dialog } from "../../feedback/Dialog";
@@ -145,17 +146,19 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                   const error = form.errors?.[column.key];
                   // By position: a key comes from a CSV header and is not a safe id.
                   const errorId = `${errorIdBase}-${columns.indexOf(column)}`;
+                  const field = {
+                    name: `label.${encodeKey(column.key)}`,
+                    defaultValue: column.label,
+                    required: true,
+                    "aria-label": fill(a.label, { column: column.key }),
+                    "aria-invalid": error === undefined ? undefined : true,
+                    "aria-describedby": error === undefined ? undefined : errorId,
+                  };
                   return (
                     <span className={styles.columnLabel}>
                       <input type="hidden" name="key" value={encodeKey(column.key)} />
-                      <Input
-                        name={`label.${encodeKey(column.key)}`}
-                        defaultValue={column.label}
-                        required
-                        aria-label={fill(a.label, { column: column.key })}
-                        aria-invalid={error === undefined ? undefined : true}
-                        aria-describedby={error === undefined ? undefined : errorId}
-                      />
+                      {/* An imported label is the header, line breaks included: a one-line input would drop them. */}
+                      {/[\r\n]/.test(column.label) ? <Textarea {...field} rows={2} /> : <Input {...field} />}
                       {error !== undefined && (
                         <span id={errorId} className={styles.inlineError}>
                           {error}
