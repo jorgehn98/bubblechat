@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-22
+
+### Fixed
+
+- Sign-in: the sign-in and sign-out API routes accept request bodies of up to 16 KiB and answer `413` to anything larger. A temporary password issued by the admin or by `reset-admin` while that user is changing their own password is always kept, and the change in progress is refused.
+- Spend cap: it takes into account the answers in progress, so when many visitors write at once only as many answers start as the cap is expected to have room for, and starting an answer checks the latest recorded spend instead of a decision up to 30 seconds old. Bots without a cap have no new limit. Pressing Enter twice while saving the cap no longer removes it.
+- Contacts: when a visitor corrects one detail, the others they had already given are kept, in the panel and in the `lead.updated` webhook, and they can correct just their phone without repeating their email. An optional detail is removed only when the assistant sends it blank, which it is told to do only if the visitor asks for it.
+- Privacy: searching for a person by phone finds the number whatever spaces, dashes or other signs it was written with. The report of an erasure lists every contact the app tried to send to a webhook without getting a confirmation, and says that none was sent only when there was no delivery and no attempt.
+- Catalogue: prices written with four or more decimals («34.000000», «12.9900»), as many shop exports do, and amounts without a leading zero («.50») are read correctly in filters, sorting and ranges. Columns whose header has quotes or line breaks can be edited, removed and chosen as the reference, and their rows saved. Saving a row or the columns keeps line breaks. Searching «42 azul» finds the same as «azul 42».
+- Knowledge: text that is only in a heading is searchable, a DOCX with a table inside another keeps the cells after the inner one, and a document with tens of thousands of tiny sections is processed with bounded memory. Other documents are split as before.
+- Appearances: a save is refused with a notice, instead of replacing someone else's changes, when the appearance was saved after you opened it; what you typed stays on screen. Creating an appearance keeps the «Remember the conversation between visits» option.
+- Tools: a call whose arguments arrive malformed is refused, so the model can correct it, instead of run with empty ones; when the provider cuts an answer in the middle of a step, none of that step's tools run. MCP tools without parameters work with models that require `properties` in every schema, such as OpenAI's. Refreshing an MCP server stays fast whatever its texts contain.
+- Answers: numbered lists keep the number the assistant wrote when bullets, a paragraph or code come between the steps, and a line that starts with a date («31. December») shows the right day. Code between three backticks on one line is shown, and the rest of the answer keeps its formatting.
+- Upgrades: a migration no longer stops the version still serving for as long as another session keeps a table locked. It waits in attempts of a few seconds and, after about 90 seconds, the new version exits with a message that explains it and nothing half applied.
+
+### Upgrading
+
+- Migration 0057 adds a column to the catalogues. On the first start a background job reads the stored prices again and corrects them, with no need to import the file again. Until it ends, the price filters of those catalogues may miss some rows. Going back to 1.1.0 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
+- Let every `pg_dump` finish, scheduled ones included, before you deploy this version or any later one.
+- Upload again the documents with text only in headings, or with a table inside another, to pick up what was missing.
+- Near a bot's spend cap, the limit notice can appear a little before the cap is spent.
+- The legal templates published since 1.0.0 (data processing agreement, clause 6.5, and the subprocessors annex) gave a wrong limit for what conversation analytics sends to its model. It receives the most recent messages that fit in 100,000 characters, with no limit on the number of messages, not the last 30 messages and 12,000 characters. If you use analytics and have signed or handed over those texts, correct them and tell your client.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added
