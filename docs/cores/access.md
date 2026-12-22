@@ -57,3 +57,7 @@ Cuando el limitador rechaza un inicio de sesión (429), `handleAuthRequest` regi
 - **Sobreviven al cambio de contraseña y a `reset-admin`**, que actualiza la fila del admin en vez de crear otra: son credenciales aparte y se revocan explícitamente. Borrar la fila del usuario se los lleva (`on delete cascade`).
 - **`last_used_at`** se escribe como mucho una vez por minuto, con un solo `update` condicionado.
 - **`personal_data`** es falso por defecto: dar datos personales de visitantes a un cliente MCP se elige token a token.
+
+## ACC-D15. El cuerpo de `/api/auth` se lee con un tope de 16 KiB (2026-12-22)
+
+Better Auth lee el cuerpo entero antes de validar nada, así que la ruta (`src/app/api/auth/[...all]/route.ts`) lo lee antes con `readBody`, el mismo lector que usan `/api/mcp` y `/api/alerts`: si pasa de 16 KiB, declarado o recibido, responde `413 { "error": "too_large" }` y deja de leer. Vale para entrar y para salir. Si no pasa, `handleAuthRequest` recibe una petición nueva con la misma URL, cabeceras y bytes; un cuerpo vacío se pasa como ausente, porque cerrar sesión no lleva cuerpo. El tope vive en la ruta y no en `handleAuthRequest` porque `signIn` y `signOut` (ACC-D9) construyen ellos mismos su petición. Un `413` no cuenta para el límite de intentos: no llega a comprobar ninguna contraseña.
