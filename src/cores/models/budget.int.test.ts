@@ -313,6 +313,13 @@ describe("reserveTurn", () => {
     await cap(target, "1");
     await seedCall(target, "0", JUNE_15 - minutes(5));
     expect((await burst(target, 60)).admitted).toHaveLength(50);
+
+    // Nor do they lower what a paid one is expected to cost: 0.10 USD, with 0.40 left of the ceiling.
+    const mixed = ids();
+    await cap(mixed, "1");
+    for (let turn = 0; turn < 9; turn += 1) await seedCall(mixed, "0", JUNE_15 - minutes(5));
+    await seedCall(mixed, "0.1", JUNE_15 - minutes(5));
+    expect((await burst(mixed, 10)).admitted).toHaveLength(4);
   });
 
   it("admits a turn whose expected cost fits exactly, and refuses the one that would pass the ceiling", async () => {
@@ -321,6 +328,14 @@ describe("reserveTurn", () => {
     // 0.50 USD a turn against an hourly ceiling of 1.
     await seedCall(target, "0.5", JUNE_15 - minutes(120));
     expect((await burst(target, 3)).admitted).toHaveLength(2);
+  });
+
+  it("admits an exact fit also when the average cost of a turn has no exact decimal", async () => {
+    const target = ids();
+    await cap(target, "1");
+    // 0.50 USD over three turns, and 0.50 left both in the month and in the hour: three more fit exactly.
+    for (const costUsd of ["0.1", "0.2", "0.2"]) await seedCall(target, costUsd, JUNE_15 - minutes(120));
+    expect((await burst(target, 4)).admitted).toHaveLength(3);
   });
 
   it("always admits the only turn of a bot with room, whatever its turns cost", async () => {

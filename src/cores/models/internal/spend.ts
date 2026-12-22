@@ -39,18 +39,19 @@ export const monthStartOf = (at: SQL): SQL => sql`(date_trunc('month', ${at} at 
 /**
  * What must still fit under a cap for one more turn to start, when the cost of others is not known yet: theirs and its
  * own. The others are the `ahead` running ones, plus those that ended in the last 10 minutes with their cost still
- * pending (a cancelled one). Each turn counts as the average of the bot's latest chat turns, or as 0.01 USD without any
- * or if they were all free: the next one may not be. With no others it is 0, so the known spend decides alone.
+ * pending (a cancelled one). Each turn counts as the average of the bot's latest chat turns that cost something, or as
+ * 0.01 USD without any: free ones say nothing of the next. It multiplies before dividing, so that rounding the average
+ * does not refuse an exact fit. With no others it is 0, so the known spend decides alone.
  */
 const unsettledTurns = (at: SQL, ahead: number): SQL => sql`
-  select case when others = 0 then 0 else (others + 1) * coalesce(nullif((
-    select sum(r.cost_usd) / count(distinct r.turn_id)
+  select case when others = 0 then 0 else coalesce((
+    select (others + 1) * sum(r.cost_usd) / count(distinct r.turn_id)
     from (
       select h.turn_id, h.cost_usd from mdl_calls h
-      where h.bot_id = b.bot_id and h.purpose = 'chat' and h.cost_state = 'known' and h.at >= ${at} - interval '30 days'
+      where h.bot_id = b.bot_id and h.purpose = 'chat' and h.cost_state = 'known' and h.cost_usd > 0 and h.at >= ${at} - interval '30 days'
       order by h.at desc limit 100
     ) r
-  ), 0), ${sql.raw(TURN_ESTIMATE)}) end as usd
+  ), (others + 1) * ${sql.raw(TURN_ESTIMATE)}) end as usd
   from (
     select ${ahead}::int + count(distinct k.turn_id) as others from mdl_calls k
     where k.bot_id = b.bot_id and k.purpose = 'chat' and k.cost_state = 'pending' and k.outcome <> 'started' and k.settled_at > ${at} - interval '10 minutes'

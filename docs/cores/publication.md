@@ -6,7 +6,7 @@ Nivel 5, sin tablas. Importa `appearances` (`statusMessages`, `defaultTexts`), `
 
 `publicStatus({ appearanceId, language })` devuelve `{ state, message? }` con `state` en `active`, `paused`, `unavailable` o `limit_reached`. No hay tabla ni caché: cada llamada lee el estado actual de `clients`, `bots` y `models`, de modo que archivar un cliente, pausar un bot o agotar el tope se nota en la siguiente petición. Es el único sitio que decide qué ve el visitante; el widget y `agent` no repiten la regla.
 
-`admitPublicTurn({ appearanceId, language })` es la misma decisión para empezar un turno, con el mismo orden y los mismos textos. Solo cambia el paso del presupuesto: usa `models.reserveTurn` (MDL-D12), que no pasa por la caché de 30 s y cuenta los turnos en marcha del bot. Devuelve `{ status, reservation? }`; `reservation` solo existe si el estado es `active`, y `agent` la libera cuando acaba el turno.
+`admitPublicTurn({ appearanceId, language })` es la misma decisión para empezar un turno, con el mismo orden y los mismos textos. Solo cambia el paso del presupuesto: usa `models.reserveTurn` (MDL-D12), que no pasa por la caché de 30 s y cuenta los turnos en marcha del bot. Devuelve `{ status, reservation? }`; `reservation` solo existe si el estado es `active`, y `agent` la libera en cuanto la llamada al modelo queda registrada, o antes si el turno no llega a hacerla.
 
 ## PUB-D2. Orden de precedencia
 

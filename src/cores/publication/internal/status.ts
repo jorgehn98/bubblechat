@@ -31,7 +31,7 @@ function unknownAppearanceMessage(requested: string): string {
  */
 export const publicStatus = async (input: { appearanceId: string; language: string }): Promise<PublicStatus> => (await statusWith(input, checkBudget)).status;
 
-/** The status a turn starts with, and, only when it is active, the turn's place in the bot's spend cap: release it when the turn ends. */
+/** The status a turn starts with, and, only when it is active, the turn's place in the bot's spend cap: release it once the model call is recorded, or if there is none. */
 export type TurnStatus = { status: PublicStatus; reservation?: TurnReservation };
 
 /** `publicStatus` for a visitor's turn: the budget is read fresh and counts the bot's turns that are still running (`models.reserveTurn`). */

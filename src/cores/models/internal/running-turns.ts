@@ -21,7 +21,7 @@ function state(): Map<string, Set<RunningTurn>> {
 export interface TurnReservation {
   /** Call it at least every minute while the turn runs: one that is not renewed stops counting after 5 minutes. */
   renew(): void;
-  /** Call it when the turn is over, however it ended, once its cost is written. */
+  /** Call it once the model call is recorded, however it ended, or when the turn ends without one. */
   release(): void;
 }
 
