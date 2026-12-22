@@ -3014,7 +3014,7 @@ export const en = {
       providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and each bot can ask for zero data retention (ZDR) endpoints, which does not stop OpenRouter or the provider from keeping the text to prevent abuse unless the OpenRouter account is “ZDR only”.",
       backups: "The backups keep what was deleted for up to 27 days.",
       idRecords: "The event log, the audit log and the model-call records only hold ids and codes, and stay.",
-      browserSession: "The visitor's browser keeps its session token until the tab is closed.",
+      browserSession: "The visitor's browser keeps its session token until the tab is closed or, if they chose to remember the conversation on that device, after that too: it expires at most 30 days after the conversation started and, once expired, is removed the next time the widget loads. The token of a deleted conversation no longer gives access to anything.",
       again: "New search",
     },
   },

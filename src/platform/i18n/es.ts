@@ -3017,7 +3017,7 @@ export const es: Messages = {
       providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos, y cada bot puede pedir endpoints con retención cero (ZDR), lo que no excluye que OpenRouter o el proveedor guarden el texto para prevenir abusos salvo en una cuenta de OpenRouter «ZDR only».",
       backups: "Las copias de seguridad conservan lo borrado hasta 27 días.",
       idRecords: "El registro de eventos, la auditoría y el de llamadas a modelos solo guardan ids y códigos, y se quedan.",
-      browserSession: "El navegador del visitante guarda su token de sesión hasta que cierra la pestaña.",
+      browserSession: "El navegador del visitante guarda su token de sesión hasta que cierra la pestaña o, si eligió recordar la conversación en ese dispositivo, también después: caduca como mucho 30 días después de empezar la conversación y, ya caducado, se quita la siguiente vez que se carga el widget. El token de una conversación borrada ya no da acceso a nada.",
       again: "Nueva búsqueda",
     },
   },
