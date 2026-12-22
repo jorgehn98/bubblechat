@@ -111,7 +111,7 @@ export function contactTools(
     description:
       "Save the contact details the visitor has written in this conversation. " +
       `Call begin_contact first, unless the privacy notice already appears in an earlier message: nothing is saved until the visitor has seen it in an earlier message, and if this tool says that it has just been shown, ask the visitor to confirm the details and call save_contact again after they reply. ${hasPhone ? PHONE_HINT : ""}` +
-      "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: follow its instruction) or _form: disabled (the form is off).",
+      "Pass only values the visitor wrote; never invent or guess one. To correct or add details after a save, pass only those fields: one left out keeps its saved value, and an empty string removes an optional one, so pass it only when the visitor asks to remove that detail. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: follow its instruction) or _form: disabled (the form is off).",
     inputSchema: saveInput,
     // Counted with the other calls that may have effects (conversations.admitToolCall). Its own capture limits
     // (AGT-D14) stay; the personal-data window is for external tools that send the visitor's data on.

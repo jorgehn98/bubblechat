@@ -356,6 +356,17 @@ describe("save_contact", () => {
     }
   });
 
+  it("keeps the details a correction leaves out, and says so in its description", async () => {
+    const c = await bot({ form: true });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com", name: "Ana", phone: "+34600111222" })]), answerWith(["Saved."])]);
+    const { requests } = await c.turn([answerWithToolCalls([save("s2", { email: "ana2@example.com" })]), answerWith(["Corrected."])], "Sorry, my email is ana2@example.com");
+
+    expect(descriptionOf(requests[0]!, "save_contact")).toMatch(/left out keeps its saved value.*empty string removes an optional one/);
+    expect(toolResults(requests[1]!).at(-1)!.data).toEqual({ saved: true });
+    expect((await c.leads()).map((lead) => lead.data)).toEqual([{ email: "ana2@example.com", name: "Ana", phone: "+34600111222" }]);
+  });
+
   it("answers a code for each field that failed, and never the values", async () => {
     const c = await bot({ form: true });
     await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
