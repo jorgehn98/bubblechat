@@ -29,6 +29,10 @@ interface Span {
 
 interface Section extends Span {
   headingPath: string[];
+  /** Where its heading line starts; `start`, the text to chunk, is normally the line after it. */
+  headingStart: number;
+  /** Whether its heading has a title: the text before the first heading has none, nor has a heading of hashes only. */
+  titled: boolean;
 }
 
 // Linear: nothing after the hashes backtracks. The closing run of spaces and hashes is cut by a loop.
@@ -37,6 +41,11 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const MAX_HEADING = 200;
 /** A line longer than this is text, not a heading: it also bounds the work done on a line made of spaces. */
 const MAX_HEADING_LINE = 1_000;
+/**
+ * Above this many chunks a document's small sections are grouped. Only one with a huge number of tiny sections gets
+ * here (1,000,000 characters of one-line questions and answers stay under it), and it bounds an ingest's memory.
+ */
+const GROUP_ABOVE = 15_000;
 
 /** The heading a line is, if any: its level and its title without the closing spaces and hashes. */
 function headingOf(line: string): { level: number; title: string } | null {
@@ -53,7 +62,7 @@ function headingOf(line: string): { level: number; title: string } | null {
 function sectionsOf(text: string, markdown: boolean): Section[] {
   const sections: Section[] = [];
   const stack: { level: number; title: string }[] = [];
-  let current: Section = { start: 0, end: text.length, headingPath: [] };
+  let current: Section = { headingStart: 0, titled: false, start: 0, end: text.length, headingPath: [] };
   let fence: string | null = null;
   let offset = 0;
   while (offset <= text.length) {
@@ -72,7 +81,15 @@ function sectionsOf(text: string, markdown: boolean): Section[] {
         while (stack.length > 0 && (stack.at(-1) as { level: number }).level >= level) stack.pop();
         const title = heading.title.slice(0, MAX_HEADING).trim();
         if (title) stack.push({ level, title });
-        current = { start: Math.min(lineEnd + 1, text.length), end: text.length, headingPath: stack.map((entry) => entry.title) };
+        const long = heading.title.length > MAX_HEADING;
+        current = {
+          headingStart: offset,
+          titled: title !== "",
+          // A title cut in the path is kept whole in the content.
+          start: long ? offset : Math.min(lineEnd + 1, text.length),
+          end: text.length,
+          headingPath: stack.map((entry) => entry.title),
+        };
       }
     }
     if (newline === -1) break;
@@ -81,6 +98,29 @@ function sectionsOf(text: string, markdown: boolean): Section[] {
   current.end = text.length;
   sections.push(current);
   return sections;
+}
+
+/** The headings two paths share, outermost first. */
+function commonPath(a: string[], b: string[]): string[] {
+  let shared = 0;
+  while (shared < a.length && a[shared] === b[shared]) shared++;
+  return a.slice(0, shared);
+}
+
+/** Joins consecutive sections while they fit in one chunk, with their heading lines in the text and the headings they share as the path. */
+function groupSmall(sections: Section[]): Section[] {
+  const groups: Section[] = [];
+  for (const section of sections) {
+    const last = groups.at(-1);
+    if (last && section.end - last.headingStart <= CHUNK_TARGET) {
+      last.start = last.headingStart;
+      last.end = section.end;
+      last.headingPath = commonPath(last.headingPath, section.headingPath);
+    } else {
+      groups.push({ ...section });
+    }
+  }
+  return groups;
 }
 
 /** The paragraphs of a span, as spans: runs of text separated by blank lines. */
@@ -153,8 +193,15 @@ function pageAt(starts: readonly number[], offset: number): number {
  * characters (CHUNK_MAX at most), each chunk repeating the last CHUNK_OVERLAP characters of the one
  * before it inside the same section. A chunk is a slice of the text, so it keeps its page: the page
  * where its own text starts, not the overlap it repeats. Deterministic, and linear in the length of the text.
+ * Past GROUP_ABOVE chunks the small sections are grouped, so the number of chunks follows the length of the text.
  */
-export function chunkDocument(text: string, { pageStarts, markdown }: ChunkOptions): Chunk[] {
+export function chunkDocument(text: string, options: ChunkOptions): Chunk[] {
+  const sections = sectionsOf(text, options.markdown);
+  const chunks = chunkSections(text, sections, options.pageStarts);
+  return chunks.length > GROUP_ABOVE ? chunkSections(text, groupSmall(sections), options.pageStarts) : chunks;
+}
+
+function chunkSections(text: string, sections: Section[], pageStarts: ChunkOptions["pageStarts"]): Chunk[] {
   const chunks: Chunk[] = [];
   const emit = (span: Span, headingPath: string[]) => {
     const raw = text.slice(span.start, span.end);
@@ -170,7 +217,7 @@ export function chunkDocument(text: string, { pageStarts, markdown }: ChunkOptio
     });
   };
 
-  for (const section of sectionsOf(text, markdown)) {
+  for (const [index, section] of sections.entries()) {
     const units = paragraphsOf(text, section).flatMap((paragraph) =>
       paragraph.end - paragraph.start > UNIT_MAX ? splitLong(text, paragraph) : [paragraph],
     );
@@ -187,7 +234,12 @@ export function chunkDocument(text: string, { pageStarts, markdown }: ChunkOptio
         current.end = unit.end;
       }
     }
-    if (current) emit(current, section.headingPath);
+    if (current) {
+      emit(current, section.headingPath);
+    } else if (section.titled && (sections[index + 1]?.headingPath.length ?? 0) <= section.headingPath.length) {
+      // Nothing under the heading, and no section below it that carries it in its path: its own line is the text.
+      emit({ start: section.headingStart, end: section.end }, section.headingPath);
+    }
   }
   return chunks;
 }

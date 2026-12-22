@@ -145,7 +145,8 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
   const { embedding } = await searchSettings(document.botId, db);
 
   const inputs = chunks.map((chunk) => embeddingInput(document.name, chunk));
-  const vectors: number[][] = [];
+  // Compact: they are all held until the swap.
+  const vectors: Float32Array[] = [];
   for (let from = 0; from < inputs.length; from += EMBED_BATCH) {
     const { embeddings } = await embed({
       clientId: document.clientId,
@@ -156,7 +157,7 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
       ...(embedding.provider ? { provider: embedding.provider } : {}),
       privacy: { zdr: config.zdr },
     });
-    vectors.push(...embeddings);
+    for (const vector of embeddings) vectors.push(Float32Array.from(vector));
     // A long attempt is alive, not lost: the sweep goes by updated_at (KNO-D11).
     await db
       .update(knoDocuments)
@@ -171,7 +172,7 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
  * while the vectors were being made, they are of a space no search reads: nothing is swapped and the document goes
  * through the ingest again, with its attempts back to zero (KNO-D6). The change of model takes the same lock.
  */
-async function swapIn(db: Db, document: Pending, model: string, chunks: Chunk[], vectors: number[][]): Promise<void> {
+async function swapIn(db: Db, document: Pending, model: string, chunks: Chunk[], vectors: Float32Array[]): Promise<void> {
   let again = false;
   const deletedChunks = await db.transaction(async (tx) => {
     await lockBot(tx, document.botId);
@@ -200,7 +201,7 @@ async function swapIn(db: Db, document: Pending, model: string, chunks: Chunk[],
           content: chunk.content,
           searchText: normalizeSearchText(`${chunk.headingPath.join(" ")} ${chunk.content}`),
           embeddingModel: model,
-          embedding: vectors[from + offset] as number[],
+          embedding: Array.from(vectors[from + offset] as Float32Array),
         })),
       );
     }

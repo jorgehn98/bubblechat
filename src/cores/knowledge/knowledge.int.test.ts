@@ -410,6 +410,14 @@ describe("replacing a document by name", () => {
     expect(texts(hits)).not.toContain("thirty days");
   });
 
+  it("answers with the text of a new version made only of headings", async () => {
+    const seeded = await seed();
+    const { botId } = seeded;
+    await readyDocument(seeded, "Hours", "We open from Monday to Friday, mornings only.");
+    const next = await readyDocument(seeded, "Hours", "# Opening hours: Monday to Saturday\n# Telephone: 555 0100");
+    expect(await getDocument(admin, next.id)).toMatchObject({ status: "ready", chunks: 2 });
+    expect(texts(await search(botId, "telephone", {}))).toContain("555 0100");
+  });
   it("keeps the old version when the new one fails, lists the failed replacement and swaps after a retry", async () => {
     const seeded = await seed();
     const original = await readyDocument(seeded, "Returns.txt", FAQ);
