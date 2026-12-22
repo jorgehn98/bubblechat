@@ -72,7 +72,7 @@ describe("reportView", () => {
     expect(reportView(report({}), "en")).toMatchObject({ delivered: "", possible: "", external: "" });
   });
 
-  it("lists the last attempt of the deliveries that were in flight", () => {
+  it("lists the last attempt of the deliveries that were not confirmed", () => {
     const view = reportView(report({ possiblyDeliveredLeads: [{ leadId: "a", lastAttemptAt: new Date("2026-07-03T10:00:00Z") }] }), "es");
     expect(view.possible).toMatch(/2026/);
   });

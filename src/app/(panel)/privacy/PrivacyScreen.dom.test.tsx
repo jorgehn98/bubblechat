@@ -165,6 +165,22 @@ describe("PrivacyScreen", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe(t.report.title);
   });
 
+  it("says that no contact was sent to a webhook only when none was delivered nor attempted", async () => {
+    const reportWith = async (possible: string) => {
+      await search({ results: results() });
+      await click(boxes()[0] as HTMLInputElement);
+      next = (intent) => (intent === "reset" ? {} : { report: { erased: { leads: 1, conversations: 0 }, delivered: "", possible, external: "" } });
+      await submit(host.querySelector<HTMLInputElement>("input[name=confirm]")!.closest("form"));
+      const text = host.textContent;
+      await submit([...host.querySelectorAll("button")].find((b) => b.textContent?.includes(t.report.again))?.closest("form"));
+      return text;
+    };
+    expect(await reportWith("")).toContain(t.report.noDelivered);
+    const attempted = await reportWith("3 jul 2026, 11:00");
+    expect(attempted).not.toContain(t.report.noDelivered);
+    expect(attempted).toContain("3 jul 2026, 11:00");
+  });
+
   it("shows the report instead of the candidates after an erasure, with what stays outside, and goes back with the new search button", async () => {
     await search({ results: results() });
     next = (intent) =>
@@ -175,7 +191,7 @@ describe("PrivacyScreen", () => {
     expect(host.querySelector("tbody")).toBeNull();
     expect(host.textContent).toContain("Borrado: 1 contacto y 2 conversaciones.");
     expect(host.textContent).toContain("Contactos que ya se habían enviado a un webhook, que los conserva: 1 may 2026, 10:00.");
-    expect(host.textContent).toContain("estaba en curso al borrarlos");
+    expect(host.textContent).toContain("no confirmó la recepción");
     expect(host.textContent).toContain("3 jul 2026, 11:00");
     expect(host.textContent).toContain("herramientas externas, cuyos dueños conservan lo que se les envió: stock (2).");
     expect(host.textContent).toContain(t.report.backups);

@@ -27,8 +27,12 @@ const ADDRESS_CHARS = "[:alnum:]_.%+-";
 /** Escapes what a regular expression reads as syntax, so the email is matched as the characters it is. */
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Separators a visitor writes inside a phone number; removed from the message text before comparing digits. */
-const PHONE_SEPARATORS = "[\\s.()/+-]";
+/**
+ * What a visitor may write between the digits of a phone: anything but a letter or a digit, so typographic
+ * spaces and dashes and invisible characters count too. Removed from the message text before comparing digits;
+ * letters stay, so digits that words keep apart are not joined.
+ */
+const PHONE_SEPARATORS = "[^[:alnum:]]";
 
 export type PersonMatchReason = "email" | "phone" | "id";
 
@@ -112,8 +116,8 @@ const byTime = (a: PersonConversation, b: PersonConversation) =>
 /**
  * Finds the conversations of a person for a rights request, admin only (ForbiddenError for a client
  * scope). Any of three keys: the conversation's id; an email, as a case-insensitive piece of a visitor
- * message; a phone, by its digits (7 to 20) over the visitor messages with their separators removed (spaces,
- * dots, dashes, parentheses, slashes and plus). Each text search is bounded to 10 s and 200 conversations
+ * message; a phone, by its digits (7 to 20) over the visitor messages with their separators removed
+ * (everything but letters and digits). Each text search is bounded to 10 s and 200 conversations
  * and `truncated` says when either cut it; a timed-out search contributes nothing. The query is never
  * logged or stored.
  */
