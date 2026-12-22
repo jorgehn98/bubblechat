@@ -1,5 +1,6 @@
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { isAPIError } from "better-auth/api";
+import { parseCookies } from "better-auth/cookies/utils";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 
@@ -185,7 +186,7 @@ export async function changeOwnPassword(
   if (!current) throw new ForbiddenError();
   const checkedHash = await getCredential(getDb(), userId);
   if (checkedHash === null) throw new Error("Password change failed: the user has no password");
-  const { password } = await auth.$context;
+  const { password, authCookies } = await auth.$context;
   if (!(await password.verify({ hash: checkedHash, password: currentPassword }))) {
     await countPasswordFailure(userId);
     throw new InvalidInputError({ currentPassword: "invalid" });
@@ -216,8 +217,10 @@ export async function changeOwnPassword(
     return user.email;
   });
   // After the commit: Better Auth uses its own connection, and its session insert would wait for the row lock.
+  // A session opened with rememberMe off carries Better Auth's dont_remember cookie; the new one stays the same kind.
+  const rememberMe = !parseCookies(headers.get("cookie") ?? "").has(authCookies.dontRememberToken.name);
   try {
-    await auth.api.signInEmail({ body: { email, password: newPassword }, headers });
+    await auth.api.signInEmail({ body: { email, password: newPassword, rememberMe }, headers });
   } catch (error) {
     if (!isAPIError(error)) throw error;
     // The password was replaced again right after the change.

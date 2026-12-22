@@ -541,6 +541,10 @@ async function newClientUser(admin: Scope) {
   return { ...created, clientId, email, headers: await signIn(email, created.temporaryPassword) };
 }
 
+/** Request headers sending back every cookie a response set. */
+const requestCookies = (response: Headers) =>
+  new Headers({ cookie: response.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ") });
+
 const wrongPasswordChange = (headers: Headers) =>
   changeOwnPassword(headers, { currentPassword: "not-the-password", newPassword: "whatever-new-password" }).catch((e: unknown) => e);
 
@@ -553,6 +557,30 @@ describe("changeOwnPassword", () => {
     expect(await getScope(user.headers)).toEqual({ status: "anonymous" });
     expect(await sessionsOf(user.userId)).toBe(1);
     expect(await getScope(await signIn(user.email, "a-brand-new-password"))).toMatchObject({ status: "ok" });
+  });
+
+  it.each([
+    { rememberMe: true, persistent: true },
+    { rememberMe: false, persistent: false },
+  ])("gives the new session a cookie that lasts as the person chose (rememberMe: $rememberMe)", async ({ rememberMe, persistent }) => {
+    const user = await newClientUser(await adminScope());
+    const signedIn = await authRequest("sign-in/email", { body: { email: user.email, password: user.temporaryPassword, rememberMe } });
+    const headers = requestCookies(signedIn.headers);
+    let issued = new Headers();
+    const api = getAuth().api;
+    const original = api.signInEmail;
+    const spy = vi.spyOn(api, "signInEmail").mockImplementationOnce((async (context: { body: { email: string; password: string }; headers: Headers }) => {
+      const result = await original({ ...context, returnHeaders: true });
+      issued = result.headers;
+      return result.response;
+    }) as typeof original);
+    onTestFinished(() => spy.mockRestore());
+
+    await changeOwnPassword(headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" });
+    const session = issued.getSetCookie().find((cookie) => cookie.startsWith("bubblechat.session_token="));
+    expect(/;\s*max-age=/i.test(session ?? "")).toBe(persistent);
+    expect(await getScope(requestCookies(issued))).toMatchObject({ status: "ok" });
+    expect(await getScope(headers)).toEqual({ status: "anonymous" });
   });
 
   it("writes nothing over a temporary password the admin issued after the current one was checked", async () => {
