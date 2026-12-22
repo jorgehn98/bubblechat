@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { MIGRATION_LOCK_KEY, MigrationBlockedError, MigrationLockTimeoutError, runMigrations } from "./migrate";
+import { MIGRATION_LOCK_KEY, MigrationBlockedError, MigrationLockTimeoutError, MigrationSessionLostError, runMigrations } from "./migrate";
 
 // A scratch database next to the run's database, so this test always starts
 // from an empty schema whatever other test files migrated before it.
@@ -78,12 +78,14 @@ async function holdSecondTable(): Promise<{ release: () => Promise<void> }> {
   const holder = await scratch.reserve();
   await holder`begin`;
   await holder`lock table lock_probe_second in access share mode`;
-  return {
-    release: async () => {
-      await holder`commit`;
-      holder.release();
-    },
+  let released: Promise<void> | undefined;
+  const release = () => {
+    clearTimeout(safety);
+    return (released ??= holder`commit`.then(() => holder.release()));
   };
+  // Only so that a migration that never gives up fails its test instead of hanging it.
+  const safety = setTimeout(release, 8_000);
+  return { release };
 }
 
 describe("runMigrations while another session keeps a table locked", () => {
@@ -121,9 +123,6 @@ describe("runMigrations while another session keeps a table locked", () => {
 
   it("gives up after the deadline, leaving the schema as it was and the migration lock free", async () => {
     const held = await holdSecondTable();
-    let releasing: Promise<void> | undefined;
-    // Only so that a migration that never gives up fails this test instead of hanging it.
-    const safety = setTimeout(() => (releasing = held.release()), 5_000);
     try {
       await expect(
         runMigrations(scratchUrl, { migrationsFolder, tableLockTimeoutMs: 200, tableLockDeadlineMs: 500 }),
@@ -133,8 +132,45 @@ describe("runMigrations while another session keeps a table locked", () => {
       expect(row?.locked).toBe(true);
       await reader`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`;
     } finally {
-      clearTimeout(safety);
-      await (releasing ?? held.release());
+      await held.release();
+    }
+  });
+
+  it("keeps its session, and so the migration lock, through the pauses even if the URL closes idle connections", async () => {
+    const held = await holdSecondTable();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const migration = runMigrations(`${scratchUrl}?idle_timeout=1`, { migrationsFolder, tableLockTimeoutMs: 200, tableLockDeadlineMs: 5_000 });
+      migration.catch(() => {});
+      // The second pause lasts 2 s, longer than the URL's idle timeout.
+      await vi.waitFor(() => expect(warned).toHaveBeenCalledTimes(2), { timeout: 5_000, interval: 20 });
+      await sleep(1_500);
+      const [row] = await reader<{ locked: boolean }[]>`select pg_try_advisory_lock(${MIGRATION_LOCK_KEY}) as locked`;
+      if (row?.locked) await reader`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`;
+      expect(row?.locked).toBe(false);
+      await expect(migration).rejects.toThrow(MigrationBlockedError);
+    } finally {
+      warned.mockRestore();
+      await held.release();
+    }
+  });
+
+  it("stops instead of retrying without the migration lock when its session is lost", async () => {
+    const held = await holdSecondTable();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const migration = runMigrations(scratchUrl, { migrationsFolder, tableLockTimeoutMs: 200, tableLockDeadlineMs: 5_000 });
+      migration.catch(() => {});
+      await vi.waitFor(() => expect(warned).toHaveBeenCalledTimes(1), { timeout: 5_000, interval: 20 });
+      const ended = await reader`
+        select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted
+          and database = (select oid from pg_database where datname = current_database())`;
+      expect(ended).toHaveLength(1);
+      await expect(migration).rejects.toThrow(MigrationSessionLostError);
+      expect(await addedColumns()).toEqual([]);
+    } finally {
+      warned.mockRestore();
+      await held.release();
     }
   });
 

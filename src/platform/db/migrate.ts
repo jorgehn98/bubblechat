@@ -34,7 +34,7 @@ export class MigrationLockTimeoutError extends Error {
 export class MigrationBlockedError extends Error {
   constructor(deadlineMs: number, options?: ErrorOptions) {
     super(
-      `Migrations not applied: another database session kept a table locked for ${Math.round(deadlineMs / 1000)} s. ` +
+      `Migrations not applied: another database session kept a table locked for about ${Math.round(deadlineMs / 1000)} s. ` +
         "Wait for any running pg_dump or long transaction to finish, then start again",
       options,
     );
@@ -42,8 +42,20 @@ export class MigrationBlockedError extends Error {
   }
 }
 
+/** The connection closed between two attempts, and the migration lock went with its session. */
+export class MigrationSessionLostError extends Error {
+  constructor() {
+    super("The migration's database session closed while it waited for a locked table");
+    this.name = "MigrationSessionLostError";
+  }
+}
+
 /** Applies what is pending, in one transaction, retrying while another session holds a table it needs. */
-async function migrateBetweenLocks(client: postgres.Sql, migrationsFolder: string, tableLockTimeoutMs: number, deadlineMs: number): Promise<void> {
+async function migrateBetweenLocks(
+  client: postgres.Sql,
+  migrationsFolder: string,
+  { tableLockTimeoutMs, deadlineMs, sessionLost }: { tableLockTimeoutMs: number; deadlineMs: number; sessionLost: () => boolean },
+): Promise<void> {
   await client`select set_config('lock_timeout', ${`${tableLockTimeoutMs}ms`}, false)`;
   const db = openDrizzle(client);
   const deadline = Date.now() + deadlineMs;
@@ -57,6 +69,8 @@ async function migrateBetweenLocks(client: postgres.Sql, migrationsFolder: strin
     }
     console.warn("Migrations are waiting for a table that another database session has locked.");
     await sleep(delayMs);
+    // The driver would open another session, without the migration lock or the lock timeout.
+    if (sessionLost()) throw new MigrationSessionLostError();
     delayMs = Math.min(delayMs * 2, 10_000);
   }
 }
@@ -77,8 +91,19 @@ export async function runMigrations(
     tableLockDeadlineMs = TABLE_LOCK_DEADLINE_MS,
   }: { migrationsFolder?: string; lockTimeoutMs?: number; tableLockTimeoutMs?: number; tableLockDeadlineMs?: number } = {},
 ): Promise<void> {
-  // One connection, so the lock, the migrator's transaction and the unlock share a session.
-  const client = postgres(url, { max: 1, connect_timeout: 10, onnotice: () => {} });
+  // One connection, so the lock, the migrator's transaction and the unlock share a session. It has to outlive the
+  // pauses between attempts: these options win over the same ones in the URL.
+  let sessionLost = false;
+  const client = postgres(url, {
+    max: 1,
+    connect_timeout: 10,
+    idle_timeout: 0,
+    max_lifetime: 0,
+    onnotice: () => {},
+    onclose: () => {
+      sessionLost = true;
+    },
+  });
   try {
     const deadline = Date.now() + lockTimeoutMs;
     let delayMs = 100;
@@ -90,8 +115,13 @@ export async function runMigrations(
       await sleep(Math.min(delayMs, remainingMs));
       delayMs = Math.min(delayMs * 2, 2_000);
     }
+    sessionLost = false; // Earlier connections do not count: this one has the lock.
     try {
-      await migrateBetweenLocks(client, migrationsFolder, tableLockTimeoutMs, tableLockDeadlineMs);
+      await migrateBetweenLocks(client, migrationsFolder, {
+        tableLockTimeoutMs,
+        deadlineMs: tableLockDeadlineMs,
+        sessionLost: () => sessionLost,
+      });
     } finally {
       await client`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`;
     }
