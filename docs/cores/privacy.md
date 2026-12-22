@@ -85,12 +85,14 @@ Devuelve:
     analyticsProvider: boolean, // alguna de esas conversaciones se había analizado: el proveedor del modelo de analítica recibió su transcripción (PRV-D8)
     backups: true, backupDays: 27, // las copias de seguridad de Railway conservan lo borrado hasta 27 días
     idRecords: true, // plt_events, plt_audit_log y mdl_calls solo llevan ids
-    browserSession: true, // el token del navegador del visitante: sessionStorage o, con opt-in, localStorage
+    browserSession: true, // el token del navegador del visitante: sessionStorage (hasta cerrar la pestaña) o, con opt-in, localStorage (caduca como mucho a los 30 días del inicio)
   },
 }
 ```
 
 **Envíos sin confirmar.** `leads.erasePerson` devuelve, por lead borrado, `deliveredAt` y `lastAttemptAt`. Un lead con algún intento y ninguna entrega aceptada se informa como «posiblemente entregado» (`possiblyDeliveredLeads`), sea cual sea su estado (`pending`, `failed` o `none`) y la antigüedad del intento: un receptor puede haber leído los datos y tardar más que el plazo de la llamada o responder un error, y una petición puede estar saliendo al borrar. `last_attempt_at` basta como marca porque una corrección o un reenvío ponen a cero los intentos y el error, pero no esa fecha. **Compromiso:** se avisa también si el intento no llegó a salir (webhook apagado, DNS, dirección bloqueada), porque la fila solo guarda el código del último y no se puede saber qué pasó en los anteriores; sobrar un aviso es mejor que callar un destinatario. Los entregados con certeza no se repiten aquí. La pantalla solo dice que no se envió ningún contacto si las dos listas están vacías.
+
+**Token del navegador.** `browserSession` es siempre `true`: el informe no sabe si el visitante eligió recordar la conversación, así que la pantalla explica los dos casos. El token de una conversación borrada no abre nada, porque el servidor lo busca en la fila que ya no existe; el de una conversación que el admin no marcó sigue valiendo hasta que caduca. Una entrada caducada de `localStorage` se quita al volver a cargar el widget, no en el instante de caducar.
 
 Conocimiento y catálogo no son datos de visitantes y no entran.
 
