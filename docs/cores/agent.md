@@ -13,8 +13,8 @@ Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bot
 1. `text` es un string que tras `trim()` tiene entre 1 y 2000 unidades UTF-16 (`MAX_VISITOR_TEXT_LENGTH`) y `language` es un string de hasta 35 caracteres. Si no, `invalid`, sin tocar la base de datos.
 2. `bindSession`; `null` es `unauthorized`.
 3. `appearances.brandFor` ajusta el idioma y da el nombre de marca; `null` es `unauthorized`.
-4. `publication.publicStatus`: si no está activa, `not_active`. El modelo no se llama y el mensaje del visitante no se guarda.
-5. `conversations.admitTurn` con los ids de la sesión: rechazado es `rate_limited`.
+4. `publication.admitPublicTurn`: si no está activa, `not_active`. El modelo no se llama y el mensaje del visitante no se guarda. Si lo está, da la reserva del turno en el tope de gasto del bot (MDL-D12), que se renueva y se libera con el candado (AGT-D3).
+5. `conversations.admitTurn` con los ids de la sesión: rechazado es `rate_limited`, y la reserva se libera.
 6. Con el turno admitido, todo va en un `try/finally` que libera el candado una sola vez (AGT-D3): configuración del bot (`bots.agentConfig`), mensaje del visitante, historial, prompt y `models.streamChat`.
 
 El paso 1 también rechaza un texto con NUL (U+0000) o con sustitutos sueltos (`!isWellFormed()`): son las reglas que aplicaría `appendVisitorMessage`, y así un texto así no cuesta ni un acceso a la base de datos. `appendVisitorMessage` las sigue comprobando y su `InvalidMessageError` seguiría siendo `invalid` (defensa en profundidad). Antes de guardar nada, `agentConfig.clientId` debe ser el cliente de la sesión; si no, el turno es `failed` sin llamar al modelo (un bot no cambia de cliente hoy, así que no hay test que lo siembre).

@@ -59,6 +59,7 @@
         "isProviderSlug",
         "providerSlugField",
         "rerank",
+        "reserveTurn",
         "REASONING_EFFORTS",
         "MAX_TOOL_DESCRIPTION_CHARS",
         "MODELS_CATALOGUE_URL",
@@ -384,6 +385,7 @@
       ],
       "publicSurface": "src/cores/publication/index.ts",
       "channels": [
+        "admitPublicTurn",
         "publicStatus"
       ]
     },

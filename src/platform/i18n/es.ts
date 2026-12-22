@@ -1863,7 +1863,7 @@ export const es: Messages = {
         none: "No hay tope: es lo habitual por defecto y el bot no tiene límite de gasto.",
         field: {
           label: "Tope mensual (créditos USD)",
-          help: "Hasta cuatro decimales; también vale la coma. El techo por hora se deriva de él y no se edita: el 10 % del tope, como mínimo 0,50 USD.",
+          help: "Hasta cuatro decimales; también vale la coma. El techo por hora se deriva de él y no se edita: el 10 % del tope, como mínimo 0,50 USD. Las respuestas en marcha cuentan por lo que suelen costar: con muchos visitantes a la vez, el aviso de límite puede salir un poco antes.",
           placeholder: "Por ejemplo 25 o 12,50",
         },
         figures: { month: "Gastado este mes", hour: "Gastado en la última hora", cap: "Tope mensual", ceiling: "Techo por hora" },

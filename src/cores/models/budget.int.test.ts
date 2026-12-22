@@ -10,7 +10,7 @@ import { runMigrations } from "@/platform/db/migrate";
 import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
 
-import { botSpendCap, cappedBots, capStates, checkBudget, setBotSpendCap } from "./index";
+import { botSpendCap, cappedBots, capStates, checkBudget, reserveTurn, setBotSpendCap } from "./index";
 import { resetBudgetCache } from "./internal/budget-cache";
 import { mdlBotCaps, mdlCalls, mdlClientAccounts } from "./schema";
 
@@ -42,12 +42,12 @@ async function seedCall(
   { clientId, botId }: { clientId: string; botId: string },
   costUsd: string | null,
   at: number,
-  options: { state?: "known" | "pending" | "unavailable"; purpose?: "chat" | "analytics" | "embedding" | "rerank" } = {},
+  options: { state?: "known" | "pending" | "unavailable"; purpose?: "chat" | "analytics" | "embedding" | "rerank"; turnId?: string; step?: number; settledAt?: number } = {},
 ) {
   const state = options.state ?? (costUsd === null ? "pending" : "known");
   await db.insert(mdlCalls).values({
-    turnId: randomUUID(),
-    step: 0,
+    turnId: options.turnId ?? randomUUID(),
+    step: options.step ?? 0,
     at: new Date(at),
     clientId,
     botId,
@@ -57,6 +57,7 @@ async function seedCall(
     outcome: "completed",
     costState: state,
     costUsd,
+    settledAt: options.settledAt === undefined ? null : new Date(options.settledAt),
   });
 }
 
@@ -275,6 +276,103 @@ describe("checkBudget", () => {
   });
 });
 
+/** The turns admitted out of `count` that arrive at the same moment. */
+async function burst(target: { clientId: string; botId: string }, count: number) {
+  const answers = await Promise.all(Array.from({ length: count }, () => reserveTurn(target)));
+  return { admitted: answers.flatMap((answer) => (answer.allowed ? [answer] : [])), refused: answers.flatMap((answer) => (answer.allowed ? [] : [answer.reason])) };
+}
+
+describe("reserveTurn", () => {
+  it("counts the turns already running, so a burst stops at the ceiling, and frees their room when they end", async () => {
+    const target = ids();
+    await cap(target, "1");
+    // No history: each turn counts 0.01 USD against the hourly ceiling of 0.50.
+    const { admitted, refused } = await burst(target, 60);
+    expect(admitted).toHaveLength(50);
+    expect(refused).toEqual(Array.from({ length: 10 }, () => "cap"));
+
+    for (const turn of admitted) turn.release();
+    expect((await burst(target, 1)).admitted).toHaveLength(1);
+  });
+
+  it("expects a turn to cost what the bot's recent turns cost, all their steps together", async () => {
+    const target = ids();
+    await cap(target, "10");
+    const turnId = randomUUID();
+    await seedCall(target, "0.1", JUNE_15 - minutes(120), { turnId });
+    await seedCall(target, "0.2", JUNE_15 - minutes(119), { turnId, step: 1 });
+    await seedCall(target, "0.5", JUNE_15 - minutes(118));
+    // Other purposes are not turns: they count as spend and not in the average.
+    await seedCall(target, "0.00001", JUNE_15 - minutes(117), { purpose: "embedding" });
+    // 0.40 USD a turn on average, against an hourly ceiling of 1.
+    expect((await burst(target, 6)).admitted).toHaveLength(3);
+  });
+
+  it("always admits the only turn of a bot with room, whatever its turns cost", async () => {
+    const target = ids();
+    await cap(target, "10");
+    await seedCall(target, "9.9", JUNE_15 - minutes(60 * 24));
+    const { admitted, refused } = await burst(target, 2);
+    expect(admitted).toHaveLength(1);
+    expect(refused).toEqual(["cap"]);
+    admitted[0]?.release();
+    expect((await burst(target, 1)).admitted).toHaveLength(1);
+  });
+
+  it("reads the spend every time, whatever checkBudget has cached", async () => {
+    const target = ids();
+    await cap(target, "10");
+    expect(await checkBudget(target)).toEqual({ allowed: true });
+    await seedCall(target, "10", JUNE_15 - minutes(60 * 24));
+    expect(await checkBudget(target)).toEqual({ allowed: true });
+    expect(await reserveTurn(target)).toEqual({ allowed: false, reason: "cap" });
+  });
+
+  it("notifies the known spend only, never what the running turns may cost", async () => {
+    const target = ids();
+    await cap(target, "1");
+    expect((await burst(target, 60)).refused).toHaveLength(10);
+    await seedCall(target, "0.6", JUNE_15 - minutes(60 * 24));
+    // 0.60 known plus 50 running turns of 0.60: far over the cap, and still no event.
+    expect(await reserveTurn(target)).toEqual({ allowed: false, reason: "cap" });
+    expect(await capEvents(target.clientId)).toEqual([]);
+
+    await seedCall(target, "0.4", JUNE_15 - minutes(60 * 24));
+    await reserveTurn(target);
+    expect((await capEvents(target.clientId)).map((event) => event.code)).toEqual(["models.spend_cap_reached"]);
+  });
+
+  it("stops counting a turn that was lost after 5 minutes, and keeps one that renews", async () => {
+    const target = ids();
+    await cap(target, "10");
+    await seedCall(target, "2", JUNE_15 - minutes(60 * 24));
+    const [turn] = (await burst(target, 1)).admitted;
+    now = JUNE_15 + minutes(4);
+    turn?.renew();
+    now = JUNE_15 + minutes(8);
+    expect(await reserveTurn(target)).toEqual({ allowed: false, reason: "cap" });
+    now = JUNE_15 + minutes(9);
+    expect((await burst(target, 1)).admitted).toHaveLength(1);
+  });
+
+  it("counts a cancelled turn until its cost is known, for 10 minutes at most", async () => {
+    const target = ids();
+    await cap(target, "10");
+    await seedCall(target, "1", JUNE_15 - minutes(60 * 24));
+    await seedCall(target, null, JUNE_15 - minutes(1), { settledAt: JUNE_15 });
+    expect(await reserveTurn(target)).toEqual({ allowed: false, reason: "cap" });
+    now = JUNE_15 + minutes(10);
+    expect((await burst(target, 1)).admitted).toHaveLength(1);
+  });
+
+  it("does not limit a bot without a cap, and refuses one whose account is not ready", async () => {
+    const [free, broken] = [ids(), ids()];
+    await seedCall(free, "50", JUNE_15 - minutes(5));
+    expect((await burst(free, 80)).admitted).toHaveLength(80);
+    await account(broken.clientId, "failed");
+    expect(await reserveTurn(broken)).toEqual({ allowed: false, reason: "account" });
+  });
+});
 describe("setBotSpendCap", () => {
   it("rejects amounts that are not a positive decimal with at most four places and eight integer digits", async () => {
     const target = ids();

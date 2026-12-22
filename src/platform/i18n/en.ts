@@ -1862,7 +1862,7 @@ export const en = {
         none: "There is no cap: that is the default, and the bot has no spend limit.",
         field: {
           label: "Monthly cap (USD credits)",
-          help: "Up to four decimals; a comma works too. The hourly ceiling is derived from it and is not edited: 10% of the cap, at least 0.50 USD.",
+          help: "Up to four decimals; a comma works too. The hourly ceiling is derived from it and is not edited: 10% of the cap, at least 0.50 USD. Answers in progress count as what they usually cost: with many visitors at once, the limit notice can appear a little earlier.",
           placeholder: "For example 25 or 12.50",
         },
         figures: { month: "Spent this month", hour: "Spent in the last hour", cap: "Monthly cap", ceiling: "Hourly ceiling" },

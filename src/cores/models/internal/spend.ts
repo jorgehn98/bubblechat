@@ -14,7 +14,9 @@ export interface SpendRow {
   pendingCalls: number;
   /** The month's spend reached 80 % of the monthly cap. */
   near: boolean;
-  /** The month's spend reached the monthly cap. */
+  /** The month's known spend, on its own, reached the monthly cap. */
+  monthlySpent: boolean;
+  /** The month's spend, with what is not recorded yet, reached the monthly cap. */
   monthlyReached: boolean;
   /** The last hour's spend reached the hourly ceiling. */
   hourlyReached: boolean;
@@ -25,6 +27,8 @@ export const NEAR_PERCENT = 80;
 // is only known when its response ends. Derived, no column (MDL-D12).
 const HOURLY_SHARE = "0.10";
 const HOURLY_MINIMUM = "0.50";
+// What a turn of a bot with no known turn yet is expected to cost, in USD.
+const TURN_ESTIMATE = "0.01";
 
 /** The instant the windows are measured from, as a timestamptz parameter. */
 export const instant = (asOf: Date): SQL => sql`${asOf.toISOString()}::timestamptz`;
@@ -33,11 +37,29 @@ export const instant = (asOf: Date): SQL => sql`${asOf.toISOString()}::timestamp
 export const monthStartOf = (at: SQL): SQL => sql`(date_trunc('month', ${at} at time zone 'utc') at time zone 'utc')`;
 
 /**
+ * What the turns whose cost is not known yet are expected to cost: the `ahead` running ones, plus those that ended in
+ * the last 10 minutes with their cost still pending (a cancelled one). Each counts as the average of the bot's latest
+ * chat turns, or as 0.01 USD without any.
+ */
+const unsettledTurns = (at: SQL, ahead: number): SQL => sql`
+  select (${ahead}::int + count(distinct k.turn_id)) * coalesce((
+    select sum(r.cost_usd) / count(distinct r.turn_id)
+    from (
+      select h.turn_id, h.cost_usd from mdl_calls h
+      where h.bot_id = b.bot_id and h.purpose = 'chat' and h.cost_state = 'known' and h.at >= ${at} - interval '30 days'
+      order by h.at desc limit 100
+    ) r
+  ), ${sql.raw(TURN_ESTIMATE)}) as usd
+  from mdl_calls k
+  where k.bot_id = b.bot_id and k.purpose = 'chat' and k.cost_state = 'pending' and k.outcome <> 'started' and k.settled_at > ${at} - interval '10 minutes'`;
+
+/**
  * The cap and the spend of each bot, in one statement. Money is `numeric` in SQL, compared there and
  * returned as text: no float ever touches it (MDL-D4). Every purpose counts, only known costs add up,
  * and the (bot_id, at) index serves the lookup. With `onlyCapped`, bots without a cap are left out
  * and their calls are not read. `extraUsd` (decimal texts, summed in SQL) is spend not recorded yet, such as the
- * steps of a turn that is still running: it counts toward both limits being reached, not toward `near`.
+ * steps of a turn that is still running: it counts toward both limits being reached, not toward `near` nor `monthlySpent`.
+ * With `turnsAhead`, the bot's other running turns, what is added instead is what they are expected to cost (`unsettledTurns`).
  */
 export async function readSpend(
   db: Executor,
@@ -45,11 +67,12 @@ export async function readSpend(
   asOf: Date,
   onlyCapped = false,
   extraUsd: readonly string[] = [],
+  turnsAhead?: number,
 ): Promise<Map<string, SpendRow>> {
-  const extra = extraUsd.length === 0 ? sql`0` : sql.join(extraUsd.map((usd) => sql`${usd}::numeric`), sql` + `);
   const result = new Map<string, SpendRow>();
   if (botIds.length === 0) return result;
   const at = instant(asOf);
+  const extra = turnsAhead === undefined ? sql`select ${sql.join([sql`0`, ...extraUsd.map((usd) => sql`${usd}::numeric`)], sql` + `)} as usd` : unsettledTurns(at, turnsAhead);
   const monthStart = monthStartOf(at);
   const bots = sql.join(botIds.map((id) => sql`(${id}::text)`), sql`, `);
   const join = onlyCapped ? sql`inner join` : sql`left join`;
@@ -61,6 +84,7 @@ export async function readSpend(
     hour_spent: string;
     pending: number;
     near: boolean | null;
+    monthly_spent: boolean | null;
     monthly_reached: boolean | null;
     hourly_reached: boolean | null;
   }>(sql`
@@ -71,8 +95,9 @@ export async function readSpend(
       s.hour_spent::text as hour_spent,
       s.pending,
       s.month_spent >= c.monthly_usd * ${sql.raw(String(NEAR_PERCENT))} / 100 as near,
-      s.month_spent + ${extra} >= c.monthly_usd as monthly_reached,
-      s.hour_spent + ${extra} >= c.hourly as hourly_reached
+      s.month_spent >= c.monthly_usd as monthly_spent,
+      s.month_spent + x.usd >= c.monthly_usd as monthly_reached,
+      s.hour_spent + x.usd >= c.hourly as hourly_reached
     from (values ${bots}) as b(bot_id)
     ${join} (
       select bot_id, monthly_usd, round(greatest(monthly_usd * ${sql.raw(HOURLY_SHARE)}, ${sql.raw(HOURLY_MINIMUM)}), 4) as hourly
@@ -86,6 +111,7 @@ export async function readSpend(
       from mdl_calls k
       where k.bot_id = b.bot_id and k.at >= least(${monthStart}, ${at} - interval '1 hour')
     ) s
+    cross join lateral (${extra}) x
   `);
   for (const row of rows) {
     result.set(row.bot_id, {
@@ -96,6 +122,7 @@ export async function readSpend(
       spentHourUsd: row.hour_spent,
       pendingCalls: row.pending,
       near: row.near === true,
+      monthlySpent: row.monthly_spent === true,
       monthlyReached: row.monthly_reached === true,
       hourlyReached: row.hourly_reached === true,
     });
