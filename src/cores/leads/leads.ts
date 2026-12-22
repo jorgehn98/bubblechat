@@ -73,8 +73,9 @@ export type CaptureLeadInput = z.input<typeof captureSchema>;
 /**
  * Saves what the visitor gave, for `agent` (which has no scope and has shown the contact notice).
  * One lead per conversation: the first call creates it (`created`), a later one with other data updates it and
- * raises its revision, and the same data does nothing. Only the form's fields are kept. Errors are
- * codes by field key, never values; a bot whose form is off answers `_form: "disabled"`.
+ * raises its revision, and the same data does nothing. A later call corrects only the fields it gives: one left
+ * out keeps its saved value, and a blank one clears an optional field (LED-D4). Only the form's fields are kept.
+ * Errors are codes by field key, never values; a bot whose form is off answers `_form: "disabled"`.
  * A change queues one delivery when the webhook is on; otherwise delivery stays `none`.
  * A conversation that no longer exists is NotFoundError and nothing is written (LED-D19).
  */
@@ -86,38 +87,48 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
   const outcome = await getDb().transaction(async (tx) => {
     const [form] = await tx.select().from(ledForms).where(eq(ledForms.botId, botId));
     if (!form?.enabled) return { saved: false, errors: { [FORM_ERROR_KEY]: "disabled" } } as const;
-    const checked = validateLeadData(form.fields, fields);
-    if (!checked.ok) return { saved: false, errors: checked.errors } as const;
     // Before any write, and held to the commit: a turn still running may outlive its conversation, and a
     // lead written after the deletion would escape an erasure. A delete that comes now waits, and finds the lead.
     if (!(await holdConversation(tx, conversationId))) throw new NotFoundError();
 
     const webhookOn = form.webhookEnabled && form.webhookUrl !== null;
+    const delivery = webhookOn ? ("pending" as const) : ("none" as const);
     const system = { type: "system", id: "leads" } as const;
-    const values = {
-      botId,
-      clientId: owner.clientId,
-      conversationId,
-      appearanceId,
-      language,
-      data: checked.data,
-      emailNorm: checked.emailNorm,
-      phoneNorm: checked.phoneNorm,
-      delivery: webhookOn ? ("pending" as const) : ("none" as const),
-      test,
-    };
-    const [created] = await tx
-      .insert(ledLeads)
-      .values(values)
-      .onConflictDoNothing({ target: ledLeads.conversationId })
-      .returning({ id: ledLeads.id });
-    if (created) {
-      await record(system, { type: "lead", id: created.id, clientId: owner.clientId }, { action: "leads.capture", fields: Object.keys(checked.data) }, tx);
-      return { saved: true, created: true, queue: webhookOn ? { id: created.id, botId, clientId: owner.clientId, revision: 1 } : null } as const;
-    }
+    const lockLead = async () => (await tx.select().from(ledLeads).where(eq(ledLeads.conversationId, conversationId)).for("update"))[0];
 
-    const [existing] = await tx.select().from(ledLeads).where(eq(ledLeads.conversationId, conversationId)).for("update");
+    let existing = await lockLead();
+    if (!existing) {
+      const checked = validateLeadData(form.fields, fields);
+      if (!checked.ok) return { saved: false, errors: checked.errors } as const;
+      const [created] = await tx
+        .insert(ledLeads)
+        .values({
+          botId,
+          clientId: owner.clientId,
+          conversationId,
+          appearanceId,
+          language,
+          data: checked.data,
+          emailNorm: checked.emailNorm,
+          phoneNorm: checked.phoneNorm,
+          delivery,
+          test,
+        })
+        .onConflictDoNothing({ target: ledLeads.conversationId })
+        .returning({ id: ledLeads.id });
+      if (created) {
+        await record(system, { type: "lead", id: created.id, clientId: owner.clientId }, { action: "leads.capture", fields: Object.keys(checked.data) }, tx);
+        return { saved: true, created: true, queue: webhookOn ? { id: created.id, botId, clientId: owner.clientId, revision: 1 } : null } as const;
+      }
+      // Another capture created it meanwhile: this one is a correction of that lead.
+      existing = await lockLead();
+    }
     if (!existing || existing.botId !== botId) throw new ConflictError("conversation_taken");
+
+    // Merged under the row's lock, so two corrections at once keep each other's fields. A blank value overrides the
+    // stored one and the validation then drops it, which is how an optional field is cleared.
+    const checked = validateLeadData(form.fields, { ...existing.data, ...fields });
+    if (!checked.ok) return { saved: false, errors: checked.errors } as const;
     if (isDeepStrictEqual(existing.data, checked.data)) return { saved: true, created: false, queue: null } as const;
 
     const revision = existing.revision + 1;
@@ -128,7 +139,7 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
         emailNorm: checked.emailNorm,
         phoneNorm: checked.phoneNorm,
         revision,
-        delivery: values.delivery,
+        delivery,
         attempts: 0,
         lastErrorCode: null,
         updatedAt: new Date(),
