@@ -20,6 +20,17 @@ describe("markdownText", () => {
     expect(markdownText("- solo uno")).toBe("solo uno");
   });
 
+  it("keeps the number of an item that does not follow from its place in the list", () => {
+    expect(markdownText("31. Dezember 2026: geschlossen")).toBe("31. Dezember 2026: geschlossen");
+    expect(markdownText("Zu:\n24. Dezember\n31. Dezember")).toBe("Zu: 24. Dezember; 31. Dezember");
+    expect(markdownText("1. Abre\n   - pulsa A\n2. Reinicia\n3. ")).toBe("Abre; pulsa A; 2. Reinicia");
+    expect(markdownText("- a\n\n7. ")).toBe("a");
+  });
+
+  it("keeps the code written between three backticks on one line", () => {
+    expect(markdownText("Tu código:\n```ABC123```\nÚsalo **hoy**.")).toBe("Tu código: ABC123 Úsalo hoy.");
+  });
+
   it("reads a table as its cells separated by dots, with no delimiter row, and its rows like list items", () => {
     expect(markdownText("| Ref | Price |\n|---|--:|\n| A1 | **10** € |\n| B2 | 20 € |")).toBe("Ref · Price; A1 · 10 €; B2 · 20 €");
     expect(markdownText("Prices:\n\n| Ref | Price |\n|---|---|\n| A1 | 10 |\n\nAsk us.")).toBe("Prices: Ref · Price; A1 · 10; Ask us.");

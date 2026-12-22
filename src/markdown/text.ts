@@ -8,7 +8,7 @@ const ITEM_END = "<item-end>";
  * What a reader sees of a Markdown text once rendered, as one line of plain text: markers
  * and tags removed, links reduced to their text, paragraphs joined by a space, the cells of a table row by " · " and the items of a
  * list or the rows of a table by "; " (a space when the item already ends in punctuation), so the items do not run into
- * one another. For excerpts. Tags are stripped from renderMarkdown's own output, where every "<" of
+ * one another. An item keeps its number only when its place in the list does not give it ("31. Dezember"). For excerpts. Tags are stripped from renderMarkdown's own output, where every "<" of
  * the input is already escaped, and only then is the text unescaped: the result must be rendered as
  * text, never as HTML.
  */
@@ -17,7 +17,9 @@ export function markdownText(text: string): string {
   // quadratic on a long one (this runs on stored model output).
   const stripped = renderMarkdown(text)
     .replace(/\s+/g, " ")
-    .replace(/<li> ?<\/li>/g, "")
+    .replace(/<ol start="(\d+)"><li>/g, '<li value="$1">')
+    .replace(/<li(?: value="\d+")?> ?<\/li>/g, "")
+    .replace(/<li value="(\d+)">/g, "$1. ")
     .replace(/<\/(?:li|tr)>/g, ITEM_END)
     .replace(/<\/t[hd]>(?=<t[hd][ >])/g, " · ")
     .replace(/<div class="md-table">/g, " ")

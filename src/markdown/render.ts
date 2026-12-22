@@ -18,9 +18,11 @@ const HTTPS = "https://";
 // Longest href accepted; longer ones stay as text.
 const MAX_URL = 2048;
 
-const FENCE = /^ {0,3}```/;
+// Nothing but a language may follow the backticks: with another backtick the line holds its own code (```x```), which is inline.
+const FENCE = /^ {0,3}`{3,}[^`]*$/;
 const FENCE_END = /^ {0,3}```\s*$/;
-const LIST_ITEM = /^\s*(?:([-*+])|\d{1,9}\.)\s+/;
+// Up to three digits: a year or a code before a dot ("2026. ") is text.
+const LIST_ITEM = /^\s*(?:([-*+])|(\d{1,3})\.)\s+/;
 const SPACE = /\s/;
 // A table delimiter row (|---|:-:|) holds nothing else; each of its cells is checked once split.
 const DELIMITER_ROW = /^[\s|:-]*$/;
@@ -81,6 +83,8 @@ export function renderMarkdown(text: string, labels: RenderLabels = {}, images?:
   const lines = escapeHtml(text).split(/\r\n?|\n/);
   let out = "";
   let open = ""; // "p", "ul", "ol" or "" when no block is open
+  let number = 0; // the number the last item of the open list shows
+  let marker = ""; // what was written before its text, indentation included
   const close = (): void => {
     if (open) out += open === "p" ? "</p>" : `</li></${open}>`;
     open = "";
@@ -113,13 +117,24 @@ export function renderMarkdown(text: string, labels: RenderLabels = {}, images?:
     const table = item ? null : readTable(lines, i - 1, extras);
     if (item) {
       const kind = item[1] ? "ul" : "ol";
-      if (open === kind) out += "</li>";
-      else {
+      const written = Number(item[2] ?? 1);
+      let value = "";
+      if (open === kind) {
+        out += "</li>";
+        number++;
+        // An item shows the number written before it, except in a list with the same "1." before every item: that one counts.
+        if (item[2] && written !== number && (written > 1 || item[0] !== marker)) {
+          number = written;
+          value = ` value="${number}"`;
+        }
+      } else {
         close();
-        out += `<${kind}>`;
+        number = written;
+        out += number === 1 ? `<${kind}>` : `<ol start="${number}">`;
         open = kind;
       }
-      out += `<li>${renderInline(line.slice(item[0].length), extras)}`;
+      marker = item[0];
+      out += `<li${value}>${renderInline(line.slice(marker.length), extras)}`;
     } else if (table) {
       if (!nested) close();
       out += table.html;
@@ -201,15 +216,15 @@ function listKind(line: string): string {
   return item ? (item[1] ? "ul" : "ol") : "";
 }
 
-// Returns indexOf(char, from), reusing the last answer while it is still valid
+// Returns indexOf(find, from), reusing the last answer while it is still valid
 // so runs like "[[[[" do not rescan the rest of the line for every bracket.
-function finder(text: string, char: string): (from: number) => number {
+function finder(text: string, find: string): (from: number) => number {
   let lo = Infinity;
   let at = -1;
   return (from) => {
     if (from < lo || (at >= 0 && from > at)) {
       lo = from;
-      at = text.indexOf(char, from);
+      at = text.indexOf(find, from);
     }
     return at;
   };
@@ -260,6 +275,7 @@ function shownUrl(escaped: string): string {
 // `s` is one already-escaped line; inline markup never spans lines.
 function renderInline(s: string, extras: Extras): string {
   const nextTick = finder(s, "`");
+  const nextFence = finder(s, "```");
   const nextOpen = finder(s, "[");
   const nextClose = finder(s, "]");
   const nextParen = finder(s, ")");
@@ -304,10 +320,11 @@ function renderInline(s: string, extras: Extras): string {
     while (i < to) {
       const c = s[i]!;
       if (c === "`") {
-        const end = nextTick(i + 1);
-        if (end > i + 1 && end < to) {
-          out += `<code>${s.slice(i + 1, end)}</code>`;
-          i = end + 1;
+        const ticks = s.startsWith("```", i) ? 3 : 1;
+        const end = (ticks === 3 ? nextFence : nextTick)(i + ticks);
+        if (end > i + ticks && end + ticks <= to) {
+          out += `<code>${s.slice(i + ticks, end)}</code>`;
+          i = end + ticks;
           continue;
         }
       } else if (c === "!" && links && s[i + 1] === "[") {
