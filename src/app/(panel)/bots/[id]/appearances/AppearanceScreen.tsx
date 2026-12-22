@@ -43,9 +43,11 @@ export function AppearanceScreen({ action, tooLarge, refused, version, ...templa
   };
 
   // The last result ("saved") is no longer true of a form that was just refused.
-  const notice = Object.keys(oversized).length > 0 ? ({ tone: "danger", text: refused } as const) : state.notice;
+  const tooBig = Object.keys(oversized).length > 0;
+  const notice = tooBig ? ({ tone: "danger", text: refused } as const) : state.notice;
   return (
-    <ResultFocus result={state}>
+    // The save bar is always at hand and the notice is at the top: a refusal has to come into view.
+    <ResultFocus result={tooBig ? oversized : state} reveal>
       <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} attempt={attempt} notice={notice} version={state.version ?? loaded} />
     </ResultFocus>
   );

@@ -170,6 +170,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 - Cada pantalla tiene título propio: «<título> · <instancia>».
 - Los avisos de resultado van en una región de estado siempre montada: una que llega a la vez que su texto muchas veces no se anuncia.
 - Si una acción quita el control que tenía el foco, el foco va al aviso o al encabezado del bloque. Un cambio que nadie ha pedido (el sondeo de documentos) solo se anuncia: no mueve el foco.
+- En el editor de apariencia, más largo que la pantalla y con la barra de guardado siempre a mano, un guardado rechazado se ve desde cualquier punto: el foco va al primer campo con error y, si ninguno lo explica, la página sube hasta el aviso, sin animación y sin mover el foco (`reveal` en `ResultFocus`). Un guardado correcto no mueve la página.
 - En el widget el historial es un `log` silencioso y una región aparte anuncia la respuesta completa cuando termina.
 
 ## 12. Movimiento
