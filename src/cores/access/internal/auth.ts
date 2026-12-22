@@ -61,7 +61,7 @@ function createAuth() {
         trustedProxies: env.BUBBLECHAT_TRUSTED_PROXIES,
       },
     },
-    // Must stay the last plugin: it writes the cookies of a Server Action (changePassword).
+    // Must stay the last plugin: it writes the cookies of a Server Action (changeOwnPassword).
     plugins: [nextCookies()],
   });
 }
