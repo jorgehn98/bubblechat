@@ -195,6 +195,8 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
+    // The call is recorded by now, so its place in the cap is free: the lock waits for the answer to be stored.
+    void chat.done.then(() => reservation.release());
     const epilogue = input.epilogue === true ? () => (contactCreated?.() === true ? { contact: "created" } : null) : undefined;
     return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended, urls, epilogue });
   } finally {

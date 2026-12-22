@@ -501,7 +501,7 @@ describe("a bot with a spend cap", () => {
       return { ...seeded, token: ((await response.json()) as { token: string }).token };
     };
     await setBotSpendCap(admin, { clientId: seeded.clientId, botId: seeded.botId, monthlyUsd: "1" });
-    // A turn of this bot costs 0.20 USD: three at once reach the hourly ceiling of 0.50.
+    // A turn of this bot costs 0.20 USD: two at once fit under the hourly ceiling of 0.50, and a third does not.
     await db.execute(sql`
       insert into mdl_calls (turn_id, step, client_id, bot_id, purpose, key_mode, model_requested, outcome, cost_state, cost_usd, at)
       values (gen_random_uuid(), 0, ${seeded.clientId}, ${seeded.botId}, 'chat', 'instance', 'openai/gpt-x', 'completed', 'known', 0.2, now() - interval '2 hours')`);
@@ -524,12 +524,12 @@ describe("a bot with a spend cap", () => {
       if (response.status === 409) refused += 1;
       return response;
     });
-    await vi.waitFor(() => expect([fake.requests.length - before, refused]).toEqual([3, 3]));
+    await vi.waitFor(() => expect([fake.requests.length - before, refused]).toEqual([2, 4]));
     release();
     const responses = await Promise.all([first, ...rest]);
-    expect(responses.map(({ status }) => status).toSorted()).toEqual([200, 200, 200, 409, 409, 409]);
+    expect(responses.map(({ status }) => status).toSorted()).toEqual([200, 200, 409, 409, 409, 409]);
     expect(await responses.find(({ status }) => status === 409)?.json()).toMatchObject({ error: { code: "not_active" }, status: { state: "limit_reached" } });
-    expect(fake.requests).toHaveLength(before + 3);
+    expect(fake.requests).toHaveLength(before + 2);
     for (const response of responses.filter(({ status }) => status === 200)) await readBody(response);
 
     fake.answer = answerWith(["ok"]);
@@ -538,6 +538,7 @@ describe("a bot with a spend cap", () => {
     await readBody(later);
   });
 });
+
 describe("a turn that fails", () => {
   it("errors the response when the model fails midway, stores the partial answer as incomplete and frees the session", async () => {
     const conversation = await open();

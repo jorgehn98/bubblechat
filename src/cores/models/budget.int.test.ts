@@ -305,7 +305,22 @@ describe("reserveTurn", () => {
     // Other purposes are not turns: they count as spend and not in the average.
     await seedCall(target, "0.00001", JUNE_15 - minutes(117), { purpose: "embedding" });
     // 0.40 USD a turn on average, against an hourly ceiling of 1.
-    expect((await burst(target, 6)).admitted).toHaveLength(3);
+    expect((await burst(target, 6)).admitted).toHaveLength(2);
+  });
+
+  it("does not take a history of free answers as a promise that the next ones are free", async () => {
+    const target = ids();
+    await cap(target, "1");
+    await seedCall(target, "0", JUNE_15 - minutes(5));
+    expect((await burst(target, 60)).admitted).toHaveLength(50);
+  });
+
+  it("admits a turn whose expected cost fits exactly, and refuses the one that would pass the ceiling", async () => {
+    const target = ids();
+    await cap(target, "10");
+    // 0.50 USD a turn against an hourly ceiling of 1.
+    await seedCall(target, "0.5", JUNE_15 - minutes(120));
+    expect((await burst(target, 3)).admitted).toHaveLength(2);
   });
 
   it("always admits the only turn of a bot with room, whatever its turns cost", async () => {
@@ -373,6 +388,7 @@ describe("reserveTurn", () => {
     expect(await reserveTurn(broken)).toEqual({ allowed: false, reason: "account" });
   });
 });
+
 describe("setBotSpendCap", () => {
   it("rejects amounts that are not a positive decimal with at most four places and eight integer digits", async () => {
     const target = ids();

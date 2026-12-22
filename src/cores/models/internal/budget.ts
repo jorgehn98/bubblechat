@@ -37,9 +37,9 @@ export type TurnBudget = { allowed: false; reason: "cap" | "account" } | ({ allo
 
 /**
  * The budget decision a visitor's turn starts with (MDL-D12). Unlike `checkBudget` it is never cached, and it adds to
- * the known spend what the bot's other running turns are expected to cost, so turns that arrive together cannot all
- * pass on the same room. The turn is counted before the query, so of several at once each one sees those before it.
- * With no other turn running or waiting for its cost, only the known spend decides.
+ * the known spend what the bot's other running turns and this one are expected to cost, so turns that arrive together
+ * cannot all pass on the same room. The turn is counted before the query, so of several at once each one sees those before it.
+ * With no other turn running or waiting for its cost, only the known spend decides, whatever this one may cost.
  */
 export async function reserveTurn(input: { clientId: string; botId: string }): Promise<TurnBudget> {
   const { clientId, botId } = parseRecord(budgetInputSchema, input, "turn budget");
