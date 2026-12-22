@@ -25,8 +25,24 @@ describe("markdownText", () => {
     expect(markdownText("Zu:\n24. Dezember\n31. Dezember")).toBe("Zu: 24. Dezember; 31. Dezember");
     expect(markdownText("24. Dezember: zu\n25. Dezember: zu\n26. Dezember: offen")).toBe("24. Dezember: zu; 25. Dezember: zu; 26. Dezember: offen");
     expect(markdownText("1. Januar: zu\n6. Januar: zu\n7. Januar: offen")).toBe("1. Januar: zu; 6. Januar: zu; 7. Januar: offen");
-    expect(markdownText("1. Abre\n   - pulsa A\n2. Reinicia\n3. Fin\n4. ")).toBe("Abre; pulsa A; 2. Reinicia; 3. Fin");
+    expect(markdownText("1. Abre\n   - pulsa A\n2. Reinicia\n3. Fin\n4. ")).toBe("1. Abre; pulsa A; 2. Reinicia; 3. Fin");
     expect(markdownText("- a\n\n7. ")).toBe("a");
+  });
+
+  it("writes the 1 of a list that a later one goes on from, and only then", () => {
+    const steps = "Sigue estos pasos:\n1. Abre la caja\n   - Quita el precinto\n   - Guarda el manual\n2. Conecta el cable:\n```\nusb-c\n```\n3. Pulsa el botón verde";
+    expect(markdownText(steps)).toBe(
+      "Sigue estos pasos: 1. Abre la caja; Quita el precinto; Guarda el manual; 2. Conecta el cable: usb-c 3. Pulsa el botón verde",
+    );
+    expect(markdownText("1. a\n2. b\n- x\n3. c")).toBe("1. a; 2. b; x; 3. c");
+    // A list that starts again at 1 goes on from nothing.
+    expect(markdownText("1. a\n2. b\n\nLuego:\n1. c\n- x\n2. d\n\nAl final:\n1. e\n2. f")).toBe("a; b; Luego: 1. c; x; 2. d; Al final: e; f");
+  });
+
+  it("numbers an answer of many split lists in linear time", () => {
+    const start = performance.now();
+    expect(markdownText("1. a\n- x\n".repeat(20_000) + "2. b").endsWith("a; x; 1. a; x; 2. b")).toBe(true);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 
   it("keeps the code written between three backticks on one line", () => {
