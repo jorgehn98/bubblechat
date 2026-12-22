@@ -43,6 +43,7 @@ export const en = {
       name_taken: "Another client already has this name: choose a different one.",
       email_taken: "That email is already in use: use a different one.",
       client_archived: "The client is archived: restore it first.",
+      appearance_changed: "This appearance changed after you opened it, so nothing was saved. Copy what you want to keep, reload the page and make your changes again.",
       out_of_range: "The value is outside the allowed range.",
       past_month: "That month is over: closed months do not change.",
       not_connected: "Railway is not connected.",

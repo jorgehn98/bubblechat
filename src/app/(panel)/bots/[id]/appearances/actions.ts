@@ -5,18 +5,20 @@ import { redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { createAppearance, setAppearanceImage, updateAppearance } from "@/cores/appearances";
-import { InvalidInputError } from "@/platform/domain";
+import { ConflictError, InvalidInputError } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin, requireScope } from "../../../_auth/access";
 import { describePathErrors } from "../../../_errors";
-import { appearancePatch, appearanceTarget, createInput, readImage } from "./_form";
+import { appearancePatch, appearanceTarget, createInput, loadedVersion, readImage } from "./_form";
 
 export type AppearanceFormState = {
   /** By the editor's field names (`name`, `domains`, `texts.es.aiNotice`, `logo`…). */
   errors?: Partial<Record<string, string>>;
   notice?: { tone: "success" | "danger"; text: string };
+  /** The version the form now holds, for its next save: the new one once its changes are saved, else the one it posted. */
+  version?: string;
 };
 
 /** The posted domains the core refused: it names each by its place in the list (`domains.2`). */
@@ -68,7 +70,8 @@ export async function createAppearanceAction(botId: unknown, _previous: Appearan
  * Saves an appearance: the patch (texts for a client user, everything for the admin), then each
  * image the form changed. `appearanceId` is bound by the page and only an id: the core answers an
  * unknown, malformed or another client's one with NotFoundError. Every part is tried, so the
- * errors of the patch and of the images come back together.
+ * errors of the patch and of the images come back together. The exception is an appearance that changed
+ * after the form was loaded: then nothing is saved, images included (APP-D20).
  */
 export async function saveAppearanceAction(appearanceId: unknown, _previous: AppearanceFormState, formData: FormData): Promise<AppearanceFormState> {
   const { scope } = await requireScope();
@@ -83,7 +86,11 @@ export async function saveAppearanceAction(appearanceId: unknown, _previous: App
     }
   };
 
-  await attempt(() => updateAppearance(scope, id, appearancePatch(scope.kind, formData)));
+  let version = loadedVersion(formData);
+  await attempt(async () => {
+    version = await updateAppearance(scope, id, appearancePatch(scope.kind, formData), version);
+  });
+  if (errors[0] instanceof ConflictError) return { ...failure(m, errors, formData), version };
   for (const kind of ["logo", "avatar"] as const) {
     await attempt(async () => {
       const image = await readImage(formData, kind);
@@ -92,6 +99,6 @@ export async function saveAppearanceAction(appearanceId: unknown, _previous: App
   }
   // What was saved shows even when something else was refused (image versions, thumbnails).
   refresh();
-  if (errors.length > 0) return failure(m, errors, formData);
-  return { notice: { tone: "success", text: m.appearances.saved } };
+  if (errors.length > 0) return { ...failure(m, errors, formData), version };
+  return { notice: { tone: "success", text: m.appearances.saved }, version };
 }

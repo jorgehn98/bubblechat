@@ -126,11 +126,15 @@ export function createInput(formData: FormData): CreateAppearanceInput {
     theme: style.theme ?? "auto",
     position: style.position ?? "right",
     radius: style.radius ?? "lg",
+    ...(style.conversationPersistence !== undefined && { conversationPersistence: style.conversationPersistence }),
     ...(style.poweredBy && { poweredBy: style.poweredBy }),
     ...(style.proactive && { proactive: style.proactive }),
     ...(texts && { texts }),
   };
 }
+
+/** The version the form's values were loaded with, or undefined for a form that does not post one (APP-D20). */
+export const loadedVersion = (formData: FormData): string | undefined => text(formData, "version");
 
 /**
  * What the form asks for one image: bytes to store, null to remove it, undefined to keep it.

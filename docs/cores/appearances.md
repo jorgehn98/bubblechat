@@ -112,6 +112,16 @@ El editor de una apariencia guardada enlaza la vista «Probar» ([0019](../decis
 - **Contrato público aditivo.** `AppearancePublicConfig` y `PublicConfig` añaden `proactive: { enabled, trigger, delaySeconds }` (siempre presente, aunque esté desactivado) y `texts.proactiveMessage` (nunca vacío). `toPublicConfig` sigue eligiendo campo a campo y no copia nada más de la fila. El widget tolera que `proactive` falte o llegue con valores no válidos y lo trata como desactivado; un widget anterior ignora los campos nuevos. Actualizar `docs/widget-api.md` y el test de contrato al cambiar el contrato.
 - **Sin almacenamiento ni analítica.** La burbuja se gestiona en memoria del widget: mostrar, descartar o abrir no escribe en el navegador antes de abrir el chat (decisión 0014 y `docs/widget-api.md`). Esta mejora no añade eventos, columnas de métricas ni llamadas nuevas.
 
+## APP-D20. Un guardado sobre una versión que ya no es la actual se rechaza
+
+El admin y el usuario del cliente editan los mismos textos y el editor envía todos los campos, tocados o no, así que un formulario abierto antes de otro guardado devolvería los textos anteriores sin que nadie lo pidiera. Las apariencias no tienen historial: lo perdido no se recuperaría.
+
+- **La versión es `updated_at` con sus microsegundos, como texto** (`cursorAt`). `getAppearance` la devuelve en `version`, leída en la misma fila que los valores; un `Date` perdería los microsegundos. No hace falta una columna nueva.
+- **`updateAppearance(scope, id, patch, expectedVersion?)`** la compara con la fila ya bloqueada. Si no coincide y el parche cambia algo, lanza `ConflictError("appearance_changed")` y no guarda nada. Si el parche deja la apariencia como está, no hay nada que pisar y se acepta: así se puede repetir un guardado cuya respuesta se perdió. Devuelve la versión vigente.
+- **El editor conserva la versión con la que cargó sus valores**, aunque la página se refresque con otros datos, y solo avanza con la que devuelve su propio guardado, también cuando los textos se guardaron y se rechazó una imagen. Dos guardados seguidos de la misma persona funcionan.
+- **Con un conflicto la acción tampoco toca el logo ni el avatar**, y lo escrito sigue en pantalla. El aviso pide copiar lo que se quiera conservar y recargar. No se funden los cambios de las dos personas.
+- **Sin versión no se comprueba nada:** un formulario abierto antes de actualizar el panel no la envía y guarda como hasta entonces. Las imágenes tienen su propia versión (APP-D6) y cambiarlas no cambia la de la apariencia.
+
 ## Fuera de alcance ahora
 
 Borrar una apariencia, idiomas por apariencia (son del bot, APP-D1), traducción automática de los textos editados por el cliente, tipografía e icono del lanzador (no están en el contrato del widget).

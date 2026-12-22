@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createBot, setBotFeedbackEnabled, setBotLanguages, updateAgentConfig } from "@/cores/bots";
@@ -209,6 +209,30 @@ describe("appearances: update", () => {
       ["appearance.update", ["conversationPersistence"]],
       ["appearance.update", ["name"]],
     ]);
+  });
+
+  it("refuses a change made over another version, to the microsecond, and changes nothing", async () => {
+    const { id } = await seedAppearance();
+    const { version } = await get(id);
+    const saved = await updateAppearance(admin, id, { name: "Acme 2" }, version);
+    expect(saved).not.toBe(version);
+    expect((await get(id)).version).toBe(saved);
+    await expect(updateAppearance(admin, id, { name: "Acme 3" }, version)).rejects.toThrow(new ConflictError("appearance_changed"));
+    expect(await get(id)).toMatchObject({ name: "Acme 2", version: saved });
+    // One microsecond away is another version: a Date would not tell them apart.
+    await getDb().update(appAppearances).set({ updatedAt: sql`${appAppearances.updatedAt} + interval '1 microsecond'` }).where(eq(appAppearances.id, id));
+    await expect(updateAppearance(admin, id, { name: "Acme 3" }, saved)).rejects.toThrow(ConflictError);
+    expect(await actionsOf(id)).toEqual(["appearance.create", "appearance.update"]);
+  });
+
+  it("accepts a repeated save that changes nothing whatever its version, and a change that names none", async () => {
+    const { id } = await seedAppearance();
+    const { version } = await get(id);
+    const saved = await updateAppearance(admin, id, { name: "Acme 2" }, version);
+    // The answer of the first one was lost and the same form is sent again.
+    expect(await updateAppearance(admin, id, { name: "Acme 2" }, version)).toBe(saved);
+    await updateAppearance(admin, id, { name: "Acme 3" });
+    expect((await get(id)).name).toBe("Acme 3");
   });
 
   it("an absent key keeps the stored value, and a patch that changes nothing records nothing", async () => {

@@ -54,13 +54,14 @@ const form = (entries: Array<[string, string | Blob]>) => {
   for (const [name, value] of entries) data.append(name, value);
   return data;
 };
+const versionOf = async (id: string) => (await getAppearance(admin, id))?.version ?? "";
 const png = (bytes: number) => new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: bytes }, () => 1)])], "x.png", { type: "image/png" });
 
 describe("saveAppearanceAction", () => {
   it("saves the admin's style, texts and images, and tells it", async () => {
     const { id } = await seed();
     const state = await saveAppearanceAction(id, {}, form([...style({ name: "Acme 2" }), ...aiNotice("Hello, I am an AI."), ["logo", png(10)]]));
-    expect(state).toEqual({ notice: { tone: "success", text: "Appearance saved." } });
+    expect(state).toEqual({ notice: { tone: "success", text: "Appearance saved." }, version: await versionOf(id) });
     const saved = await getAppearance(admin, id);
     expect(saved).toMatchObject({ name: "Acme 2", texts: { es: { aiNotice: "Hello, I am an AI." } }, imageVersions: { logo: 1 } });
   });
@@ -117,6 +118,40 @@ describe("saveAppearanceAction", () => {
     expect(state.errors?.domains).toMatch(/^Not valid: not a domain, also\/wrong\. Write only domain names,/);
   });
 
+  it("saves nothing, images included, when the appearance changed after the form was loaded, whoever changed it", async () => {
+    const { id, clientId } = await seed();
+    const client: Scope = { kind: "client", userId: randomUUID(), clientId };
+    const loaded = await versionOf(id);
+    const refused = "This appearance changed after you opened it, so nothing was saved. Copy what you want to keep, reload the page and make your changes again.";
+
+    current = client;
+    const theirs = await saveAppearanceAction(id, {}, form([["version", loaded], ...aiNotice("The client's text.")]));
+    expect(theirs.notice?.tone).toBe("success");
+    current = admin;
+    const stale = await saveAppearanceAction(id, {}, form([["version", loaded], ...style({ coat: "#112233" }), ...aiNotice("The old text."), ["logo", png(10)]]));
+    // The version comes back as it was posted: trying again from the same form is still refused.
+    expect(stale).toEqual({ errors: {}, notice: { tone: "danger", text: refused }, version: loaded });
+    expect(await getAppearance(admin, id)).toMatchObject({ accent: "#5b5bd6", texts: { es: { aiNotice: "The client's text." } }, imageVersions: { logo: null } });
+
+    const before = await versionOf(id);
+    await saveAppearanceAction(id, {}, form([["version", before], ...style(), ...aiNotice("The admin's text.")]));
+    current = client;
+    const inverse = await saveAppearanceAction(id, {}, form([["version", before], ...aiNotice("The client's text."), ["texts.es.welcome", "Hi"]]));
+    expect(inverse.notice).toEqual({ tone: "danger", text: refused });
+    expect((await getAppearance(admin, id))?.texts.es?.aiNotice).toBe("The admin's text.");
+  });
+
+  it("answers the version of each save, so the same form can save again, also after a refused image", async () => {
+    const { id } = await seed();
+    const first = await saveAppearanceAction(id, {}, form([["version", await versionOf(id)], ...style(), ...aiNotice("One."), ["logo", png(300 * 1024)]]));
+    expect(Object.keys(first.errors ?? {})).toEqual(["logo"]);
+    const second = await saveAppearanceAction(id, first, form([["version", first.version ?? ""], ...style(), ...aiNotice("Two.")]));
+    expect(second.notice?.tone).toBe("success");
+    const third = await saveAppearanceAction(id, second, form([["version", second.version ?? ""], ...style(), ...aiNotice("Three.")]));
+    expect(third.notice?.tone).toBe("success");
+    expect((await getAppearance(admin, id))?.texts.es?.aiNotice).toBe("Three.");
+  });
+
   it("answers an appearance that does not exist (or is another client's) like a missing one", async () => {
     const { id } = await seed();
     const other = await seed();
@@ -133,6 +168,14 @@ describe("createAppearanceAction", () => {
     expect((error as Error).message).toMatch(new RegExp(`^redirect:/bots/${botId}/appearances/[0-9a-f-]{36}$`));
     const id = (error as Error).message.split("/").pop() ?? "";
     expect(await getAppearance(admin, id)).toMatchObject({ botId, name: "New", texts: { es: { aiNotice: "Created text." } } });
+  });
+
+  it("keeps the conversation persistence tick of a new appearance", async () => {
+    const { botId } = await seed();
+    const posted = form([...style({ name: "Persistent", "conversationPersistence.present": "1", conversationPersistence: "on" }), ...aiNotice()]);
+    const error = await createAppearanceAction(botId, {}, posted).catch((e: Error) => e);
+    const id = (error as Error).message.split("/").pop() ?? "";
+    expect((await getAppearance(admin, id))?.conversationPersistence).toBe(true);
   });
 
   it("refuses invalid texts under their own field and creates nothing, so a retry cannot duplicate", async () => {

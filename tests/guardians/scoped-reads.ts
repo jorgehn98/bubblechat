@@ -6,7 +6,7 @@ import { alertKeyStatus, alertSummaries, createAlertKey, getAlert, regenerateAle
 import { createIngestKey, ingestKeyStatus, regenerateIngestKey } from "@/cores/ingest";
 import { analyticsSettings, analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses, unansweredQuestions } from "@/cores/analytics";
 import { countUsers, createClientUser, createMcpToken, listMcpTokens, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
-import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
+import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances, updateAppearance } from "@/cores/appearances";
 import {
   breakdown,
   clientBreakdown,
@@ -542,6 +542,14 @@ const monthStart = (monthsAgo = 0) => {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, 1)).toISOString().slice(0, 10);
 };
 
+const seedAppearances: ScopedLookup["seed"] = async (db, clientA, clientB) => {
+  const of = async (clientId: string) => {
+    await seedClient(db, clientId, `guardian-${clientId}`);
+    return seedAppearance(db, clientId, await seedBot(db, clientId, "guardian bot"), "guardian appearance");
+  };
+  return { a: await of(clientA), b: await of(clientB) };
+};
+
 export const scopedLookups: ScopedLookup[] = [
   {
     // The month's total of a client, by its own id. Each has a fee of its own (nothing else to convert or add), which
@@ -623,14 +631,14 @@ export const scopedLookups: ScopedLookup[] = [
   },
   {
     name: "appearances.getAppearance",
-    async seed(db, clientA, clientB) {
-      const of = async (clientId: string) => {
-        await seedClient(db, clientId, `guardian-${clientId}`);
-        return seedAppearance(db, clientId, await seedBot(db, clientId, "guardian bot"), "guardian appearance");
-      };
-      return { a: await of(clientA), b: await of(clientB) };
-    },
+    seed: seedAppearances,
     lookup: (_db, scope, id) => getAppearance(clientScope(scope), id),
+  },
+  {
+    // A command that answers the version of what it saved: another client's id must answer as a missing one.
+    name: "appearances.updateAppearance",
+    seed: seedAppearances,
+    lookup: (_db, scope, id) => updateAppearance(clientScope(scope), id, { texts: { es: { welcome: "guardian welcome" } } }),
   },
   {
     name: "catalogue.getCatalogue",
@@ -1344,7 +1352,6 @@ export const scopedExempt: Record<string, string> = {
   "appearances.createAppearance": "admin-only (assertAdmin): creates an appearance for a bot; returns only its id",
   "appearances.setAppearanceImage": `a client user may change the images of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
   "appearances.setDefaultBranding": "admin-only (assertAdmin): sets the instance's default Powered by; returns nothing",
-  "appearances.updateAppearance": `a client user may edit the texts of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
   "billing.setClientPricing": "admin-only (assertAdmin): sets the monthly fee and the margin of one client, or the instance defaults with null; returns nothing",
   "billing.setInstanceBilling": "admin-only (assertAdmin): sets the instance's billing currency, OpenRouter commission, default fee and margin and tax display; returns nothing",
   "bots.createBot": "admin-only (assertAdmin): creates a bot for a client; returns only its id",
