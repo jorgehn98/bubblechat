@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { and, count, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { botFeedbackEnabled, botImageHosts, botLanguages, ownerOf } from "@/cores/bots";
@@ -57,6 +57,8 @@ export interface Appearance {
   imageVersions: Record<ImageKind, number | null>;
   createdAt: Date;
   updatedAt: Date;
+  /** What `updateAppearance` compares to refuse a change made over older values (APP-D20). */
+  version: string;
 }
 
 export interface AppearanceSummary {
@@ -79,6 +81,9 @@ const listSchema = z.strictObject({
 
 export type ListAppearancesInput = z.input<typeof listSchema>;
 
+/** A row with its version: `updated_at` to the microsecond, which a Date would lose. */
+const versionedColumns = { ...getTableColumns(appAppearances), version: cursorAt(appAppearances.updatedAt) };
+
 const subject = (id: string, clientId: string) => ({ type: "appearance", id, clientId });
 
 /**
@@ -88,11 +93,11 @@ const subject = (id: string, clientId: string) => ({ type: "appearance", id, cli
 async function withAppearance<T>(
   scope: Scope,
   id: string,
-  run: (tx: Executor, row: typeof appAppearances.$inferSelect) => Promise<T>,
+  run: (tx: Executor, row: typeof appAppearances.$inferSelect & { version: string }) => Promise<T>,
 ): Promise<T> {
   if (!isUuid(id)) throw new NotFoundError();
   return getDb().transaction(async (tx) => {
-    const [row] = await tx.select().from(appAppearances).where(eq(appAppearances.id, id)).for("update");
+    const [row] = await tx.select(versionedColumns).from(appAppearances).where(eq(appAppearances.id, id)).for("update");
     if (!row || (scope.kind === "client" && row.clientId !== scope.clientId)) throw new NotFoundError();
     return run(tx, row);
   });
@@ -190,14 +195,15 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
 /**
  * Changes the given fields; absent ones keep their value, never cleared. The admin may change
  * everything; a client user, of its own client, only `texts`: any other key is ForbiddenError.
- * Changing nothing records nothing.
+ * Changing nothing records nothing. With `expectedVersion` (the `version` the values were read with), a change over
+ * any other version is ConflictError("appearance_changed") and saves nothing (APP-D20). Returns the current version.
  */
-export async function updateAppearance(scope: Scope, id: string, patch: AppearancePatch): Promise<void> {
+export async function updateAppearance(scope: Scope, id: string, patch: AppearancePatch, expectedVersion?: string): Promise<string> {
   if (scope.kind === "client" && typeof patch === "object" && patch !== null) {
     if (Object.entries(patch).some(([key, value]) => key !== "texts" && value !== undefined)) throw new ForbiddenError();
   }
   const values = parseInput(appearancePatchSchema, patch);
-  await withAppearance(scope, id, async (tx, row) => {
+  return withAppearance(scope, id, async (tx, row) => {
     const current = {
       name: row.name,
       domains: row.domains,
@@ -224,8 +230,9 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
       texts: mergeTexts(current.texts, values.texts),
     };
     const changed = (Object.keys(next) as (keyof typeof next)[]).filter((field) => !isDeepStrictEqual(next[field], current[field]));
-    if (changed.length === 0) return;
-    await tx
+    if (changed.length === 0) return row.version;
+    if (expectedVersion !== undefined && expectedVersion !== row.version) throw new ConflictError("appearance_changed");
+    const [updated] = await tx
       .update(appAppearances)
       .set({
         name: next.name,
@@ -244,8 +251,11 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
         texts: next.texts,
         updatedAt: sql`now()`,
       })
-      .where(eq(appAppearances.id, id));
+      .where(eq(appAppearances.id, id))
+      .returning({ version: versionedColumns.version });
+    if (!updated) throw new Error("update returned no row");
     await record(actorOf(scope), subject(id, row.clientId), { action: "appearance.update", fields: changed }, tx);
+    return updated.version;
   });
 }
 
@@ -361,7 +371,7 @@ export async function getAppearance(scope: Scope, id: string): Promise<Appearanc
   if (!isUuid(id)) return null;
   const db = getDb();
   const [row] = await db
-    .select()
+    .select(versionedColumns)
     .from(appAppearances)
     .where(and(eq(appAppearances.id, id), scope.kind === "client" ? eq(appAppearances.clientId, scope.clientId) : undefined));
   if (!row) return null;
@@ -385,6 +395,7 @@ export async function getAppearance(scope: Scope, id: string): Promise<Appearanc
     imageVersions: await imageVersions(db, id),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    version: row.version,
   };
 }
 

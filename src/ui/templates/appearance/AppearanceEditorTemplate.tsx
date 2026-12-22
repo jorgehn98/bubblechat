@@ -217,6 +217,8 @@ export type AppearanceEditorTemplateProps = {
   /** Client users edit only the texts: identity, style and signature are read-only. */
   canEditStyle: boolean;
   initial: AppearanceValues;
+  /** The version of the values on screen, posted as `version` so a save over somebody else's is refused. Omit it while creating. */
+  version?: string;
   /** Domains that would authorise other people's sites: listing one warns, and still saves. */
   sharedSuffixes: readonly string[];
   locales: PreviewLocale[];
@@ -293,6 +295,7 @@ export function AppearanceEditorTemplate({
   backHref,
   canEditStyle,
   initial,
+  version,
   sharedSuffixes,
   locales,
   instanceName,
@@ -410,6 +413,7 @@ export function AppearanceEditorTemplate({
         {/* The server validates and says which field to fix: the browser's own check would block the
             submit with no message when the bad value sits in a hidden language tab. */}
         <form action={action} onReset={(event) => keepControlledFields(event, { conversationPersistence: values.conversationPersistence, proactiveEnabled: values.proactive.enabled })} noValidate className={styles.form}>
+          {version !== undefined && <input type="hidden" name="version" value={version} />}
           <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
           {!canEditStyle && <InlineAlert tone="info">{texts.readOnly}</InlineAlert>}
 

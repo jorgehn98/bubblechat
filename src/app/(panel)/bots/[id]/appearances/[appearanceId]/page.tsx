@@ -51,6 +51,7 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         backHref={`/bots/${bot.id}`}
         canEditStyle={scope.kind === "admin"}
         initial={editorValues(appearance)}
+        version={appearance.version}
         sharedSuffixes={SHARED_HOSTING_SUFFIXES}
         locales={editorLocales(appearance.languages, m.common.visitorLanguages)}
         instanceName={instanceName}

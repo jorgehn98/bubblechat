@@ -155,3 +155,36 @@ describe("AppearanceScreen domains on shared hosting", () => {
     expect(warnings()).toEqual([]);
   });
 });
+
+const versioned = (version: string) => (
+  <AppearanceScreen
+    key="version"
+    title="Faro"
+    canEditStyle
+    initial={appearance}
+    sharedSuffixes={[]}
+    locales={c.locales}
+    instanceName="BubbleChat"
+    texts={c.texts}
+    tooLarge="too large"
+    refused="refused"
+    version={version}
+    action={async () => next}
+  />
+);
+const render = (version: string) => act(async () => root.render(versioned(version)));
+const postedVersion = () => host.querySelector<HTMLInputElement>("input[name=version]")?.value;
+
+describe("AppearanceScreen version", () => {
+  it("posts the version its values were loaded with, not a refreshed one, and moves on only with its own saves", async () => {
+    await render("v1");
+    expect(postedVersion()).toBe("v1");
+    // The page was refreshed with somebody else's save: the values on screen are still the old ones.
+    await render("v2");
+    expect(postedVersion()).toBe("v1");
+    await save({ notice: { tone: "success", text: "saved" }, version: "v3" });
+    expect(postedVersion()).toBe("v3");
+    await render("v4");
+    expect(postedVersion()).toBe("v3");
+  });
+});

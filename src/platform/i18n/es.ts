@@ -41,6 +41,7 @@ export const es: Messages = {
       name_taken: "Ya hay un cliente con ese nombre: elige otro.",
       email_taken: "Ese email ya está en uso: usa otro.",
       client_archived: "El cliente está archivado: restáuralo primero.",
+      appearance_changed: "Esta apariencia ha cambiado desde que la abriste, así que no se ha guardado nada. Copia lo que quieras conservar, recarga la página y repite tus cambios.",
       out_of_range: "El valor está fuera del rango permitido.",
       past_month: "Ese mes ya terminó: los meses cerrados no cambian.",
       not_connected: "Railway no está conectado.",
