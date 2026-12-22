@@ -36,7 +36,11 @@ export function createToolRuntime(specs: readonly ToolSpec[], turnId: string, ca
     sdkTools[spec.name] = tool({
       description: spec.description,
       // A JSON Schema goes without `validate`: the SDK then hands the model's arguments to `execute` as they came.
-      inputSchema: spec.inputSchema instanceof z.ZodType ? spec.inputSchema : jsonSchema<unknown>(spec.inputSchema.jsonSchema as JSONSchema7),
+      // Some models refuse the whole request over an object schema without `properties`, so a tool without parameters gets an empty one.
+      inputSchema:
+        spec.inputSchema instanceof z.ZodType
+          ? spec.inputSchema
+          : jsonSchema<unknown>({ ...spec.inputSchema.jsonSchema, properties: spec.inputSchema.jsonSchema.properties ?? {} } as JSONSchema7),
       execute: async (input: unknown, { toolCallId, abortSignal }) => {
         started.add(toolCallId);
         let outcome: unknown;

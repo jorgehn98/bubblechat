@@ -65,6 +65,23 @@ describe("printable", () => {
   });
 });
 
+describe("text with a very long run of spaces", () => {
+  // The refresh cleans a server's text in the main process: it must take linear time. A second is the bar, the real cost a few milliseconds.
+  const spaces = " ".repeat(250_000);
+
+  it.each([
+    ["between two words", `a${spaces}b`, "a"],
+    ["before a line end", `a${spaces}\nb`, "a"],
+    ["alone", spaces, "n"],
+  ])("is cleaned in linear time: %s", (_, text, description) => {
+    const started = performance.now();
+    expect(readTool({ name: "n", description: text, inputSchema: objectSchema }).description).toBe(description);
+    expect(readTool({ name: "n", title: text, inputSchema: objectSchema }).description).toBe(description);
+    expect(printable(text)).toBe(description === "n" ? null : description);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
 describe("readTool: text a reader cannot see", () => {
   const tag = String.fromCodePoint(0xe0041, 0xe0042);
   const hidden = `${tag}\u200b\u202e\u0007`;

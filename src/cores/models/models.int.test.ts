@@ -876,6 +876,101 @@ describe("streamChat with tools", () => {
     );
   });
 
+  describe("when the arguments of a call are not valid JSON", () => {
+    // Nothing is required, so an empty object would be a valid call.
+    const noteSchema = { type: "object", properties: { subject: { type: "string" }, message: { type: "string" } } };
+    const noteSpec = (execute: ToolSpec["execute"]): ToolSpec => ({ name: "note", description: "Send a note", inputSchema: { jsonSchema: noteSchema }, execute });
+    type Delta = { index: number; id?: string; name?: string; args?: string };
+
+    /** A step made of raw tool call deltas, one list per chunk; without `finish` the stream ends giving no reason. */
+    const answerWithDeltas = (id: string, chunks: Delta[][], finish?: string) => (res: ServerResponse) => {
+      const head = { id, model: "openai/gpt-x", provider: "OpenAI" };
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const deltas of chunks) {
+        const tool_calls = deltas.map(({ index, id: callId, name, args }) => ({ index, ...(callId && { id: callId }), ...(name && { type: "function" }), function: { ...(name && { name }), arguments: args ?? "" } }));
+        writeEvent(res, { ...head, choices: [{ index: 0, delta: { role: "assistant", content: "", tool_calls } }] });
+      }
+      if (finish) writeEvent(res, { ...head, choices: [{ index: 0, delta: { content: "" }, finish_reason: finish }] });
+      writeEvent(res, { ...head, choices: [], usage: { prompt_tokens: 10, completion_tokens: 25, total_tokens: 35, cost: 0.001 } });
+      res.end("data: [DONE]\n\n");
+    };
+
+    async function runNote(id: string, chunks: Delta[][], finish?: string) {
+      answerInOrder([answerWithDeltas(`gen-${id}-1`, chunks, finish), answerWith({ id: `gen-${id}-2`, model: "openai/gpt-x", provider: "OpenAI", text: ["Listo"], usage: { cost: 0.001 } })]);
+      const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: "ok" }));
+      const input = toolPrompt([noteSpec(execute)]);
+      const before = chatRequests.length;
+      const call = await startChat(input, { db, transport });
+      const result = await call.done;
+      return { result, inputs: execute.mock.calls.map(([args]) => args), requests: chatRequests.length - before, codes: (await events(input.clientId)).map((event) => event.code) };
+    }
+
+    it.each([
+      ["single quotes in one chunk", "quotes", [[{ index: 0, id: "call_m", name: "note", args: "{'subject':'Budget'}" }]]],
+      ["a trailing comma over several chunks", "comma", [[{ index: 0, id: "call_m", name: "note" }], [{ index: 0, args: '{"subject":' }], [{ index: 0, args: '"Budget",}' }]]],
+    ] satisfies [string, string, Delta[][]][])("refuses the call and lets the model try again: %s", async (_label, id, chunks) => {
+      const { result, inputs, requests, codes } = await runNote(`malformed-${id}`, chunks, "tool_calls");
+      expect(inputs).toEqual([]);
+      expect(codes).toEqual(["models.tool_call_rejected"]);
+      expect(requests).toBe(2);
+      expect(requestBody(-1)).toContain("JSON parsing failed");
+      expect(result).toMatchObject({ outcome: "completed", text: "Listo", finishReason: "stop" });
+    });
+
+    it.each([
+      ["no finish reason", "none", undefined],
+      ["the reason `error`", "error", "error"],
+    ])("runs nothing and ends as cut when the stream stops in the middle of the arguments with %s", async (_label, id, finish) => {
+      const chunks = [[{ index: 0, id: "call_m", name: "note", args: '{"subject":"Budget",' }], [{ index: 0, args: '"message":"I need 300 un' }]];
+      const { result, inputs, requests } = await runNote(`cut-${id}`, chunks, finish);
+      expect(inputs).toEqual([]);
+      expect(requests).toBe(1);
+      expect(result).toMatchObject({ outcome: "completed", finishReason: "error" });
+    });
+
+    it("runs nothing of a step the provider cut, not even a call whose arguments had arrived whole", async () => {
+      const chunks = [[{ index: 0, id: "call_a", name: "note", args: '{"subject":"A"}' }], [{ index: 1, id: "call_b", name: "note", args: '{"subject":"B' }]];
+      const { result, inputs, requests } = await runNote("cut-mixed", chunks);
+      expect(inputs).toEqual([]);
+      expect(requests).toBe(1);
+      expect(result).toMatchObject({ outcome: "completed", finishReason: "error" });
+    });
+
+    it.each([
+      ["with their own ids", "ids", (n: number) => `call_${n}`],
+      ["without ids", "noids", () => undefined],
+      ["with a repeated id", "sameid", () => "call_same"],
+    ])("refuses only the malformed ones of several calls in one step, %s", async (_label, id, callId) => {
+      const start = (index: number, args?: string) => ({ index, id: callId(index), name: "note", args });
+      const chunks = [
+        // The first is malformed and is only settled at the end, after the whole ones; the third and fourth have no arguments to give.
+        [start(0, '{"subject":')],
+        [start(1, '{"subject":"B"}'), start(2, "{}")],
+        [start(3)],
+        [start(4, '{"subject":')],
+        [{ index: 0, args: "'A'}" }, { index: 4, args: '"E"}' }],
+        [start(5, "{'subject':'F'}")],
+      ] as Delta[][];
+      const { result, inputs, codes } = await runNote(`several-${id}`, chunks, "tool_calls");
+      expect(inputs).toHaveLength(4);
+      expect(inputs).toEqual(expect.arrayContaining([{ subject: "B" }, { subject: "E" }, {}]));
+      expect(inputs.filter((args) => JSON.stringify(args) === "{}")).toHaveLength(2);
+      expect(codes).toEqual(["models.tool_call_rejected", "models.tool_call_rejected"]);
+      expect(result).toMatchObject({ outcome: "completed", text: "Listo" });
+    });
+  });
+
+  it.each([
+    ["alone", "bare", { type: "object" }],
+    ["closed", "closed", { type: "object", additionalProperties: false }],
+  ])("sends `properties` for a JSON Schema tool without parameters, and nothing else of its own: %s", async (_label, id, jsonSchema) => {
+    answerChat = answerWith({ id: `gen-noprops-${id}`, model: "openai/gpt-x", text: ["Hola"], usage: { cost: 0.001 } });
+    const call = await startChat(toolPrompt([{ name: "ping", description: "Ping", inputSchema: { jsonSchema }, execute: async () => ({ output: "ok" }) }]), { db, transport });
+    await call.done;
+    // Exact, so that an `additionalProperties` the server did not write would show.
+    expect(chatRequests.at(-1)?.body.tools).toEqual([{ type: "function", function: { name: "ping", description: "Ping", parameters: { ...jsonSchema, properties: {} } } }]);
+  });
+
   it("sends no tools when the input has none", async () => {
     answerChat = answerWith({ id: "gen-notools-1", model: "openai/gpt-x", text: ["Hola"], usage: { cost: 0.001 } });
     const call = await startChat(chatInput(), { db, transport });
