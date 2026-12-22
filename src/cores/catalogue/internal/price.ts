@@ -2,10 +2,10 @@
  * Number tokens as a shop writes them: "1.234,56", "1\u00a0234,5", "12,5", "1'250", "12". A plain space never groups
  * thousands: in «Pack 2 120,00 €» it separates two numbers, while a spreadsheet or a shop that groups with a space
  * writes a no-break one (U+00A0 or U+202F). A group of thousands has exactly three digits: "34.000000" is a decimal column
- * written out whole. An amount may lack its zero (".50") only at the start of the text or right after a currency sign:
- * elsewhere the separator ends an abbreviation («S/.12.50»).
+ * written out whole. An amount may lack its zero (".50") only at the start of the text or, with one or two digits,
+ * right after a currency sign: elsewhere the separator ends an abbreviation («S/.12.50», «$.1500»).
  */
-const NUMBER = /\d{1,3}(?:[.,\u00a0\u202f']\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?|(?<=(?:^|[€$£])\s*)[.,]\d+(?![.,]?\d)/gu;
+const NUMBER = /\d{1,3}(?:[.,\u00a0\u202f']\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?|(?:(?<=^\s*)[.,]\d+|(?<=[€$£]\s*)[.,]\d{1,2})(?![.,]?\d)/gu;
 const CURRENCY = /€|\$|£|\b(?:eur|euros?|usd|gbp)\b/iu;
 const GROUPING = /[\u00a0\u202f']/gu;
 

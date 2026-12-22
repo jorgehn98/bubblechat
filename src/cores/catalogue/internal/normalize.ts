@@ -30,8 +30,8 @@ const NUMBER = /^\d+(?:[.,]\d+)?$/u;
 /** The units a catalogue measures or counts in, folded, that may be written apart from their number. */
 const UNITS = new Set(
   (
-    "w kw wh kwh v kv va kva a ma ah mah hz khz mhz ghz k lm lux cd db nm um mm cm dm m km in ft yd mg g gr kg t oz lb lbs " +
-    "ml cl dl l lt cc gal kb mb gb tb mbps gbps px mp fps dpi rpm ms min h bar psi pa kpa mpa n hp cv btu ud uds und pcs pc"
+    "w kw wh kwh v kv vac vdc va kva ma ah mah ohm hz khz mhz ghz k lm lux cd db nm um mm cm dm m mts km pulg ft yd mg g gr kg t oz lb lbs " +
+    "ml cl dl l lt cc gal kb mb gb tb mbps gbps px mp fps dpi rpm ms min h bar psi pa kpa mpa n hp cv btu ud uds und pz pza pzas pcs pc"
   ).split(" "),
 );
 const GLUED_QUANTITY = /^(\d+(?:[.,]\d+)?)(\p{L}{1,4})$/u;

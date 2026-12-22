@@ -40,7 +40,9 @@ describe("parsePrice", () => {
     expect(parsePrice(".50")).toBe(0.5);
     expect(parsePrice(",500 €")).toBe(0.5);
     expect(parsePrice("$.99")).toBe(0.99);
-    // Elsewhere the separator is the end of an abbreviation.
+    // Elsewhere, or before more digits than cents have, the separator is the end of an abbreviation.
+    expect(parsePrice("$.1500")).toBe(1500);
+    expect(parsePrice("$.500")).toBe(500);
     expect(parsePrice("S/.12.50")).toBe(12.5);
     expect(parsePrice("PVP.12,50")).toBe(12.5);
   });
