@@ -20,10 +20,12 @@ describe("markdownText", () => {
     expect(markdownText("- solo uno")).toBe("solo uno");
   });
 
-  it("keeps the number of an item that does not follow from its place in the list", () => {
+  it("keeps the numbers of a list that are not just 1, 2, 3", () => {
     expect(markdownText("31. Dezember 2026: geschlossen")).toBe("31. Dezember 2026: geschlossen");
     expect(markdownText("Zu:\n24. Dezember\n31. Dezember")).toBe("Zu: 24. Dezember; 31. Dezember");
-    expect(markdownText("1. Abre\n   - pulsa A\n2. Reinicia\n3. ")).toBe("Abre; pulsa A; 2. Reinicia");
+    expect(markdownText("24. Dezember: zu\n25. Dezember: zu\n26. Dezember: offen")).toBe("24. Dezember: zu; 25. Dezember: zu; 26. Dezember: offen");
+    expect(markdownText("1. Januar: zu\n6. Januar: zu\n7. Januar: offen")).toBe("1. Januar: zu; 6. Januar: zu; 7. Januar: offen");
+    expect(markdownText("1. Abre\n   - pulsa A\n2. Reinicia\n3. Fin\n4. ")).toBe("Abre; pulsa A; 2. Reinicia; 3. Fin");
     expect(markdownText("- a\n\n7. ")).toBe("a");
   });
 

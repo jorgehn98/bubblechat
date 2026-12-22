@@ -4,11 +4,23 @@ import { renderMarkdown, unescapeHtml } from "./render";
 // so this tag cannot come from the text.
 const ITEM_END = "<item-end>";
 
+// The items of a rendered <ol> with their numbers as text, when they are not just 1, 2, 3…: the list starts at another
+// number or one of its items sets its own. An empty item is dropped, but counts. The renderer never nests an <ol>.
+function numberItems(list: string, start: string | undefined, items: string): string {
+  if (!start && !items.includes("<li value=")) return list;
+  let number = Number(start ?? 1);
+  return items.replace(/<li(?: value="(\d+)")?>( ?<\/li>)?/g, (_, value: string | undefined, empty: string | undefined) => {
+    if (value) number = Number(value);
+    const shown = number++;
+    return empty ? "" : `${shown}. `;
+  });
+}
+
 /**
  * What a reader sees of a Markdown text once rendered, as one line of plain text: markers
  * and tags removed, links reduced to their text, paragraphs joined by a space, the cells of a table row by " · " and the items of a
  * list or the rows of a table by "; " (a space when the item already ends in punctuation), so the items do not run into
- * one another. An item keeps its number only when its place in the list does not give it ("31. Dezember"). For excerpts. Tags are stripped from renderMarkdown's own output, where every "<" of
+ * one another. A list keeps its numbers unless they are just 1, 2, 3… For excerpts. Tags are stripped from renderMarkdown's own output, where every "<" of
  * the input is already escaped, and only then is the text unescaped: the result must be rendered as
  * text, never as HTML.
  */
@@ -17,9 +29,8 @@ export function markdownText(text: string): string {
   // quadratic on a long one (this runs on stored model output).
   const stripped = renderMarkdown(text)
     .replace(/\s+/g, " ")
-    .replace(/<ol start="(\d+)"><li>/g, '<li value="$1">')
-    .replace(/<li(?: value="\d+")?> ?<\/li>/g, "")
-    .replace(/<li value="(\d+)">/g, "$1. ")
+    .replace(/<ol(?: start="(\d+)")?>(.*?)<\/ol>/g, numberItems)
+    .replace(/<li> ?<\/li>/g, "")
     .replace(/<\/(?:li|tr)>/g, ITEM_END)
     .replace(/<\/t[hd]>(?=<t[hd][ >])/g, " · ")
     .replace(/<div class="md-table">/g, " ")
