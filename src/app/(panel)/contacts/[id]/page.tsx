@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getAppearance } from "@/cores/appearances";
+import { conversationClient } from "@/cores/conversations";
 import { contactRetention, getLead } from "@/cores/leads";
 import { dictionary } from "@/platform/i18n";
 import { ContactDetailTemplate } from "@/ui/templates/leads/ContactDetailTemplate";
@@ -36,10 +37,12 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const admin = scope.kind === "admin";
   const lead = await readLead(scope, id);
   if (lead === null) notFound();
-  const [appearance, forms, retention, locale] = await Promise.all([
+  const [appearance, forms, retention, conversationOwner, locale] = await Promise.all([
     getAppearance(scope, lead.appearanceId),
     fieldsOf(scope, [lead.botId]),
     contactRetention(scope, lead.botId),
+    // Null once the conversation was deleted or purged, which the contact outlives (LED-D2): its link would be a 404.
+    conversationClient(scope, lead.conversationId),
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -58,7 +61,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         appearance={{ name: appearance?.name ?? m.conversations.unknownAppearance, coat: appearance?.accent ?? "" }}
         language={languageName(locale, lead.language)}
         fields={detailFields(forms.get(lead.botId) ?? [], lead.data, locale)}
-        conversationHref={`/conversations/${lead.conversationId}`}
+        conversationHref={conversationOwner === null ? undefined : `/conversations/${lead.conversationId}`}
         scope={scope.kind}
         delivery={deliveryDetails(scope.kind, lead, locale)}
         formHref={admin ? `/bots/${lead.botId}/contact-form` : undefined}

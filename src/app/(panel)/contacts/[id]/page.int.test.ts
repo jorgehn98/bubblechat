@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import type * as access from "@/cores/access";
 import type { ScopeResult } from "@/cores/access";
+import { deleteConversation } from "@/cores/conversations";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { dictionary } from "@/platform/i18n";
 
@@ -68,6 +69,17 @@ describe.each(["admin", "client"] as const)("/contacts/[id] for the %s", (role) 
 
   it("shows when the contact will be deleted", async () => {
     expect(await render(await open())).toContain("15 de julio de 2026");
+  });
+
+  it("links to the conversation only while it exists: the contact outlives it", async () => {
+    const seeded = await seedContact();
+    current = signedIn(role === "admin" ? admin : seeded.client);
+    const href = `href="/conversations/${seeded.conversationId}"`;
+    expect(await render(seeded.leadId)).toContain(href);
+    await deleteConversation(admin, seeded.conversationId);
+    const html = await render(seeded.leadId);
+    expect(html).toContain("ana@<wbr/>example.test");
+    expect(html).not.toContain(href);
   });
 
   it("offers to resend a failed delivery only", async () => {

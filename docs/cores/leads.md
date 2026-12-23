@@ -8,7 +8,7 @@ Nivel 5, prefijo `led_`. Importa `conversations` (`holdConversation`, LED-D19), 
 
 ## LED-D2. Sin clave foránea hacia conversaciones ni apariencias
 
-Los leads tienen su propia retención (24 meses por defecto, frente a 12 de las conversaciones) y deben sobrevivir a que se borre o se purgue la conversación de la que salieron. `conversation_id` y `appearance_id` son uuid sin clave foránea, como `mdl_calls.bot_id` en BOT-D1 pero por la razón contraria: allí el núcleo es inferior, aquí es superior y aun así el dato no debe depender del otro. Un test borra la conversación y comprueba que el lead sigue. `conversation_id` es único, no una referencia: es la identidad del lead.
+Los leads tienen su propia retención (24 meses por defecto, frente a 12 de las conversaciones) y deben sobrevivir a que se borre o se purgue la conversación de la que salieron. `conversation_id` y `appearance_id` son uuid sin clave foránea, como `mdl_calls.bot_id` en BOT-D1 pero por la razón contraria: allí el núcleo es inferior, aquí es superior y aun así el dato no debe depender del otro. Un test borra la conversación y comprueba que el lead sigue. La ficha del contacto pregunta a `conversations.conversationClient` y solo enlaza a la conversación mientras existe. `conversation_id` es único, no una referencia: es la identidad del lead.
 
 ## LED-D3. Formulario: límites y email fijo
 
@@ -104,7 +104,7 @@ El trabajo se encola después de confirmar el lead, para que lo encuentre. Si la
 
 `formLabels(scope, botId)` devuelve `[{ key, labels }]` del formulario de un bot, **esté activado o no**, para el admin y para el cliente dueño del bot. Nada más del formulario viaja: ni tipo, ni obligatorio, ni webhook. Un bot que el ámbito no ve, uno desconocido y un id mal formado dan `null` (se comprueba con `ownerOf` contra el `Scope`, y está registrado en el guardián 5 como lectura por id); un bot sin formulario aún da el campo `email` por defecto. Existe porque `formFields` es el canal del agente, devuelve `null` con el formulario desactivado y no tiene ámbito: con él, un cliente veía las claves en bruto en cuanto el admin desactivaba el formulario aunque conservara leads. El editor del formulario sigue leyendo `getForm`.
 
-**Por lote.** `formLabelsOfBots(scope, botIds)` (hasta 200) es lo que usan la lista y el detalle de contactos, en dos consultas sea cual sea el número de bots: devuelve `{ [botId]: [{ key, labels }] }`, con `type` además para el admin (el de `getForm`). Un bot que el ámbito no ve, uno desconocido y un id mal formado no aparecen. Guardián 5: registrada en `scopedLookups`.
+**Por lote.** `formLabelsOfBots(scope, botIds)` (hasta 200) es lo que usan la lista y el detalle de contactos, en dos consultas sea cual sea el número de bots: devuelve `{ [botId]: [{ key, labels, long? }] }`, igual para los dos roles. `long: true` marca los campos de texto largo, que la lista no pone como columna; el tipo no viaja a ninguno (hasta el 2026-12-23 lo recibía solo el admin, y la lista del cliente, sin él, gastaba una de sus dos columnas en un texto largo). Un bot que el ámbito no ve, uno desconocido y un id mal formado no aparecen. Guardián 5: registrada en `scopedLookups`.
 
 `contactRetention(scope, botId)` es la lectura hermana para el plazo: devuelve los meses (24 si el bot no tiene formulario) al admin y al cliente dueño del bot, y `null` en los mismos tres casos. La ficha del contacto la usa para decir a los dos roles a partir de qué fecha se borra, sin darle al cliente nada más del formulario.
 
