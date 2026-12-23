@@ -471,7 +471,11 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   async function rate(id: number, value: FeedbackValue): Promise<void> {
     const token = tokenRef.current;
     const current = itemsRef.current.find((item) => item.id === id);
-    if (!token || current?.kind !== "assistant" || !current.ref || current.feedbackSaving || current.feedbackError === "unavailable" || feedbackPendingRef.current.has(id)) return;
+    if (current?.kind !== "assistant" || !current.ref || current.feedbackSaving || current.feedbackError === "unavailable" || feedbackPendingRef.current.has(id)) return;
+    if (token === null) {
+      patch(id, (item) => (item.kind === "assistant" ? { ...item, feedbackError: "unavailable" } : item));
+      return announce(t.feedbackUnavailable);
+    }
     const ref = current.ref;
     const previous = current.feedback ?? null;
     const next = previous === value ? null : value;
@@ -585,11 +589,26 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     }
   }
 
-  /** Applies a new public config to the store before any language choice, reconciling the opt-in state. */
+  /** Changes how long `token` lives: its new expiry, null when it has ended (401 or a past expiry), undefined when the request failed. */
+  async function setLifetime(token: string, on: boolean): Promise<string | null | undefined> {
+    try {
+      const { expiresAt } = await api.persistence(token, { remember: on });
+      return Date.parse(expiresAt) > Date.now() ? expiresAt : null;
+    } catch (error) {
+      return isUnauthorized(error) ? null : undefined;
+    }
+  }
+
+  /**
+   * Applies a new public config to the store before any language choice, reconciling the opt-in state. When it turns
+   * the option off, the token that was remembered goes back to its 24 hours. If that ends this conversation, only its
+   * token goes: the next message opens another.
+   */
   function applyConfig(persistence?: { days: number }): void {
-    store.configure(persistence);
+    const forgotten = store.configure(persistence);
     setCanRemember(store.canPersist());
     setRemembered(store.isRemembered(tokenRef.current ?? undefined));
+    if (forgotten !== undefined) void setLifetime(forgotten, false).then((expiresAt) => expiresAt === null && retire(forgotten));
   }
 
   /** The visitor picked a language: only this conversation's stored entry gets it. */
@@ -606,7 +625,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   async function remember(on: boolean): Promise<void> {
     if (rememberingRef.current) return;
     const token = tokenRef.current;
-    if (token === null) return;
+    if (token === null) return announce(t.rememberFailed);
     rememberingRef.current = true;
     setRemembering(true);
     const epoch = epochRef.current;
@@ -617,55 +636,28 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       setRemembered(false);
     }
     try {
-      let expiresAt: string;
-      try {
-        ({ expiresAt } = await api.persistence(token, { remember: on }));
-      } catch (error) {
-        if (epochRef.current !== epoch) return;
-        if (isUnauthorized(error)) {
-          if (tokenRef.current === token) {
-            const renewed = await renewSession(token);
-            if (renewed.ok) announce(on ? t.rememberFailed : t.forgotten);
-          }
-          return;
-        }
-        if (on) {
-          announce(t.rememberFailed);
-          return;
-        }
-        store.remember(false, token);
-        setRemembered(false);
-        announce(t.forgotten);
-        return;
-      }
+      let expiresAt = await setLifetime(token, on);
+      let shortened = !on;
       // By token: taking the widget away does not undo what the visitor asked for this conversation.
+      if (on && expiresAt && tokenRef.current === token) {
+        if (store.remember(true, token, expiresAt)) {
+          setRemembered(true);
+          return announce(t.remembered);
+        }
+        // localStorage could not take it: undo the server extension so no long-lived token remains.
+        expiresAt = await setLifetime(token, false);
+        shortened = true;
+      }
       if (tokenRef.current !== token) return;
-      const parsedExpiry = Date.parse(expiresAt);
-      if (!Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
-        if (tokenRef.current === token) {
-          const renewed = await renewSession(token);
-          if (renewed.ok) announce(on ? t.rememberFailed : t.forgotten);
-        }
+      const outcome = on ? t.rememberFailed : t.forgotten;
+      if (expiresAt === null) {
+        // Taken away by the page: the token goes, and no session is opened for nobody.
+        if (epochRef.current !== epoch) return retire(token);
+        if ((await renewSession(token)).ok) announce(outcome);
         return;
       }
-      if (on) {
-        if (!store.remember(true, token, expiresAt)) {
-          // localStorage could not take it: undo the server extension so no long-lived token remains.
-          try {
-            await api.persistence(token, { remember: false });
-          } catch {
-            // The token keeps its 24-hour default or the extension, but is not stored in the browser.
-          }
-          if (epochRef.current === epoch) announce(t.rememberFailed);
-          return;
-        }
-        setRemembered(true);
-        announce(t.remembered);
-        return;
-      }
-      store.remember(false, token, expiresAt);
-      setRemembered(false);
-      announce(t.forgotten);
+      if (shortened) store.remember(false, token, expiresAt);
+      announce(outcome);
     } finally {
       rememberingRef.current = false;
       setRemembering(false);

@@ -25,8 +25,8 @@ function findScript(doc: Document): HTMLScriptElement | null {
 }
 
 /**
- * Mounts the widget once per page. Before the visitor opens it, the only work is
- * reading the public config: no session is created and nothing is stored.
+ * Mounts the widget once per page. Before the visitor opens it, the only work is reading the public config (and
+ * giving up a remembered session when it no longer allows them): no session is created and nothing is stored.
  */
 export function start(doc: Document = document): void {
   const script = findScript(doc);
@@ -80,7 +80,9 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   // The page took the widget away while the config loaded: nothing to mount.
   if (unmounted || !host.isConnected) return;
   // The config decides whether localStorage is allowed at all; a stale entry is retired here when it is not.
-  store.configure(config.conversationPersistence);
+  const forgotten = store.configure(config.conversationPersistence);
+  // Back to its 24 hours; nothing here waits for the answer or uses that token again.
+  if (forgotten !== undefined) api.persistence(forgotten, { remember: false }).catch(() => {});
   if (picked && config.language === picked) store.choose(picked);
 
   // Only the copy that mounts gets here, so the page gets one set of methods and one `ready` per mount.
