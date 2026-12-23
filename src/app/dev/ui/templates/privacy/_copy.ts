@@ -21,8 +21,8 @@ export const copy: Record<
     },
     // The report's dates and lists are formatted by the screen in the panel's language.
     report: {
-      delivered: "8 dic 2026, 10:51 y 7 dic 2026, 18:12",
-      possible: "7 dic 2026, 18:40",
+      delivered: "8 dic 2026, 10:51 UTC y 7 dic 2026, 18:12 UTC",
+      possible: "7 dic 2026, 18:40 UTC",
       external: "stock (2) y crm (1)",
     },
   },
@@ -37,8 +37,8 @@ export const copy: Record<
       report: "Erasure report",
     },
     report: {
-      delivered: "Dec 8, 2026, 10:51 AM and Dec 7, 2026, 6:12 PM",
-      possible: "Dec 7, 2026, 6:40 PM",
+      delivered: "Dec 8, 2026, 10:51 AM UTC and Dec 7, 2026, 6:12 PM UTC",
+      possible: "Dec 7, 2026, 6:40 PM UTC",
       external: "stock (2) and crm (1)",
     },
   },

@@ -27,16 +27,16 @@ export const conversation = {
  */
 export const modelCalls: Record<Lang, TranscriptCall[]> = {
   es: [
-    { id: "0", time: "9 dic 2026, 9:15", purpose: "Respuesta", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "1.904 / 212", cost: "0,0121 US$", outcome: { label: "Completa", tone: "ok" } },
-    { id: "1", time: "9 dic 2026, 9:15", purpose: "Embeddings", model: "qwen/qwen3-embedding-8b", provider: "Wafer", tokens: "38 / 0", cost: "0,000002 US$", outcome: { label: "Completa", tone: "ok" } },
-    { id: "2", time: "9 dic 2026, 9:16", purpose: "Respuesta", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "2.870 / 406", cost: "0,0247 US$", outcome: { label: "Completa", tone: "ok" } },
-    { id: "3", time: "9 dic 2026, 9:17", purpose: "Respuesta", model: "anthropic/claude-haiku-5-5", provider: null, tokens: "0 / 0", cost: "Pendiente", outcome: { label: "Fallida", tone: "danger" } },
+    { id: "0", time: "9 dic 2026, 9:15 UTC", purpose: "Respuesta", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "1.904 / 212", cost: "0,0121 US$", outcome: { label: "Completa", tone: "ok" } },
+    { id: "1", time: "9 dic 2026, 9:15 UTC", purpose: "Embeddings", model: "qwen/qwen3-embedding-8b", provider: "Wafer", tokens: "38 / 0", cost: "0,000002 US$", outcome: { label: "Completa", tone: "ok" } },
+    { id: "2", time: "9 dic 2026, 9:16 UTC", purpose: "Respuesta", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "2.870 / 406", cost: "0,0247 US$", outcome: { label: "Completa", tone: "ok" } },
+    { id: "3", time: "9 dic 2026, 9:17 UTC", purpose: "Respuesta", model: "anthropic/claude-haiku-5-5", provider: null, tokens: "0 / 0", cost: "Pendiente", outcome: { label: "Fallida", tone: "danger" } },
   ],
   en: [
-    { id: "0", time: "Dec 9, 2026, 9:15 AM", purpose: "Answer", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "1,904 / 212", cost: "$0.0121", outcome: { label: "Complete", tone: "ok" } },
-    { id: "1", time: "Dec 9, 2026, 9:15 AM", purpose: "Embeddings", model: "qwen/qwen3-embedding-8b", provider: "Wafer", tokens: "38 / 0", cost: "$0.000002", outcome: { label: "Complete", tone: "ok" } },
-    { id: "2", time: "Dec 9, 2026, 9:16 AM", purpose: "Answer", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "2,870 / 406", cost: "$0.0247", outcome: { label: "Complete", tone: "ok" } },
-    { id: "3", time: "Dec 9, 2026, 9:17 AM", purpose: "Answer", model: "anthropic/claude-haiku-5-5", provider: null, tokens: "0 / 0", cost: "Pending", outcome: { label: "Failed", tone: "danger" } },
+    { id: "0", time: "Dec 9, 2026, 9:15 AM UTC", purpose: "Answer", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "1,904 / 212", cost: "$0.0121", outcome: { label: "Complete", tone: "ok" } },
+    { id: "1", time: "Dec 9, 2026, 9:15 AM UTC", purpose: "Embeddings", model: "qwen/qwen3-embedding-8b", provider: "Wafer", tokens: "38 / 0", cost: "$0.000002", outcome: { label: "Complete", tone: "ok" } },
+    { id: "2", time: "Dec 9, 2026, 9:16 AM UTC", purpose: "Answer", model: "anthropic/claude-haiku-5-5", provider: "Anthropic", tokens: "2,870 / 406", cost: "$0.0247", outcome: { label: "Complete", tone: "ok" } },
+    { id: "3", time: "Dec 9, 2026, 9:17 AM UTC", purpose: "Answer", model: "anthropic/claude-haiku-5-5", provider: null, tokens: "0 / 0", cost: "Pending", outcome: { label: "Failed", tone: "danger" } },
   ],
 };
 
