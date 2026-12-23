@@ -8,7 +8,7 @@ import { record as recordEvent } from "@/platform/events";
 import { notSent, previewOf } from "./internal/call";
 import { breaker } from "./internal/breaker";
 import { mcpKey, type TestMcpToolResult, type ToolCallContext, type ToolCallResult, type ToolDefinition } from "./internal/contract";
-import { TOOL_LIMITS, SLOW_CALL_MS } from "./internal/limits";
+import { NO_TIMEOUT_MS, TOOL_LIMITS, SLOW_CALL_MS } from "./internal/limits";
 import { CALL_RESPONSE_BYTES, classifyMcpError, prepareTarget, readCallResult, withMcpClient, type McpTarget } from "./internal/mcp-client";
 import { logServerIds, quietly, validContext } from "./internal/store";
 import { loadServer, mcpSubject } from "./mcp-servers";
@@ -58,13 +58,15 @@ function validInput(input: unknown, schema: Record<string, unknown>): input is R
 async function invoke(target: McpTarget, remoteName: string, input: Record<string, unknown>, caller?: AbortSignal): Promise<McpOutcome> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
-  const deadline = AbortSignal.timeout(target.endpoint.timeoutMs);
-  const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
+  const { timeoutMs } = target.endpoint;
+  // No limit, no timer: `AbortSignal.any` keeps a timeout signal in memory until it fires, which here is weeks away.
+  const deadline = timeoutMs < NO_TIMEOUT_MS ? AbortSignal.timeout(timeoutMs) : undefined;
+  const signal = caller && deadline ? AbortSignal.any([caller, deadline]) : (caller ?? deadline);
   let delivered = false;
   const onCallAnswered = () => (delivered = true);
   try {
-    return await withMcpClient(target, { maxResponseBytes: CALL_RESPONSE_BYTES, signal, onCallAnswered }, async (client) => {
-      const result = await client.callTool({ name: remoteName, arguments: input, options: { signal, timeout: target.endpoint.timeoutMs } });
+    return await withMcpClient(target, { maxResponseBytes: CALL_RESPONSE_BYTES, ...(signal && { signal }), onCallAnswered }, async (client) => {
+      const result = await client.callTool({ name: remoteName, arguments: input, options: { ...(signal && { signal }), timeout: timeoutMs } });
       return { ok: true as const, ...readCallResult(result), durationMs: elapsed() };
     });
   } catch (error) {

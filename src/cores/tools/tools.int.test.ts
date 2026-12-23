@@ -478,7 +478,7 @@ describe("tools: callTool", () => {
     expect(received).toHaveLength(1);
     const [req] = received;
     expect(req).toMatchObject({ method: "POST", url: "/hook" });
-    expect(req?.headers).toMatchObject({ "content-type": "application/json", "idempotency-key": "turn-1:call-9", authorization: "Bearer abc", "x-env": "prod" });
+    expect(req?.headers).toMatchObject({ "content-type": "application/json", "idempotency-key": expect.stringMatching(/^turn-1:./), authorization: "Bearer abc", "x-env": "prod" });
     // A visitor's call is not a test, whatever a stored row says.
     expect(req?.headers["x-bubblechat-test"]).toBeUndefined();
     expect(JSON.parse(req?.body ?? "")).toEqual({
@@ -488,6 +488,18 @@ describe("tools: callTool", () => {
       bot: seeded.botId,
       brand: ctx.appearanceId,
     });
+  });
+
+  it("gives each call its own Idempotency-Key, also when the provider repeats the call id within a turn", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const id = await create(seeded);
+    const ctx = context({ turnId: "turn-1", toolCallId: "tool_0_book" });
+    for (const stock_ref of ["AB-1", "AB-2"]) await callTool({ botId: seeded.botId, key: `http:${id}`, input: { stock_ref }, context: ctx });
+    const keys = received.map((req) => String(req.headers["idempotency-key"]));
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
+    for (const key of keys) expect(key).toMatch(/^turn-1:[0-9a-f-]{36}$/);
   });
 
   it("marks the calls of a «Try» conversation: the test context field is true and X-BubbleChat-Test is 1; elsewhere the field is false (#11)", async () => {
@@ -526,7 +538,7 @@ describe("tools: callTool", () => {
     expect(req?.method).toBe("GET");
     expect(req?.body).toBe("");
     expect(req?.headers["content-type"]).toBeUndefined();
-    expect(req?.headers["idempotency-key"]).toMatch(/:call_1$/);
+    expect(req?.headers["idempotency-key"]).toBeTruthy();
     const query = new URL(req?.url ?? "", "http://x").searchParams;
     expect([...query.entries()]).toEqual([["key", "1"], ["stock_ref", "AB 1&x"], ["lang", "es"], ["qty", "3"], ["urgent", "true"]]);
   });

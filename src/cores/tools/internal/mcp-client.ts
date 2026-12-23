@@ -95,7 +95,35 @@ export async function prepareTarget(endpoint: McpEndpoint): Promise<{ ok: true; 
   }
 }
 
-const isToolCall = (body: unknown) => typeof body === "string" && (JSON.parse(body) as { method?: unknown }).method === "tools/call";
+/** The JSON-RPC message of a POST: a request has an id, a notification has none. */
+const sentMessage = (body: unknown): { id?: unknown; method?: unknown } => (typeof body === "string" ? (JSON.parse(body) as object) : {});
+
+/** Whether a JSON body, one message or several, holds the response to the request `id`, which the SDK compares as a number. */
+function answers(data: unknown, id: unknown): boolean {
+  return (Array.isArray(data) ? data : [data]).some(
+    (message: unknown) => typeof message === "object" && message !== null && ("result" in message || "error" in message) && "id" in message && message.id !== null && Number(message.id) === Number(id),
+  );
+}
+
+const UNANSWERED = "The server's answer holds no response to the request";
+
+/**
+ * Refuses a 2xx that holds no response to the request it answers: a 202, or JSON without a message of that id. Nothing
+ * else is coming (there is no stream from the server), and the SDK would wait for it until the deadline, which a call
+ * without a limit does not have. A stream of events that ends without it, the SDK already refuses.
+ */
+async function refuseUnanswered(response: Response, id: unknown): Promise<void> {
+  if (response.status === 202) throw new MCPClientError({ message: UNANSWERED });
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return;
+  let data: unknown;
+  try {
+    data = await response.clone().json();
+  } catch {
+    // Not JSON: the SDK refuses it.
+    return;
+  }
+  if (!answers(data, id)) throw new MCPClientError({ message: UNANSWERED });
+}
 
 /**
  * The fetch of the client: `outboundFetch`, with the DELETE that ends a legacy session bound by the close grace.
@@ -106,7 +134,9 @@ function clientFetch(target: McpTarget, maxResponseBytes: number, onCallAnswered
   return async (input, init) => {
     if ((init?.method ?? "GET").toUpperCase() !== "DELETE") {
       const response = await inner(input, init);
-      if (onCallAnswered && isToolCall(init?.body)) onCallAnswered();
+      const { id, method } = sentMessage(init?.body);
+      if (method === "tools/call") onCallAnswered?.();
+      if (id !== undefined) await refuseUnanswered(response, id);
       return response;
     }
     const grace = AbortSignal.timeout(CLOSE_GRACE_MS);

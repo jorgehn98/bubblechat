@@ -50,6 +50,8 @@ export interface FakeOptions {
   httpStatus?: Record<string, number>;
   /** Modern mode only: a `tools/call` without `requestState` answers `input_required`, so the client sends it again. */
   askAgain?: boolean;
+  /** What a `tools/call` gets instead of its answer: a 202, or a 200 whose JSON holds no response to that request. */
+  unanswered?: "accepted" | "empty" | "error without id" | "notification";
 }
 
 export const SESSION = "session-1";
@@ -151,6 +153,10 @@ export async function startFake(options: FakeOptions) {
       const end = options.pageSize === undefined ? all.length : start + options.pageSize;
       result = { tools: all.slice(start, end), ...(end < all.length && { nextCursor: String(end) }) };
     } else if (message.method === "tools/call") {
+      if (options.unanswered === "accepted") return void res.writeHead(202).end();
+      if (options.unanswered === "empty") return json(res, 200, []);
+      if (options.unanswered === "error without id") return json(res, 200, { jsonrpc: "2.0", error: { code: -32000, message: "no" } });
+      if (options.unanswered === "notification") return json(res, 200, { jsonrpc: "2.0", method: "notifications/message", params: {} });
       if (options.askAgain && message.params?.["requestState"] === undefined) {
         return json(res, 200, { jsonrpc: "2.0", id: message.id, result: { resultType: "input_required", requestState: "round-2" } });
       }

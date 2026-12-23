@@ -241,6 +241,29 @@ describe("tools: how a failing call is named", () => {
     expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "mcp_protocol" });
   });
 
+  describe.each(scenarios)("a $name server whose answer holds no response to the call", ({ options }) => {
+    it.each(["accepted", "empty", "error without id", "notification"] as const)("ends in mcp_protocol, with no limit from the bot, and gives its slot back: %s", async (unanswered) => {
+      const made = await ready({ ...options, unanswered });
+      const { value } = await capturingLogs(async () => [await call(made, "echo", undefined, { mcpConcurrentCalls: 1 }), await call(made, "echo", undefined, { mcpConcurrentCalls: 1 })]);
+      expect(value).toEqual([{ ok: false, code: "mcp_protocol" }, { ok: false, code: "mcp_protocol" }]);
+      expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "mcp_protocol" });
+      expect((await eventsOf(made.seeded.clientId)).map((event) => event.data?.code)).toEqual(["mcp_protocol", "mcp_protocol"]);
+    });
+  });
+
+  it("starts no timer for a call without a limit: its signal would stay in memory until the timer ends", async () => {
+    const made = await ready();
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      expect(await call(made, "echo", undefined, { signal: new AbortController().signal })).toMatchObject({ ok: true });
+      expect(timeout).not.toHaveBeenCalled();
+      expect(await call({ ...made, timeoutMs: 5000 }, "echo")).toMatchObject({ ok: true });
+      expect(timeout.mock.calls).toEqual([[5000]]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("answers redirect_refused and blocked_address from outbound, and secret_unreadable without sending when a secret cannot be read", async () => {
     const redirected = await ready({ mode: "modern" });
     const moved = await useFake({ mode: "modern", redirect: true });
