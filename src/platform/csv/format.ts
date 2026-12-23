@@ -14,8 +14,9 @@ const NUMBER = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?$/;
 const NEEDS_QUOTES = /[",;\t\r\n]/;
 
 // A formula inside a value, right after a separator or a line break, quotes and spaces aside. Quotes in the middle of a
-// field protect nothing: a spreadsheet that expects the other separator starts a cell there. A plain number is left alone.
-const INNER_FORMULA = /([,;\t\r\n])(?=[" ]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])(?! *[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?(?:[,;\t\r\n]|$))/g;
+// field protect nothing: a spreadsheet that expects the other separator starts a cell there. A plain number is left alone
+// only up to a `;`, a line break or the end: a comma may be its decimal one, with the formula going on after it (`-1,5+A1`).
+const INNER_FORMULA = /([,;\t\r\n])(?=[" ]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])(?! *[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?(?:[;\r\n]|$))/g;
 
 export interface CsvOptions {
   delimiter: CsvDelimiter;

@@ -28,6 +28,8 @@ describe("toCsvRecords", () => {
     ['quoted;"=1+1";end', ",", ";"],
     ["spaced; =1+1;end", ",", ";"],
     ["double;;-1+1", ",", ";"],
+    ["decimal;-1,5+A1;end", ",", ";"],
+    ["trailing;+1,*A1;end", ",", ";"],
   ] as [string, CsvDelimiter, string][])("with neutralizeInner, %j holds no formula whatever separator splits it", (value, delimiter, other) => {
     const cells = splitBy(toCsvRecords([["x", value]], { delimiter, neutralizeInner: true }), other);
     expect(cells.filter((cell) => /^[" ]*[=+\-@＝＋－＠]/.test(cell))).toEqual([]);
@@ -36,7 +38,7 @@ describe("toCsvRecords", () => {
   it("with neutralizeInner, marks the inner formula with an apostrophe and leaves numbers and plain text alone", () => {
     expect(writeNeutralized("semi;=1+1;end")).toBe(`"semi;'=1+1;end"\r\n`);
     expect(writeNeutralized("=1;=2")).toBe(`"'=1;'=2"\r\n`);
-    expect(writeNeutralized("tel;+34600111222;-5")).toBe('"tel;+34600111222;-5"\r\n');
+    expect(writeNeutralized("tel;+34600111222;-1,5;-5")).toBe('"tel;+34600111222;-1,5;-5"\r\n');
     expect(writeNeutralized("a;b, c-d = e")).toBe('"a;b, c-d = e"\r\n');
   });
 
