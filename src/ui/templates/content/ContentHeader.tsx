@@ -45,7 +45,7 @@ export function ContentHeader({ back, title, status, subtitle, aside, bots, sect
         <Hidden values={bots.hidden} />
         <Field label={bots.label}>
           {(p) => (
-            <Select {...p} name={bots.name} defaultValue={bots.value}>
+            <Select {...p} key={bots.value} name={bots.name} defaultValue={bots.value} autoComplete="off">
               {bots.options.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}

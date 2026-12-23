@@ -37,8 +37,12 @@ type KnowledgeScreenProps = Omit<KnowledgeDocumentsTemplateProps, "add" | "agent
 /** Nothing to run: keeps the hook below unconditional for a page that has no agent switch. */
 const idle = async (state: AgentState): Promise<AgentState> => state;
 
+const unsent: AddTextState = {};
+
 export function KnowledgeScreen({ add, textAction, agent, models, ...template }: KnowledgeScreenProps) {
-  const [text, dispatchText] = useFormAction(textAction, {});
+  const [text, dispatchText] = useFormAction(textAction, unsent);
+  // The file's refusal comes in the URL, which a text add does not change: any answer to a text puts it behind.
+  const refusedFile = text === unsent ? add : undefined;
   const [saved, dispatchAgent] = useFormAction(agent?.action ?? idle, {});
   const [embedding, dispatchEmbedding] = useFormAction<EmbeddingState, FormData>(models?.embedding.action ?? idle, {});
   const [rerank, dispatchRerank] = useFormAction<RerankState, FormData>(models?.rerank.action ?? idle, {});
@@ -53,8 +57,8 @@ export function KnowledgeScreen({ add, textAction, agent, models, ...template }:
         upload: { url: add.uploadUrl },
         textAction: dispatchText,
         // A failed text add reopens the dialog with its own key and the fields as they were typed.
-        openKey: text.openKey ?? add.openKey,
-        error: text.error ?? add.error,
+        openKey: text.openKey ?? refusedFile?.openKey,
+        error: text.error ?? refusedFile?.error,
         initialMode: add.initialMode,
         // What was typed in a refused add wins over what the question started the form with.
         values: text.values ?? add.values,
