@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 
+import { ResultFocus } from "../../a11y/ResultFocus";
 import { parseHexColor } from "../../brand/accent";
 import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
@@ -285,6 +286,8 @@ function keepControlledFields(event: FormEvent<HTMLFormElement>, controlled: { c
   }
 }
 
+const withDomain = (domains: string[], domain: string) => (domains.includes(domain) ? domains : [...domains, domain]);
+
 /**
  * Appearance editor with a live preview. Holds the form state so the preview
  * follows every keystroke; posts the whole form to `action`.
@@ -312,11 +315,13 @@ export function AppearanceEditorTemplate({
   const [domainDraft, setDomainDraft] = useState("");
   // By language, the attempt whose button errors no longer apply: they go by place, and removing a button moves the rest.
   const [buttonRemoved, setButtonRemoved] = useState<Record<string, number>>({});
-  // The confirmation stays beside Save, always in view, so it goes with the first change: that one is not saved.
-  const [told, setTold] = useState({ notice, values });
-  if (told.notice !== notice) setTold({ notice, values });
+  // The confirmation stays beside Save, always in view, so it is only shown while the editor holds what was sent: it
+  // goes with the first change, also one made while the save was on its way.
+  const [posted, setPosted] = useState(initial);
+  const [told, setTold] = useState({ notice, values: posted });
+  if (told.notice !== notice) setTold({ notice, values: posted });
   const refusal = notice?.tone === "danger" ? notice.text : undefined;
-  const confirmation = notice?.tone === "success" && told.values === values ? notice.text : undefined;
+  const confirmation = notice?.tone === "success" && told.values === values && domainDraft === "" ? notice.text : undefined;
   const [previewCode, setPreviewCode] = useState(locales[0]?.code ?? "");
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewId = useId();
@@ -329,10 +334,14 @@ export function AppearanceEditorTemplate({
   // A domain typed and not added is saved too, as if it had been: the field would go on showing it.
   const submit: FormAction = (formData) => {
     const domain = domainDraft.trim().toLowerCase();
+    let sent = values;
     if (domain && !values.domains.includes(domain)) {
       formData.append("domains", domain);
-      set("domains", [...values.domains, domain]);
+      sent = { ...values, domains: withDomain(values.domains, domain) };
+      // What is edited while the save is on its way stays.
+      setValues((v) => (v === values ? sent : { ...v, domains: withDomain(v.domains, domain) }));
     }
+    setPosted(sent);
     setDomainDraft("");
     return action(formData);
   };
@@ -449,7 +458,7 @@ export function AppearanceEditorTemplate({
               </Field>
               <Domains
                 domains={values.domains}
-                onChange={(domains) => set("domains", domains)}
+                onChange={(change) => setValues((v) => ({ ...v, domains: change(v.domains) }))}
                 draft={domainDraft}
                 onDraftChange={setDomainDraft}
                 error={errors.domains}
@@ -754,7 +763,8 @@ function Domains({
   texts,
 }: {
   domains: string[];
-  onChange: (domains: string[]) => void;
+  /** Takes the change and not the list: the one on screen may be behind while a save is on its way. */
+  onChange: (change: (domains: string[]) => string[]) => void;
   /** What is typed in the new-domain field. */
   draft: string;
   onDraftChange: (draft: string) => void;
@@ -768,12 +778,12 @@ function Domains({
   // Focus the next domain's remove button, or the new-domain field after the last one.
   const remove = (domain: string) => {
     const next = domains[domains.indexOf(domain) + 1];
-    flushSync(() => onChange(domains.filter((d) => d !== domain)));
+    flushSync(() => onChange((current) => current.filter((d) => d !== domain)));
     (next === undefined ? draftRef.current : removeButtons.current.get(next))?.focus();
   };
   const add = () => {
     const domain = draft.trim().toLowerCase();
-    if (domain && !domains.includes(domain)) onChange([...domains, domain]);
+    if (domain && !domains.includes(domain)) onChange((current) => withDomain(current, domain));
     onDraftChange("");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -816,14 +826,17 @@ function Domains({
           ))}
         </ul>
       )}
-      <StatusSlot tone="warn">
-        {shared.length > 0 &&
-          shared.map(({ domain, suffix }) => (
-            <span key={domain} className={styles.warningLine}>
-              {fill(texts.domainShared, { domain, suffix })}
-            </span>
-          ))}
-      </StatusSlot>
+      {/* About the list, not the result of a save: the focus a save leaves without a place does not come here. */}
+      <ResultFocus result={undefined} own>
+        <StatusSlot tone="warn">
+          {shared.length > 0 &&
+            shared.map(({ domain, suffix }) => (
+              <span key={domain} className={styles.warningLine}>
+                {fill(texts.domainShared, { domain, suffix })}
+              </span>
+            ))}
+        </StatusSlot>
+      </ResultFocus>
       <Field label={texts.domainAdd} error={error}>
         {(f) => (
           <span className={styles.addRow}>

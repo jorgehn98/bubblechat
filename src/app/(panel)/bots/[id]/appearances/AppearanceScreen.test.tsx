@@ -375,3 +375,64 @@ describe("AppearanceScreen welcome button refused", () => {
     expect(value(0)?.getAttribute("aria-invalid")).toBe("true");
   });
 });
+
+describe("AppearanceScreen changes made around a save", () => {
+  let answer!: () => void;
+  const mount = (domains: string[], sharedSuffixes: string[] = []) =>
+    act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="around"
+          title="Faro"
+          canEditStyle
+          initial={{ ...appearance, domains }}
+          sharedSuffixes={sharedSuffixes}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => {
+            await new Promise<void>((resolve) => (answer = resolve));
+            return { notice: { tone: "success", text: "saved" } };
+          }}
+        />,
+      );
+    });
+  const finish = () => act(async () => answer());
+
+  it("confirms only what was sent: not what was edited meanwhile, nor a domain typed afterwards", async () => {
+    await mount(["shop.example"]);
+    const name = host.querySelector<HTMLInputElement>("input[name=name]")!;
+    await save({});
+    await typeIn(name, "Edited meanwhile");
+    await finish();
+    expect(name.value).toBe("Edited meanwhile");
+    expect(confirmations()).toEqual([]);
+
+    await typeIn(draft(), "second.example");
+    await save({});
+    await finish();
+    expect(listed()).toEqual(["shop.example", "second.example"]);
+    expect(confirmations()).toHaveLength(1);
+    await typeIn(draft(), "third.example");
+    expect(confirmations()).toEqual([]);
+  });
+
+  it("keeps in the list both the domain that was being saved and one added meanwhile", async () => {
+    await mount(["shop.example"]);
+    await typeIn(draft(), "second.example");
+    await save({});
+    await addDomain("third.example");
+    await finish();
+    expect(listed().toSorted()).toEqual(["second.example", "shop.example", "third.example"]);
+  });
+
+  it("leaves a lost focus on the confirmation, not on the warning about a shared domain above it", async () => {
+    await mount(["github.io"], ["github.io"]);
+    expect(warnings()).toHaveLength(1);
+    await save({});
+    await finish();
+    expect(document.activeElement?.textContent).toBe("saved");
+  });
+});
