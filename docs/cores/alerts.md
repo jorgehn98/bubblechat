@@ -37,7 +37,7 @@ El cuerpo es un objeto estricto (un campo desconocido es `input: invalid`). Un c
 | `title` | 1 a 200 caracteres |
 | `detail` | opcional, hasta 4.000 caracteres; vacío tras limpiar es «sin detalle» |
 | `url` | opcional, `http` o `https` con host y sin usuario ni contraseña (`invalid_url` si no), hasta 2.000 caracteres ya normalizada |
-| `at` | opcional, ISO 8601 con zona (`Z` o desfase); solo informativo |
+| `at` | opcional, ISO 8601 con zona (`Z` o desfase); solo informativo. Si su año en UTC no está entre 1970 y 2999 (la fecha vacía de .NET, por ejemplo), la alerta se guarda sin hora declarada: Postgres no admite algunas de esas fechas y perder la alerta sería peor |
 | `botId` | opcional, uuid de un bot del cliente de la clave |
 
 El texto se limpia antes de medirlo: se quitan los caracteres de control C0 y C1 (NUL incluido) salvo tabulador y salto de línea, y los controles bidireccionales (U+061C, U+200E, U+200F, U+202A a U+202E y U+2066 a U+2069), que harían que el panel mostrase un título en otro orden del que tiene; los demás caracteres de formato se quedan (el ZWJ une emoji). Después se recorta. Se limpia en vez de rechazar porque un mensaje de error con `\r\n` o un carácter raro no debe hacer que se pierda la alerta. La URL se guarda como la escribe el analizador de URL (`URL.href`: esquema y host en minúsculas, ruta normalizada, codificada), que es justo lo que se comprobó, y el límite de 2.000 caracteres se aplica a esa forma; una URL con usuario o contraseña es `invalid_url`, para que no se guarden credenciales en el panel. Un `botId` que no existe y uno de otro cliente dan el mismo `bot_not_found` (se comprueba con `bots.ownerOf`). Los límites están también como `CHECK` en la tabla, como defensa en profundidad.

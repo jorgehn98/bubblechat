@@ -52,14 +52,14 @@ async function noteEvent(event: Parameters<typeof recordEvent>[0]): Promise<void
   }
 }
 
-/** Ends a lead's delivery for good, unless a newer revision has taken over, and records why. */
-async function markFailed(lead: LeadRef, code: string, attempts: number): Promise<void> {
+/** Ends a lead's delivery for good, unless a newer revision has taken over, and records why. False if there was nothing to end. */
+export async function markFailed(lead: LeadRef, code: string, attempts: number): Promise<boolean> {
   const failed = await getDb()
     .update(ledLeads)
     .set({ delivery: "failed", lastErrorCode: code })
     .where(and(eq(ledLeads.id, lead.id), eq(ledLeads.revision, lead.revision), eq(ledLeads.delivery, "pending")))
     .returning({ id: ledLeads.id });
-  if (failed.length === 0) return;
+  if (failed.length === 0) return false;
   await noteEvent({
     level: "error",
     code: "leads.delivery_failed",
@@ -68,6 +68,7 @@ async function markFailed(lead: LeadRef, code: string, attempts: number): Promis
     subjectId: lead.id,
     data: { botId: lead.botId, code, attempts },
   });
+  return true;
 }
 
 /**
@@ -75,14 +76,19 @@ async function markFailed(lead: LeadRef, code: string, attempts: number): Promis
  * undo the lead: it ends `failed` with `enqueue_failed` instead of staying `pending` forever.
  * A null answer means a job for this lead is already queued or waiting to retry, and it will send
  * the current revision, so nothing else is needed. False only when the queue failed.
+ * `spent` is the attempts this revision already made, which its new job does not get again (LED-D24).
  */
-export async function queueDelivery(lead: LeadRef): Promise<boolean> {
+export async function queueDelivery(lead: LeadRef, spent = 0): Promise<boolean> {
   try {
-    await sendJob(deliverLeadJob.name, { leadId: lead.id }, { singletonKey: lead.id, startAfterSeconds: DELIVERY_DELAY_SECONDS });
+    await sendJob(deliverLeadJob.name, { leadId: lead.id }, {
+      singletonKey: lead.id,
+      startAfterSeconds: DELIVERY_DELAY_SECONDS,
+      retryLimit: deliverLeadJob.options.retryLimit - spent,
+    });
     return true;
   } catch (error) {
     console.error(`Lead ${lead.id} could not be queued for delivery: ${safeErrorCode(error)}`);
-    await markFailed(lead, "enqueue_failed", 0);
+    await markFailed(lead, "enqueue_failed", spent);
     return false;
   }
 }
@@ -150,7 +156,7 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
     .from(ledForms)
     .where(eq(ledForms.botId, lead.botId));
   // The admin turned the webhook off or cleared it after the lead was queued: nothing is sent.
-  if (!form?.enabled || !form.url) return markFailed(lead, "webhook_disabled", lead.attempts);
+  if (!form?.enabled || !form.url) return void (await markFailed(lead, "webhook_disabled", lead.attempts));
 
   const [name, brand, hosts] = await Promise.all([
     botName(lead.botId),

@@ -64,6 +64,18 @@ describe("ContactsList", () => {
     expect(html).not.toContain(">phone<");
   });
 
+  it("lists contacts that lack a field named like a property every object has", async () => {
+    const seeded = await seedClient("ana@example.test");
+    await getDb().execute(sql`
+      update led_forms set fields = jsonb_build_array(fields->0, '{"key":"constructor","type":"text","required":false,"labels":{"es":"Constructora","en":"Builder"}}'::jsonb) where bot_id = ${seeded.botId}`);
+
+    const html = renderToStaticMarkup(await ContactsList({ scope: seeded.client, query: readQuery({}, "client") }));
+
+    expect(html).toContain(">Constructora<");
+    expect(html).toContain("ana@example.test");
+    expect(html).not.toContain("native code");
+  });
+
   it("gives a client user with several bots a bot select, and never lists another client's contacts", async () => {
     const mine = await seedClient("ana@example.test");
     const theirs = await seedClient("luis@example.test");

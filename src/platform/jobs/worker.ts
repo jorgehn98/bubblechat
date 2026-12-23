@@ -56,6 +56,8 @@ export interface SendOptions {
   singletonKey?: string;
   /** Delay before the job may run, in seconds. */
   startAfterSeconds?: number;
+  /** Retries of this job instead of the queue's, for work that has already spent some of them. */
+  retryLimit?: number;
 }
 
 type QueueOptions = Required<Omit<JobOptions, "cron" | "policy" | "localConcurrency">>;
@@ -103,7 +105,19 @@ export async function sendJob(name: string, data: IdRecord = {}, options: SendOp
   return boss.send(name, payload, {
     singletonKey: options.singletonKey,
     startAfter: options.startAfterSeconds,
+    // pg-boss refuses the key without a number.
+    ...(options.retryLimit === undefined ? {} : { retryLimit: options.retryLimit }),
   });
+}
+
+/** The states a job never leaves. Any other is a job that will still run, or is running. */
+const FINISHED_STATES: ReadonlySet<string> = new Set(["completed", "cancelled", "failed"]);
+
+/** Whether the queue holds a job of that `singletonKey` that has not finished: waiting, due for a retry or running. */
+export async function hasLiveJob(name: string, singletonKey: string): Promise<boolean> {
+  const boss = state().boss;
+  if (!boss) throw new Error("The job queue is not running");
+  return (await boss.findJobs(name, { key: singletonKey })).some((job) => !FINISHED_STATES.has(job.state));
 }
 
 /**

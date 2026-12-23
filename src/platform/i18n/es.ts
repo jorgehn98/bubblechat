@@ -208,7 +208,7 @@ export const es: Messages = {
           "No se puede usar 0.0.0.0, ::, 169.254.x.x ni metadata.google.internal como host interno: apuntan a esta máquina o al servicio de metadatos de la nube. Quita esa línea.",
       },
       leadKey: {
-        invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa».",
+        invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa». «constructor» no se puede usar.",
         duplicate: "Otro campo ya tiene esta clave: elige otra.",
       },
       languages: {
@@ -3042,6 +3042,7 @@ export const es: Messages = {
       webhook_disabled: "El webhook estaba desactivado o borrado cuando tocaba enviar.",
       enqueue_failed: "El envío no se pudo poner en cola.",
       internal_error: "Fallo interno de la aplicación, no del webhook.",
+      stuck: "El envío se interrumpió en su último intento. Vuelve a enviarlo.",
       no_webhook: "No hay ninguna URL de webhook guardada.",
       http: "El servidor respondió con el código {status}.",
       other: "Error {code}.",

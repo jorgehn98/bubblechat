@@ -1,5 +1,6 @@
 export { workerHealth, type WorkerHealth } from "./heartbeat";
 export {
+  hasLiveJob,
   registerJob,
   sendJob,
   startSender,

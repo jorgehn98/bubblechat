@@ -1322,6 +1322,15 @@ describe("leads: export", () => {
     expect(csv).toContain("ana@example.com,Ana,+34600111222,");
   });
 
+  it("leaves empty the cell of a contact that lacks a field named like a property every object has", async () => {
+    const seeded = await seedBot({ webhook: false });
+    await capture(seeded, { email: "ana@example.com" });
+    await getDb().execute(sql`update led_forms set fields = jsonb_build_array(fields->0, ${JSON.stringify(textField("constructor"))}::jsonb) where bot_id = ${seeded.botId}`);
+    const { csv } = await exportAll(admin, { botId: seeded.botId }, { locale: "en" });
+    expect(lines(csv)[0]).toContain("Email,constructor,Date");
+    expect(lines(csv)[1]).toMatch(/^ana@example\.com,,/);
+  });
+
   it("marks a contact of a test conversation in the last column, in the locale, and leaves it empty for a visitor's (LED-D22)", async () => {
     const seeded = await seedBot({ webhook: false });
     await capture(seeded, { email: "visitor@example.com" });

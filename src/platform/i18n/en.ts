@@ -211,7 +211,7 @@ export const en = {
           "0.0.0.0, ::, 169.254.x.x and metadata.google.internal cannot be internal hosts: they point to this machine or to the cloud metadata service. Remove that line.",
       },
       leadKey: {
-        invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”.",
+        invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”. “constructor” cannot be used.",
         duplicate: "Another field already has this key: choose a different one.",
       },
       languages: {
@@ -3039,6 +3039,7 @@ export const en = {
       webhook_disabled: "The webhook was off or cleared when the delivery was due.",
       enqueue_failed: "The delivery could not be queued.",
       internal_error: "An internal failure of the app, not the webhook's.",
+      stuck: "The delivery was interrupted during its last attempt. Send it again.",
       no_webhook: "No webhook URL is saved.",
       http: "The server answered with status {status}.",
       other: "Error {code}.",

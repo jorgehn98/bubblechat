@@ -76,18 +76,18 @@ export interface PinnedLookup {
  * A `lookup` for targets outside the instance. It queries A and AAAA with its own
  * c-ares Resolver: those queries run on the event loop, not on libuv's 4-thread
  * pool where dns.lookup's getaddrinfo would let a target whose DNS never answers
- * stall fs and crypto for the whole app. Bounded by the remaining deadline, one try.
+ * stall fs and crypto for the whole app. Up to three tries, the first of 2 s, so one
+ * lost UDP packet does not fail the call; `cancel` ends them at the call's deadline.
  *
  * The whole call is refused if ANY address is not public; otherwise exactly the
  * validated addresses go to the socket, so there is no second resolution an
  * attacker could rebind. `net` asks for `all: true` when autoSelectFamily (happy
  * eyeballs) is on and for one address otherwise.
  */
-export function createPinnedLookup(deadline: number): PinnedLookup {
+export function createPinnedLookup(): PinnedLookup {
   let resolver: Resolver | undefined;
   const lookup: LookupFunction = (hostname, options, callback) => {
-    const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
-    const current = new Resolver({ timeout: remaining, tries: 1 });
+    const current = new Resolver({ timeout: 2000, tries: 3 });
     resolver = current;
     // A family that fails or has no records (ENODATA, ENOTFOUND, SERVFAIL…) only
     // counts as empty: the call fails when neither family answers.
@@ -178,7 +178,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
   if (input.signal?.aborted) throw new OutboundError("aborted");
   const cap = input.maxResponseBytes ?? 0;
   const secure = url.protocol === "https:";
-  const pinned = internal ? undefined : createPinnedLookup(started + timeoutMs);
+  const pinned = internal ? undefined : createPinnedLookup();
 
   return new Promise((resolve, reject) => {
     let req: ClientRequest | undefined;
@@ -221,8 +221,14 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       return fail(new OutboundError("invalid_request"));
     }
 
+    let answered = false;
     req.on("error", fail);
+    // A 101 nobody asked for closes the request with neither an error nor a response.
+    req.on("close", () => {
+      if (!answered) fail(new OutboundError("network"));
+    });
     req.on("response", (res: IncomingMessage) => {
+      answered = true;
       res.on("error", fail);
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400) return fail(new OutboundError("redirect_refused"));

@@ -88,7 +88,7 @@ interface ToolCallChunk {
 }
 
 /** One model step that may say something and then asks for tools, in the chat completions SSE format. */
-function answerWithTools(options: { id: string; text?: string; calls: ToolCallChunk[]; usage?: Record<string, number> }) {
+function answerWithTools(options: { id: string; text?: string; calls: ToolCallChunk[]; usage?: Record<string, number>; finish?: string }) {
   return (res: ServerResponse) => {
     const head = { id: options.id, model: "openai/gpt-x", provider: "OpenAI" };
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -100,7 +100,7 @@ function answerWithTools(options: { id: string; text?: string; calls: ToolCallCh
       function: { name, arguments: JSON.stringify(args) },
     }));
     writeEvent(res, { ...head, choices: [{ index: 0, delta: { role: "assistant", content: "", tool_calls } }] });
-    writeEvent(res, { ...head, choices: [{ index: 0, delta: { content: "" }, finish_reason: "tool_calls" }] });
+    writeEvent(res, { ...head, choices: [{ index: 0, delta: { content: "" }, finish_reason: options.finish ?? "tool_calls" }] });
     writeEvent(res, { ...head, choices: [], usage: { prompt_tokens: 10, completion_tokens: 25, total_tokens: 35, cost: 0.001, ...options.usage } });
     res.end("data: [DONE]\n\n");
   };
@@ -623,6 +623,9 @@ describe("streamChat", () => {
 const toolPrompt = (tools: ToolSpec[], maxSteps?: number) => chatInput({ tools, ...(maxSteps === undefined ? {} : { maxSteps }) });
 const requestBody = (index: number) => JSON.stringify(chatRequests.at(index)?.body);
 
+const asksForLookup = (id: string, text?: string, finish?: string) =>
+  answerWithTools({ id, ...(text === undefined ? {} : { text }), ...(finish === undefined ? {} : { finish }), calls: [{ id: "call_none", name: "lookup", args: { q: "x" } }] });
+
 describe("streamChat with tools", () => {
   const lookupInput = z.object({ q: z.string() });
   const lookupSpec = (execute: ToolSpec<typeof lookupInput>["execute"]): ToolSpec<typeof lookupInput> => ({
@@ -798,6 +801,44 @@ describe("streamChat with tools", () => {
     const call = await startChat(input, { db, transport });
     expect(await call.done).toMatchObject({ outcome: "completed", text: "Sin más datos." });
     expect(chatRequests.slice(capped).map(({ body }) => body.tool_choice)).toEqual(["auto", "auto", "auto", "none"]);
+  });
+
+  describe("when the model asks for a tool in a step that must answer in text", () => {
+    it.each(["step limit", "spend cap"])("keeps the answer written in that step and records the refused call: %s", async (limit) => {
+      const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))], limit === "step limit" ? 2 : undefined);
+      if (limit === "spend cap") await db.insert(mdlBotCaps).values({ botId: input.botId, clientId: input.clientId, monthlyUsd: "0.0005", updatedBy: "admin_test" });
+      answerInOrder([asksForLookup(`gen-none-1-${limit}`), asksForLookup(`gen-none-2-${limit}`, "Cuesta 10 €.")]);
+      const { value: result } = await capturingLogs(async () => {
+        const call = await startChat(input, { db, transport });
+        expect(await readAll(call.textStream)).toEqual(["Cuesta 10 €."]);
+        return call.done;
+      });
+      expect(chatRequests.at(-1)?.body.tool_choice).toBe("none");
+      expect(result).toMatchObject({ outcome: "completed", text: "Cuesta 10 €.", finishReason: "tool-calls" });
+      expect(await callRows(result.turnId)).toMatchObject([{ outcome: "completed" }, { outcome: "completed", errorCode: null, costState: "known" }]);
+      expect((await events(input.clientId)).map(({ code, data }) => [code, data])).toEqual([["models.tool_call_rejected", { botId: input.botId, step: 1 }]]);
+    });
+
+    it.each([
+      ["function_call", "tool-calls"],
+      ["stop", "stop"],
+      ["length", "length"],
+      ["content_filter", "content-filter"],
+      ["error", "error"],
+    ])("ends that step with the provider's own reason, so a cut stays a cut: %s", async (finish, finishReason) => {
+      answerInOrder([asksForLookup(`gen-none-5-${finish}`), asksForLookup(`gen-none-6-${finish}`, "Cuesta 10 €.", finish)]);
+      const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))], 2);
+      const { value: result } = await capturingLogs(async () => (await startChat(input, { db, transport })).done);
+      expect(result).toMatchObject({ outcome: "completed", text: "Cuesta 10 €.", finishReason });
+    });
+
+    it("still fails when that step wrote nothing, whatever an earlier one said", async () => {
+      const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))], 2);
+      answerInOrder([asksForLookup("gen-none-3", "Voy a mirar."), asksForLookup("gen-none-4", "\n")]);
+      const { value: result } = await capturingLogs(async () => (await startChat(input, { db, transport })).done);
+      expect(result).toMatchObject({ outcome: "failed" });
+      expect((await events(input.clientId)).map(({ code }) => code)).toEqual(["models.call_failed"]);
+    });
   });
 
   it("starts the text of a step after a tool step on its own paragraph even when no tool added text", async () => {
