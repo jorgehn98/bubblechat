@@ -18,7 +18,7 @@ export type BotAgentState = {
   /** Which command this result is of: only a save resets the Agente form the screen has to show again. */
   intent?: BotAgentIntent;
   notice?: { tone: "success" | "danger"; text: string };
-  /** After a failed save: what was typed, and where to fix it. */
+  /** After a failed save: what was typed (also through a pause or resume that follows it), and where to fix it. */
   values?: AgentFormValues;
   errors?: Partial<Record<"systemPrompt" | "model" | "fallbackModels" | "provider" | "imageHosts" | "reasoningEffort" | (typeof LIMIT_FIELDS)[number], string>>;
   formError?: string;
@@ -53,7 +53,7 @@ async function spendAction(scope: Scope, m: Messages, botId: string, intent: "ca
  * spend cap's two. `botId` is bound by the page and only an id: the core answers an unknown or
  * malformed one with NotFoundError.
  */
-export async function botAgentAction(botId: unknown, _previous: BotAgentState, formData: FormData): Promise<BotAgentState> {
+export async function botAgentAction(botId: unknown, previous: BotAgentState, formData: FormData): Promise<BotAgentState> {
   const { scope } = await requireAdmin();
   const m = dictionary(await getLocale());
   const id = String(botId);
@@ -82,7 +82,7 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
   } catch (error) {
     const described = describeError(m, error, FIELDS);
     if (described === null) throw error;
-    if (intent !== "save") return { intent, notice: { tone: "danger", text: described.form ?? m.errors.generic } };
+    if (intent !== "save") return { intent, notice: { tone: "danger", text: described.form ?? m.errors.generic }, values: previous.values };
     const hasFieldErrors = Object.keys(described.fields).length > 0;
     return {
       intent,
@@ -93,5 +93,6 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
   }
   // Re-renders the page (status, values) in this same response.
   refresh();
-  return { intent, notice: { tone: "success", text: notice } };
+  // Pausing or resuming saves nothing of the form: what a refused save left typed in it goes on.
+  return { intent, notice: { tone: "success", text: notice }, ...(intent !== "save" && { values: previous.values }) };
 }
