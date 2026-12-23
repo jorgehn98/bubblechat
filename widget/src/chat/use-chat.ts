@@ -116,6 +116,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   const announce = (text: string) => setNotice({ text });
   // Refs: async flows must see the latest values, not the render they started in.
   const tokenRef = useRef<string | null>(null);
+  // Tokens the server has refused or ended: a history that was on its way must not bring one back.
+  const retiredRef = useRef(new Set<string>());
   const busyRef = useRef(false);
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
@@ -173,8 +175,20 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       });
     });
 
+  /** Shows the part of the answer the server holds, above the reply still to come, unless it is there already. */
+  const writePart = (replyId: number, part: { text: string; ref?: string }) =>
+    setItems((list) => {
+      if (part.ref !== undefined && list.some((item) => item.kind === "assistant" && item.id !== replyId && item.ref === part.ref)) return list;
+      const question = list.map((item) => item.kind).lastIndexOf("user");
+      return list.flatMap((item, index): ChatItem[] => {
+        if (item.id === replyId) return [{ id: newId(), kind: "assistant", incomplete: true, ...part }, { id: replyId, kind: "assistant", text: "", streaming: true }];
+        return item.kind === "assistant" && index > question ? [] : [item];
+      });
+    });
+
   /** The server refused or ended this token: it is never sent again. Another conversation's stored entry stays. */
   function retire(token: string): void {
+    retiredRef.current.add(token);
     store.clear(token);
     if (tokenRef.current !== token) return;
     tokenRef.current = null;
@@ -208,6 +222,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     const epoch = epochRef.current;
     const history = await api.history(token, resumeLanguage);
     if (epochRef.current !== epoch) return undefined;
+    if (retiredRef.current.has(token)) throw new ApiError(401, undefined, undefined);
     tokenRef.current = token;
     pendingFreshRef.current = false;
     if (history.status.state !== "active") {
@@ -326,11 +341,10 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     let { attempt } = message;
     // What this turn has written in the reply's bubble.
     let shown = "";
-    // The visitor pressed «Retry» for another answer, so learning that the attempt failed goes on to the next one.
-    // Once a request of this press may have started an answer, only another press asks for one more.
-    let advance = unsure;
+    // Nothing this press has sent can have started an answer. Only then does it go on by itself, once, to the next
+    // attempt or to a new conversation: one press never pays for two answers, nor runs a tool twice.
+    let clean = true;
     let repeated = false;
-    let renewed = false;
     let waits = 0;
 
     const receive = async (token: string): Promise<void> => {
@@ -368,42 +382,33 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       }
     };
 
-    /** A new conversation for this message, once its token is retired; false when there is none to send it in. */
-    const renew = async (): Promise<boolean> => {
-      const next = await renewSession(null, replyId);
-      if (!next.ok) {
-        patch(replyId, () => null);
-        return false;
-      }
-      activeEpoch = next.epoch;
-      shown = "";
-      renewed = true;
-      advance = false;
-      return true;
-    };
-
-    const fail = (reason: string, retry: Send) => {
+    /** The turn ends without its whole answer: what there is of it stays, with the reason and the retry. */
+    const giveUp = (reason: string, retry: Send, part = shown) => {
+      if (shown) write(replyId, { text: shown, incomplete: true });
+      else patch(replyId, () => null);
       setItems((list) => [...list, { id: newId(), kind: "error", text: reason, retry }]);
-      announce(shown ? `${t.incomplete}. ${reason}` : reason);
+      announce(part ? `${t.incomplete}. ${reason}` : reason);
     };
 
     try {
       for (;;) {
-        if (tokenRef.current === null && !(await renew())) return;
+        if (tokenRef.current === null) {
+          if (!clean) return giveUp(t.noAnswer, { ...message, attempt });
+          clean = false;
+          const next = await renewSession(null, replyId);
+          if (!next.ok) return patch(replyId, () => null);
+          activeEpoch = next.epoch;
+        }
         const token = tokenRef.current;
         if (token === null) return;
         try {
           return await receive(token);
         } catch (error) {
           if (left()) return;
-          const refusal = error instanceof ApiError ? error : undefined;
+          let refusal = error instanceof ApiError ? error : undefined;
           if (refusal?.httpStatus === 401) {
             retire(token);
-            if (!renewed) continue;
-            // A token just issued, refused as well: another one would fare no better.
-            pendingFreshRef.current = true;
-            patch(replyId, () => null);
-            return failStart(error);
+            continue;
           }
           if (refusal?.httpStatus === 409) {
             const { publicStatus, body } = refusal;
@@ -413,6 +418,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
             }
             switch (body?.error?.code) {
               case "in_progress": {
+                // What runs may be a copy of this very request that the browser sent.
+                clean = false;
                 const seconds = Math.min(2 ** ++waits, MAX_WAIT_SECONDS);
                 await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
                 if (left()) return;
@@ -420,19 +427,15 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
                 continue;
               }
               case "retry_required": {
-                const last = body.attempt ?? attempt;
-                if (advance) {
-                  advance = false;
-                  attempt = last + 1;
-                  continue;
+                const { attempt: last = attempt, answer } = body;
+                if (answer) {
+                  writePart(replyId, answer);
+                  shown = "";
                 }
-                const { answer } = body;
-                if (answer) shown = answer.text;
-                // The part of an earlier attempt, already on screen with its rating: nothing to write again.
-                const kept = answer?.ref !== undefined && itemsRef.current.some((item) => item.id !== replyId && item.kind === "assistant" && item.ref === answer.ref);
-                if (shown && !kept) write(replyId, { incomplete: true, ...(answer ?? { text: shown }) });
-                else patch(replyId, () => null);
-                return fail(t.noAnswer, { ...message, attempt: last, failed: true });
+                if (!unsure || !clean) return giveUp(t.noAnswer, { ...message, attempt: last, failed: true }, answer?.text ?? shown);
+                clean = false;
+                attempt = last + 1;
+                continue;
               }
               case "superseded":
                 try {
@@ -441,17 +444,19 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
                   return;
                 } catch (unread) {
                   if (left()) return;
-                  if (isUnauthorized(unread)) return void (await renewSession(token));
+                  if (isUnauthorized(unread)) {
+                    retire(token);
+                    return void (await renewSession(null));
+                  }
+                  refusal = unread instanceof ApiError ? unread : undefined;
                 }
             }
           } else if (!repeated && (!refusal || refusal.httpStatus >= 500)) {
             repeated = true;
-            advance = false;
+            clean = false;
             continue;
           }
-          if (shown) write(replyId, { text: shown, incomplete: true });
-          else patch(replyId, () => null);
-          return fail(refusal?.httpStatus === 429 ? t.rateLimited(refusal.retryAfter) : t.noAnswer, { ...message, attempt });
+          return giveUp(refusal?.httpStatus === 429 ? t.rateLimited(refusal.retryAfter) : t.noAnswer, { ...message, attempt });
         }
       }
     } finally {
