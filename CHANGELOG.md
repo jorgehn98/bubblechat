@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-23
+
+### Added
+
+- Widget API: `POST /turn` accepts an optional `sendId` and `attempt`, with the new `409` codes `in_progress`, `retry_required` and `superseded`, and `GET /history` returns `sendId` and `attempt`. A client that does not send them works as before. See [the widget API](docs/widget-api.md).
+
+### Changed
+
+- Widget: after a dropped connection the chat finds out by itself what became of the message. It shows the stored answer, keeps waiting while the reply is still being written, delivers the message if it had not arrived, or offers Retry. It no longer says that a message was not sent, which it could not know.
+- Widget: Retry brings another answer without repeating the question, also after reloading the page on an incomplete answer. The incomplete answer stays on screen until the new one starts, and the transcript keeps the question once with its last answer.
+- A request that arrives twice (the browser sends it again after a cut) starts one answer: it does not call the model or the tools again, nor count towards the visitor's limits.
+
+### Fixed
+
+- Widget: a visitor who sent a single message no longer sees «too many messages» because the browser repeated the request or another tab was waiting for its answer.
+- Widget: when a conversation expires while a message is being sent, only that message and its answer stay on screen, and the expired session is not used again. If a new conversation cannot be opened, the message is kept and can be retried.
+- Widget: a conversation remembered on the device goes back to its 24 hours when the site turns the option off, and a failed attempt to remember it is undone completely.
+- Widget: in English and German, the notice after a failed reply says that it could not be received, not that it could not be produced.
+
+### Upgrading
+
+- Migration 0059 adds two empty columns and an index to the messages table. It blocks the conversations while the index is built: about a quarter of a second with one million messages in a local test.
+- Going back to 1.1.2 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
+
 ## [1.1.2] - 2026-12-23
 
 ### Changed
