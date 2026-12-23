@@ -185,6 +185,28 @@ describe("leads: the sweep of deliveries that lost their job", () => {
     expect(await row(lost.leadId)).toMatchObject({ delivery: "delivered", delivered_revision: 1 });
   });
 
+  it.each([[retryLimit, 0], [2, retryLimit - 2]])("gives a delivery that made %i attempts only the retries it had left: %i", async (attempts, left) => {
+    const { leadId, clientId, botId } = await pendingLead();
+    await loseJob(leadId);
+    await age(leadId, 4, attempts);
+    expect(await quietly(() => requeueStuck())).toEqual({ requeued: 1, failed: 0 });
+
+    const [job] = [...(await getDb().execute<{ retry_limit: number }>(sql`select retry_limit from pgboss.job where name = ${deliverLeadJob.name} and singleton_key = ${leadId}`))];
+    expect(job?.retry_limit).toBe(left);
+    // The runs of that job, as pg-boss counts them, against a webhook that keeps failing.
+    let sent = 0;
+    answer = (res) => {
+      sent += 1;
+      res.writeHead(503).end();
+    };
+    for (let retryCount = 0; retryCount < left; retryCount++) await expect(deliverLead({ leadId }, { retryCount, retryLimit: left })).rejects.toMatchObject({ code: "http_503" });
+    await deliverLead({ leadId }, { retryCount: left, retryLimit: left });
+
+    expect(attempts + sent).toBe(7);
+    expect(await row(leadId)).toMatchObject({ delivery: "failed", last_error_code: "http_503", attempts: 7 });
+    expect((await listEvents({ clientId, limit: 5 })).items.map(({ code, data }) => [code, data])).toEqual([["leads.delivery_failed", { botId, code: "http_503", attempts: 7 }]]);
+  });
+
   it.each(["created", "retry", "active"])("does not touch a lead whose job is %s, however old it is and whatever attempts it counts", async (state) => {
     const { leadId } = await pendingLead();
     await getDb().execute(sql`update pgboss.job set state = ${state} where name = ${deliverLeadJob.name} and singleton_key = ${leadId}`);

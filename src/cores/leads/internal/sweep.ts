@@ -17,7 +17,7 @@ const STUCK_AFTER_HOURS = 3;
 /**
  * The `leads.requeue-stuck` job (LED-D24): a pending lead with no sign of life for STUCK_AFTER_HOURS and no job in the
  * queue has lost its delivery (the process died before queueing it, or during its last attempt). It is queued again
- * while it has attempts left, and fails as `stuck`, which can be resent, when it has none. The queue is asked, and not
+ * with the attempts it has left, and fails as `stuck`, which can be resent, when it has none. The queue is asked, and not
  * only the dates: a delivery that waits for a worker that was stopped, or a lead just resent, is old and still has its job.
  */
 export async function requeueStuck(): Promise<{ requeued: number; failed: number }> {
@@ -32,7 +32,7 @@ export async function requeueStuck(): Promise<{ requeued: number; failed: number
     if (await hasLiveJob(deliverLeadJob.name, lead.id)) continue;
     if (lead.attempts > deliverLeadJob.options.retryLimit) {
       if (await markFailed(lead, "stuck", lead.attempts)) failed += 1;
-    } else if (await queueDelivery(lead)) requeued += 1;
+    } else if (await queueDelivery(lead, lead.attempts)) requeued += 1;
     else failed += 1;
   }
   // Counts only; the job has nowhere else to say it.
