@@ -15,8 +15,8 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      # The image has no curl. /healthz answers 503 until the worker's first heartbeat,
-      # which follows the migrations: failures during start_period do not count, and
+      # The image has no curl. Nothing answers while the migrations run, and then /healthz
+      # answers 503 until the worker's first heartbeat: failures during start_period do not count, and
       # start_interval probes quickly inside it so the app reports healthy as soon as it is.
       test:
         - CMD
