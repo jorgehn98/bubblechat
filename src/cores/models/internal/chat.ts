@@ -254,9 +254,9 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     // Tool calls of the running step in call order, and whether model text must start after a blank line.
     let stepCalls: string[] = [];
     let separateNextText = false;
-    // Of the running step: whether the model wrote something, and whether it also asked for a tool it was told not to.
+    // Of the running step: whether the model wrote something and, if it also asked for a tool it was told not to, why it stopped.
     let stepHasText = false;
-    let refusedCall = false;
+    let refusedReason: FinishReason | undefined;
     // The text tools asked to append goes after everything the model said in that step, in call order.
     const appendStepText = () => {
       const calls = stepCalls;
@@ -283,7 +283,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
           rejected.push({ step: steps.length, ...(TOOL_NAME.test(part.toolName) ? { toolName: part.toolName } : {}) });
         } else if (part.type === "error" && stepHasText && ToolChoiceViolationError.isInstance(part.error)) {
           // The step was told to answer in text, did, and asked for a tool as well: the SDK ran nothing and the answer stands (MDL-D9).
-          refusedCall = true;
+          refusedReason = part.error.finishReason;
           rejected.push({ step: steps.length });
         } else if (part.type === "error") {
           live.error ??= part.error;
@@ -295,10 +295,10 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
           if (calledTools && text !== "") separateNextText = true;
           // The provider's SDK gives `other` both to OpenRouter's `error` and to a stream that ended
           // without a reason: neither finished. A reason of a model's own (`eos`…) stays `other`.
-          finishReason = part.finishReason === "other" && (part.rawFinishReason ?? "error") === "error" ? "error" : part.finishReason;
-          // The SDK says `error` for a refused call. Only a step that ended by itself is whole: `length`, say, stays a cut.
-          if (refusedCall && (part.rawFinishReason === "tool_calls" || part.rawFinishReason === "stop")) finishReason = "tool-calls";
-          refusedCall = false;
+          // For a refused call the SDK says `error` here and keeps the provider's reason in its error.
+          const reason: FinishReason = refusedReason ?? part.finishReason;
+          finishReason = reason === "other" && (part.rawFinishReason ?? "error") === "error" ? "error" : reason;
+          refusedReason = undefined;
           stepHasText = false;
           model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
