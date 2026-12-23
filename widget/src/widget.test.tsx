@@ -1265,7 +1265,7 @@ describe("conversation", () => {
     for (const [index, seconds] of [2, 4, 8, 15, 15].entries()) {
       await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
       expect(sends()).toHaveLength(index + 2);
-      expect(answers()).toEqual(["Asistente: El casco"]);
+      expect(answers()).toEqual(["Asistente: El cascoEscribiendo…"]);
       expect(log()?.getAttribute("aria-busy")).toBe("true");
       await vi.advanceTimersByTimeAsync(1);
       expect(sends()).toHaveLength(index + 3);
@@ -2552,6 +2552,22 @@ describe("conversation persistence", () => {
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(callsTo("POST session")).toHaveLength(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("does not send again a token refused while its remembered session was given up, when the chat opens later", async () => {
+    // A tab duplicated before the visitor ticked the option holds the same token in both stores.
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: inDays(20) }));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: inDays(1) }));
+    routes["POST persistence"] = () => json({ error: { code: "unauthorized" } }, 401);
+    await mountWidget();
+    await vi.waitFor(() => expect(sessionStorage.getItem(SESSION_KEY)).toBeNull());
+    expect(callsTo("POST session")).toHaveLength(0);
+
+    await openWidget();
+    await waitForField();
+
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(callsTo("POST session")).toHaveLength(1);
   });
 
   it.each([

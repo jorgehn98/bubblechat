@@ -402,6 +402,7 @@ function Item({
           <div class="w-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, t, { hosts: imageHosts, pending: item.streaming }) }} />
         )
       )}
+      {item.waiting && item.text.trim() && <span class="w-note">{t.typing}</span>}
       {item.incomplete && <span class="w-note">{t.incomplete}</span>}
       {feedbackEnabled && !item.streaming && item.ref && (
         <div class="w-feedback">

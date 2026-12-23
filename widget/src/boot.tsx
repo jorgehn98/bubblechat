@@ -1,6 +1,6 @@
 import { render } from "preact";
 import styles from "virtual:bubblechat-styles";
-import { createApi } from "./api/client";
+import { createApi, isUnauthorized } from "./api/client";
 import { createSessionStore } from "./chat/session-store";
 import { languageCandidates, requestedLanguages } from "./i18n/language";
 import { linkPage, type PageLink } from "./page-api";
@@ -82,7 +82,12 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   // The config decides whether localStorage is allowed at all; a stale entry is retired here when it is not.
   const forgotten = store.configure(config.conversationPersistence);
   // Back to its 24 hours; nothing here waits for the answer or uses that token again.
-  if (forgotten !== undefined) api.persistence(forgotten, { remember: false }).catch(() => {});
+  if (forgotten !== undefined) {
+    api.persistence(forgotten, { remember: false }).catch((error: unknown) => {
+      // Refused: this tab may hold it too, and must not open the chat with it.
+      if (isUnauthorized(error)) store.clear(forgotten);
+    });
+  }
   if (picked && config.language === picked) store.choose(picked);
 
   // Only the copy that mounts gets here, so the page gets one set of methods and one `ready` per mount.

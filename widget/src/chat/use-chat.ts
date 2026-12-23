@@ -13,6 +13,8 @@ export type ChatItem =
       kind: "assistant";
       text: string;
       streaming?: boolean;
+      /** The server is still writing it, but its text only comes whole, at the end. */
+      waiting?: boolean;
       incomplete?: boolean;
       /** The server's opaque reference, present only when the answer is stored and can be rated. */
       ref?: string;
@@ -417,6 +419,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
                 // What runs may be a copy of this very request that the browser sent.
                 clean = false;
                 const seconds = Math.min(2 ** ++waits, MAX_WAIT_SECONDS);
+                patch(replyId, (item) => (item.kind === "assistant" ? { ...item, waiting: true } : item));
                 await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
                 if (left()) return;
                 repeated = false;

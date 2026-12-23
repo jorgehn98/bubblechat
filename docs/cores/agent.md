@@ -8,7 +8,7 @@ Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bot
 
 ## AGT-D2. Orden del turno: no hay llamada al modelo si no pasa todo lo anterior
 
-`runTurn({ token, origin, ip, text, language, signal })` devuelve `invalid`, `unauthorized`, `not_active` (con el estado), `rate_limited` (con `retryAfterSeconds`), `failed` o `stream`. Una petición con `sendId` y `attempt` toma el candado y mira el estado de su envío entre los pasos 2 y 3 (en el 5 solo se cuentan los límites), y puede recibir `in_progress`, `retry_required` o `superseded` (AGT-D22):
+`runTurn({ token, origin, ip, text, language, sendId, attempt, signal })` devuelve `invalid`, `unauthorized`, `not_active` (con el estado), `rate_limited` (con `retryAfterSeconds`), `failed` o `stream`. Una petición con `sendId` y `attempt` toma el candado y mira el estado de su envío entre los pasos 2 y 3 (en el 5 solo se cuentan los límites), y puede recibir `in_progress`, `retry_required` o `superseded` (AGT-D22):
 
 1. `text` es un string que tras `trim()` tiene entre 1 y 2000 unidades UTF-16 (`MAX_VISITOR_TEXT_LENGTH`) y `language` es un string de hasta 35 caracteres. Si no, `invalid`, sin tocar la base de datos.
 2. `bindSession`; `null` es `unauthorized`.
