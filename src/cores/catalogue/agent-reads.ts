@@ -267,17 +267,16 @@ async function wordCounts(tx: Executor, botId: string, terms: readonly QueryTerm
 }
 
 /**
- * A read of the agent that failed, its statement timeout (57014) included: logged and recorded as
- * `catalogue.search_failed`, then thrown for the tool, which the model hears as `tool_failed`. Only the code leaves:
- * the driver's error carries the query and its parameters, which are the visitor's words. The tool's failure only goes
- * to the conversation's log, so without the event an operator would not see a search that keeps failing (CAT-D11).
+ * Logs a read of the agent that failed, its statement timeout (57014) included, and records it as
+ * `catalogue.search_failed`. Answers its code, the only thing that leaves: the driver's error carries the query and its
+ * parameters, which are the visitor's words. The tool's failure only goes to the conversation's log, so without the
+ * event an operator would not see a search that keeps failing (CAT-D11).
  */
-async function failedRead(read: "search" | "lookup", botId: string, clientId: string, error: unknown): Promise<never> {
+async function recordFailedRead(read: "search" | "lookup", botId: string, clientId: string, error: unknown): Promise<string> {
   const errorCode = safeErrorCode(error);
   console.error(`Catalogue ${read} of bot ${botId} failed: ${errorCode}`);
   await record({ level: "warn", code: "catalogue.search_failed", clientId, subjectType: "bot", subjectId: botId, data: { read, errorCode } });
-  // oxlint-disable-next-line eslint/preserve-caught-error
-  throw new Error(`Catalogue ${read} failed: ${errorCode}`);
+  return errorCode;
 }
 
 export type CatalogueSort = "relevance" | "price_asc" | "price_desc";
@@ -304,7 +303,7 @@ export interface CatalogueSearchResult {
   total: number;
   /**
    * Set when more rows may match than `total` says: a tier brought as many candidates as it may, or a later tier did not
-   * run because the earlier ones filled the page. A later page can then count more.
+   * run because the earlier ones found more rows than the page holds. A later page can then count more.
    */
   totalIsMinimum?: true;
   /** Another page follows (`offset` + the rows of this one). */
@@ -337,7 +336,7 @@ const finitePrice = (value: number | undefined) => (value !== undefined && Numbe
  * is in the bot's catalogue and forgiving a typo per word, 7 the start of the searchable text is trigram-close to the
  * whole query (word similarity ≥ 0.4), only when some word of the query is in the catalogue and some is not. The words
  * are the query's content words: stop words and punctuation at the edges are dropped. A tier only runs while the ones
- * before it have found fewer rows than the page needs, and tiers 4 to 7 only when no reference equals the query, so an
+ * before it have not found more rows than the page holds, and tiers 4 to 7 only when no reference equals the query, so an
  * exact reference never pays for the text tiers. A query under 3 characters
  * only uses tiers 1 to 3, and an empty one lists the catalogue (by id, an order that says nothing, or by price). Rows
  * that tie go by reference in the reference tiers and by id in the others.
@@ -358,7 +357,8 @@ export async function search(botId: string, query: string, options: CatalogueSea
   if (norm !== "" && folded === "") return none;
   const limit = Math.min(MAX_PAGE, Math.max(1, toNumber(options.limit, PAGE_SIZE)));
   const offset = Math.max(0, toNumber(options.offset, 0));
-  const wanted = offset + limit;
+  // One row more than the page: it is what tells whether another page follows when the first tiers fill this one exactly.
+  const wanted = offset + limit + 1;
 
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
@@ -440,7 +440,7 @@ export async function search(botId: string, query: string, options: CatalogueSea
   };
   const filter = filters.length === 0 ? null : sql.join(filters, sql` and `);
   // A listing has one tier and no cap: its total is exact and every page of it can be read.
-  const cap = norm === "" ? null : Math.max(CANDIDATES, wanted + 1);
+  const cap = norm === "" ? null : Math.max(CANDIDATES, wanted);
   const facetCategories = norm === "" ? LISTING_FACET_CATEGORIES : FACET_CATEGORIES;
 
   const timeoutMs = String(options.statementTimeoutMs ?? SEARCH_STATEMENT_TIMEOUT_MS);
@@ -457,8 +457,8 @@ export async function search(botId: string, query: string, options: CatalogueSea
       if (counts) tiers.push(...textTiers(counts));
       const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
       const ctes = tiers.map((tier, index) => candidatesOf(index, tier, { botId, wanted, cap, filter }));
-      // A tier that brought as many candidates as it may, or a later tier that did not run because the ones before filled
-      // the page: either way more rows may match than were counted, and a later page can count more.
+      // A tier that brought as many candidates as it may, or a later tier that did not run because the ones before found
+      // more than the page holds: either way more rows may match than were counted, and a later page can count more.
       const capped = cap === null ? sql`false` : sql.join(tiers.map((_, index) => sql`(select count(*) from ${tierName(index)}) >= ${sql.raw(String(cap))}`), sql` or `);
       const skipped =
         tiers.length < 2
@@ -499,7 +499,10 @@ export async function search(botId: string, query: string, options: CatalogueSea
       const missingWords = Number(result?.total ?? 0) > 0 || !counts ? undefined : terms.filter((_, i) => counts.df[i] === 0).map((term) => term.joined);
       return { result, missingWords };
     })
-    .catch((error: unknown) => failedRead("search", botId, stored.clientId, error));
+    .catch(async (error: unknown) => {
+      // Thrown for the tool, which the model hears as `tool_failed`.
+      throw new Error(`Catalogue search failed: ${await recordFailedRead("search", botId, stored.clientId, error)}`);
+    });
   const { result, missingWords } = answer;
   const listed = listedColumns(columns, stored.refKey);
   const total = Number(result?.total ?? 0);
@@ -585,7 +588,8 @@ interface Suggestion {
  * Up to 3 references of the bot for each of `compacts`: the ones whose letters and digits contain it, then by trigram
  * similarity of them, in one statement under the search's statement timeout: a call may ask for 50 references, and
  * each lookup reads the trigram index of the whole table. A model asks this for a bare number («4321») as often as it
- * searches it, and the reference that contains it is then the answer, not merely a similar one.
+ * searches it, and the reference that contains it is then the answer, not merely a similar one. None when it fails
+ * (recorded, CAT-D11): which references exist is already known by then, and that is what was asked.
  */
 async function suggestionsFor(botId: string, clientId: string, compacts: readonly string[]): Promise<Map<string, Suggestion[]>> {
   const rows = await getDb()
@@ -604,7 +608,10 @@ async function suggestionsFor(botId: string, clientId: string, compacts: readonl
           limit ${sql.raw(String(SUGGESTIONS))}) as s
         order by q.compact, s.n`);
     })
-    .catch((error: unknown) => failedRead("lookup", botId, clientId, error));
+    .catch(async (error: unknown) => {
+      await recordFailedRead("lookup", botId, clientId, error);
+      return [];
+    });
   const byCompact = new Map<string, Suggestion[]>();
   for (const { compact, ref, contains } of rows) byCompact.set(compact, [...(byCompact.get(compact) ?? []), { ref, contains }]);
   return byCompact;

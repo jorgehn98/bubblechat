@@ -218,6 +218,18 @@ describe("catalogue: a total that later tiers may raise", () => {
     expect(second.totalIsMinimum).toBeUndefined();
     expect(refs(second).slice(-5).toSorted()).toEqual(["RO-0", "RO-1", "RO-2", "RO-3", "RO-4"]);
   });
+
+  it("says another page follows when the first tiers fill the page exactly, and only when one does", async () => {
+    const both = Array.from({ length: 20 }, (_, i) => [`RB-${String(i).padStart(2, "0")}`, `Regleta tomas ${i}`, "Electricidad", "5", "", ""]);
+    const one = Array.from({ length: 5 }, (_, i) => [`RO-${i}`, `Regleta ${i}`, "Electricidad", "5", "", ""]);
+    const botId = await shop([...both, ...one]);
+    expect(await search(botId, "regleta tomas")).toMatchObject({ total: 25, hasMore: true });
+    expect(refs(await search(botId, "regleta tomas", { offset: 20 })).toSorted()).toEqual(["RO-0", "RO-1", "RO-2", "RO-3", "RO-4"]);
+    // Nothing else matches: a full page is then the last one, and its total exact.
+    const last = await search(await shop(both), "regleta tomas");
+    expect(last).toMatchObject({ total: 20, hasMore: false });
+    expect(last.totalIsMinimum).toBeUndefined();
+  });
 });
 
 describe("catalogue: two bots in the same tables", () => {
