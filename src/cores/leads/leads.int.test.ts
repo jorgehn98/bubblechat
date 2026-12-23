@@ -1343,6 +1343,10 @@ describe("leads: export", () => {
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
     expect(csv).toContain("'@SUM(1+1)");
     expect(csv).not.toMatch(/(^|,)=HYPERLINK/);
+    // Nor when the spreadsheet splits by the other separator than the file's.
+    await capture(seeded, { email: "eva@example.com", name: "semi;=40+2;end", note: "comma,=40+2,end" });
+    expect((await exportAll(seeded.client, {}, { locale: "en" })).csv).toContain(`"semi;'=40+2;end"`);
+    expect((await exportAll(seeded.client, {}, { locale: "es" })).csv).toContain(`"comma,'=40+2,end"`);
   });
 
   it("exports what the scope can list, with the same filters, and audits the export with filter names only", async () => {
