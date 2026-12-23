@@ -1552,6 +1552,31 @@ describe("conversation", () => {
     expect(ownMessages()).toEqual(["Tú: Hola"]);
   });
 
+  it.each([
+    ["a limit", () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }), "Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en 30 s."],
+    ["the connection", offline, "No se ha podido iniciar el chat. Inténtalo de nuevo."],
+  ])("keeps the question and the part of its answer when %s prevents the new conversation of a retry", async (_, refused, reason) => {
+    routes["POST session"] = [() => session("tok_1"), refused, () => session("tok_2")];
+    const stream = controlledStream();
+    routes["POST turn"] = [() => stream.response(), () => json({ error: { code: "unauthorized" } }, 401), textReply("Hecho.")];
+    await openWidget();
+    await sendMessage("Hola");
+    stream.push("Hec");
+    await vi.waitFor(() => expect(text()).toContain("Hec"));
+    stream.fail();
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(text()).toContain(reason));
+    expect(ownMessages()).toEqual(["Tú: Hola"]);
+    expect(answers()).toEqual(["Asistente: HecRespuesta incompleta"]);
+
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Hecho."]));
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_1", "Bearer tok_2"]);
+    expect(callsTo("POST session")).toHaveLength(3);
+  });
+
   it("opens another conversation when the token is refused while reading a superseded one", async () => {
     routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
     routes["POST turn"] = [() => json({ error: { code: "superseded" } }, 409), textReply("Hecho.")];
@@ -2344,7 +2369,7 @@ describe("conversation persistence", () => {
     expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_new"]);
   });
 
-  it("shows a normal failure and retry in fresh when the replacement session started by a turn 401 fails, never reusing X", async () => {
+  it("says why and sends the question again on retry when the replacement session started by a turn 401 fails, never reusing X", async () => {
     routes["GET config"] = () => json(enabledConfig());
     routes["POST session"] = [
       () => session("tok_1"),
@@ -2368,16 +2393,14 @@ describe("conversation persistence", () => {
     expect(localEntry()).toEqual(other);
 
     activate(buttonNamed("Reintentar"));
-    await waitForField();
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
 
     expect(callsTo("POST session")).toHaveLength(3);
-    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(ownMessages()).toEqual(["Tú: Primera"]);
     expect(callsTo("GET history")).toHaveLength(0);
     expect(sessionEntry()?.token).toBe("tok_new");
     expect(localEntry()).toEqual(other);
-    await sendMessage("Después");
-    await vi.waitFor(() => expect(text()).toContain("Hola."));
-    expect(authOf(callsTo("POST turn").at(-1))).toBe("Bearer tok_new");
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_new"]);
   });
 
   it("ignores a late persistence 401 for the replaced token once a new session is installed", async () => {

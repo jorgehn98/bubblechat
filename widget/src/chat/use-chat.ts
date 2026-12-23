@@ -43,6 +43,11 @@ export type ChatPhase = "idle" | "loading" | "ready" | "status" | "failed";
 /** Why a `failed` chat did not start; `wait` holds the seconds before trying again can work, until they pass. */
 export type StartFailure = { limited: boolean; wait?: number };
 
+function startFailure(error: unknown): StartFailure {
+  const limited = error instanceof ApiError && error.httpStatus === 429;
+  return { limited, wait: (limited && error.retryAfter) || undefined };
+}
+
 /** Composed where it is shown, so it follows a language picked afterwards. */
 export const startFailureText = ({ limited, wait }: StartFailure, t: Messages) => (limited ? t.startLimited(wait) : t.startError);
 
@@ -151,9 +156,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
 
   /** The chat could not start: why, and the retry once it can work. */
   function failStart(error: unknown, words = t): void {
-    const limited = error instanceof ApiError && error.httpStatus === 429;
-    const wait = (limited && error.retryAfter) || undefined;
-    const reason: StartFailure = { limited, wait };
+    const reason = startFailure(error);
+    const { wait } = reason;
     setFailure(reason);
     // A retry before the server's wait is over would only be refused again.
     if (wait) setTimeout(() => setFailure({ limited: false }), wait * 1000);
@@ -388,7 +392,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
           if (!clean) return giveUp(t.noAnswer);
           clean = false;
           const next = await renewSession(null, replyId);
-          if (!next.ok) return patch(replyId, () => null);
+          if (!next.ok) return next.failure === undefined ? patch(replyId, () => null) : giveUp(next.failure);
           activeEpoch = next.epoch;
         }
         const token = tokenRef.current;
@@ -537,9 +541,10 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
    * fresh 24-hour, unremembered one. Invalidates the previous generation (pending turns, streams and persistence
    * replies), drops the rejected token, stops the turn, clears the history and shows loading before a single new
    * session. With `replyId`, the turn that asks for it goes on: only its question and what there is of its reply stay on screen.
-   * A failure leaves the chat in the normal failed state with its retry, never using the old token.
+   * A failure leaves the chat in the normal failed state with its retry, or is returned for that turn to show it with
+   * its question; either way the old token is never used.
    */
-  async function renewSession(failedToken: string | null, replyId?: number): Promise<{ ok: true; epoch: number } | { ok: false }> {
+  async function renewSession(failedToken: string | null, replyId?: number): Promise<{ ok: true; epoch: number } | { ok: false; failure?: string }> {
     if (tokenRef.current !== failedToken) return { ok: false };
     const epoch = ++epochRef.current;
     pendingFreshRef.current = true;
@@ -572,12 +577,12 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       return { ok: true, epoch };
     } catch (error) {
       if (epochRef.current !== epoch) return { ok: false };
-      setItems([]);
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
         showStatus(inactive);
         return { ok: false };
       }
+      if (replyId !== undefined) return { ok: false, failure: startFailureText(startFailure(error), t) };
       failStart(error);
       return { ok: false };
     }
