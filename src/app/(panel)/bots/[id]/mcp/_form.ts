@@ -7,6 +7,7 @@ import { errorCodeText } from "@/ui/templates/leads/delivery";
 import type { McpConnection, McpServerValues, McpToolRow } from "@/ui/templates/tools/McpServerTemplate";
 import type { ToolTestResult } from "@/ui/templates/tools/ToolTestPanel";
 
+import { dateTimeFormat } from "../../../_dates";
 import { describePathErrors, type ErrorTarget } from "../../../_errors";
 import { callCodes, durationText, echoHeaders, headerValues, readHeaders, reentryRows, seconds, timeoutMsOf } from "../tools/_form";
 
@@ -117,7 +118,7 @@ export const mcpCodeText = (code: string, m: Messages): string => errorCodeText(
 
 /** What the last listing found and the last error, for the connection card. The switch of a server that is down is the agent's own: the core does not report it, so it is never `down` here. */
 export function connectionOf(m: Messages, locale: Locale, server: McpServerConfig): McpConnection {
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateTimeFormat(locale);
   const listed =
     server.refreshedAt === null || server.protocolVersion === null
       ? undefined

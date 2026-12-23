@@ -10,6 +10,7 @@ import { dictionary } from "@/platform/i18n";
 import { ContactDetailTemplate } from "@/ui/templates/leads/ContactDetailTemplate";
 
 import { requireScope } from "../../_auth/access";
+import { dateTimeFormat } from "../../_dates";
 import { PanelShell } from "../../_shell/PanelShell";
 import { languageName } from "../../conversations/_view";
 import { deleteContactAction, resendContactAction } from "../actions";
@@ -57,7 +58,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       <ContactDetailTemplate
         email={lead.email}
         test={lead.test ? m.conversations.test : undefined}
-        captured={new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(lead.createdAt)}
+        captured={dateTimeFormat(locale, "long").format(lead.createdAt)}
         appearance={{ name: appearance?.name ?? m.conversations.unknownAppearance, coat: appearance?.accent ?? "" }}
         language={languageName(locale, lead.language)}
         fields={detailFields(forms.get(lead.botId) ?? [], lead.data, locale)}

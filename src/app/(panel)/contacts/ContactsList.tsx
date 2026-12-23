@@ -7,6 +7,7 @@ import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import { ContactsListTemplate, type ContactRow } from "@/ui/templates/leads/ContactsListTemplate";
 
+import { dateTimeFormat } from "../_dates";
 import { appearanceOptions, botOptions } from "../conversations/_labels";
 import { contactsHref, filterValues, filtersOf, type ContactsQuery } from "./_query";
 import { clip, fieldsOf, mainColumns, namesOf } from "./_view";
@@ -46,7 +47,7 @@ export async function ContactsList({ scope, bot, query }: { scope: Scope; bot?: 
   const base = bot === undefined ? "/contacts" : `/bots/${bot.id}/contacts`;
   // The admin's URL already names the bot.
   const hrefQuery: ContactsQuery = admin ? { ...effective, bot: undefined } : effective;
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateTimeFormat(locale);
   const number = new Intl.NumberFormat(locale);
   const several = !admin && names.bots.size > 1;
   const filtered = Boolean((!admin && botId) || query.appearance || query.from || query.to || query.delivery);
@@ -107,7 +108,7 @@ export async function ContactsList({ scope, bot, query }: { scope: Scope; bot?: 
         export: l.export,
         listTitle: l.listTitle,
         listMeta: plural(locale, l.count, page.total),
-        filters: l.filters,
+        filters: { ...l.filters, daysHelp: m.activity.filters.daysHelp },
         columns: l.columns,
         delivery: m.leads.delivery,
         missing: l.missing,

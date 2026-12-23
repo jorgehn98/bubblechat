@@ -3,6 +3,7 @@ import type { Locale, Messages } from "@/platform/i18n";
 import type { McpServerRow } from "@/ui/templates/bot/AgentPanel";
 import { fill } from "@/ui/templates/fill";
 
+import { dateTimeFormat } from "../../../_dates";
 import { mcpCodeText } from "./_form";
 
 /**
@@ -12,7 +13,7 @@ import { mcpCodeText } from "./_form";
  */
 export function mcpRows(m: Messages, locale: Locale, botId: string, tools: readonly ToolSummary[]): McpServerRow[] {
   const t = m.tools.mcp.list;
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateTimeFormat(locale);
   return tools
     .filter((tool): tool is McpServerSummary => tool.kind === "mcp")
     .map((server) => ({

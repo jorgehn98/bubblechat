@@ -4,6 +4,7 @@ import type { Scope } from "@/platform/domain";
 import type { Locale, Messages } from "@/platform/i18n";
 import type { TranscriptAnalysisProps, TranscriptAnalysisView } from "@/ui/templates/transcript/AnalysisCard";
 
+import { dateTimeFormat } from "../_dates";
 import { withoutInvisible } from "./_view";
 
 type Words = Messages["conversations"]["analysis"];
@@ -58,7 +59,7 @@ function doneView(analysis: Analysis, locale: Locale, words: Words): TranscriptA
     unanswered: phrases(analysis.unanswered),
     ...(analysis.flag !== null && { flag: words.flags[analysis.flag] }),
     // Same style as the transcript's messages.
-    analyzedAt: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(analysis.analyzedAt),
+    analyzedAt: dateTimeFormat(locale).format(analysis.analyzedAt),
   };
 }
 

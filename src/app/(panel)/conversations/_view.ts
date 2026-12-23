@@ -7,6 +7,8 @@ import { formatMoney, type Currency } from "@/platform/money";
 import { fill } from "@/ui/templates/fill";
 import type { TranscriptCall, TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 
+import { dateTimeFormat } from "../_dates";
+
 /** The tabs that list by what the analysis said; without one the list has every conversation. */
 export type AnalysisTab = "unresolved" | "flagged";
 
@@ -105,7 +107,7 @@ const tokenText = (number: Intl.NumberFormat, tokens: number | null) => (tokens 
  */
 export function callRows(locale: Locale, calls: readonly ConversationCall[], texts: CallTexts & CostPatterns): TranscriptCall[] {
   const number = new Intl.NumberFormat(locale);
-  const at = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const at = dateTimeFormat(locale);
   return calls.map((call, index) => ({
     id: String(index),
     time: at.format(call.at),

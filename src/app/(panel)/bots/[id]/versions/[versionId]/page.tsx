@@ -7,9 +7,10 @@ import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin } from "../../../../_auth/access";
+import { dateTimeFormat } from "../../../../_dates";
 import { PanelShell } from "../../../../_shell/PanelShell";
 import { restoreVersionAction } from "../actions";
-import { actorLabel, actorNames, AGENT_FIELDS, fieldLabel, formatProvider, formatValue, originLabel, timeFormat, type AgentFieldKey } from "../_labels";
+import { actorLabel, actorNames, AGENT_FIELDS, fieldLabel, formatProvider, formatValue, originLabel, type AgentFieldKey } from "../_labels";
 import { diffPrompt } from "../_diff";
 import { VersionDetailScreen } from "./VersionDetailScreen";
 
@@ -35,7 +36,7 @@ export default async function BotVersionPage({ params }: { params: Promise<{ id:
   const t = m.bots.versions;
   const d = t.detail;
   const names = await actorNames(scope, [version.actor]);
-  const time = timeFormat(locale);
+  const time = dateTimeFormat(locale);
   const formattedTime = time.format(version.createdAt);
   const changedKeys = AGENT_FIELDS.filter((field) => JSON.stringify(version.settings[field]) !== JSON.stringify(current[field]));
   const matchesCurrent = changedKeys.length === 0;

@@ -4,6 +4,7 @@ import { formLabelsOfBots, type LabeledField, type Lead } from "@/cores/leads";
 import type { Scope } from "@/platform/domain";
 import type { Locale } from "@/platform/i18n";
 
+import { dateTimeFormat } from "../_dates";
 import { loadNames, type Names } from "../conversations/_labels";
 
 /** The most columns of form fields the list adds after the email: more would not fit a row. */
@@ -48,7 +49,7 @@ export function clip(value: string | undefined): string | undefined {
   return chars.length > CELL_CHARS ? `${chars.slice(0, CELL_CHARS - 1).join("")}…` : value;
 }
 
-const whenText = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(date);
+const whenText = (locale: Locale, date: Date) => dateTimeFormat(locale, "long").format(date);
 
 /**
  * The delivery card's data: when it was delivered is for both; attempts, error, the last attempt and

@@ -12,6 +12,7 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
+import { dateTimeFormat } from "../../_dates";
 import { errorText } from "../../_errors";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
@@ -97,7 +98,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
   const rows = plural(locale, c.rows, catalogue.rowCount);
   const columnCount = plural(locale, c.columnCount, catalogue.columns.length);
   const visible = catalogue.columns.filter((column) => column.agentVisible).length;
-  const date = catalogue.lastImportAt === null ? undefined : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(catalogue.lastImportAt);
+  const date = catalogue.lastImportAt === null ? undefined : dateTimeFormat(locale).format(catalogue.lastImportAt);
 
   return (
     <PanelShell signed={signed} section={admin ? "bots" : "knowledge"} path={catalogueHref({ ...here, row: editorOpen ? query.row : undefined })}>

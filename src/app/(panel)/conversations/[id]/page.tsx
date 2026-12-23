@@ -16,6 +16,7 @@ import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
+import { dateTimeFormat } from "../../_dates";
 import { PanelShell } from "../../_shell/PanelShell";
 import { resolutionTexts, transcriptAnalysis } from "../_analysis";
 import { callRows, languageName, mergeByTime, noticesOf, toolItem, usageCost, type Converted } from "../_view";
@@ -107,7 +108,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   }
 
   // Same style as the list: a short numeric date reads as another day in the other language (12/8/26).
-  const at = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const at = dateTimeFormat(locale);
   // Message text is untrusted: the visitor's is rendered as plain text, the assistant's only
   // through renderMarkdown (in the template), the transcript's single HTML gate.
   const spoken: Timed[] = messages.map((message) => ({
@@ -130,7 +131,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   }));
   const items = mergeByTime(spoken, called).map((entry) => entry.item);
   const count = plural(locale, c.messages, conversation.messageCount);
-  const started = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(conversation.startedAt);
+  const started = dateTimeFormat(locale, "long").format(conversation.startedAt);
   const texts = c.detail.texts;
   // Read inside the messages, which carry the conversation's language: their words go in it too, when the panel has it.
   const spokenLanguage = conversation.language.split("-")[0]!.toLowerCase();
@@ -139,7 +140,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   return (
     <PanelShell signed={signed} section="conversations" path={`/conversations/${conversation.id}`}>
       <TranscriptTemplate
-        title={conversation.question ?? fill(c.detail.untitled, { date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(conversation.startedAt) })}
+        title={conversation.question ?? fill(c.detail.untitled, { date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(conversation.startedAt) })}
         appearance={
           appearance
             ? { name: appearance.name, coat: appearance.accent, domain: appearance.domains[0] ?? "" }

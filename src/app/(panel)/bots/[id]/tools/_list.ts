@@ -3,6 +3,7 @@ import type { Locale, Messages } from "@/platform/i18n";
 import type { WebhookToolRow } from "@/ui/templates/bot/AgentPanel";
 import { fill } from "@/ui/templates/fill";
 
+import { dateTimeFormat } from "../../../_dates";
 import { callCodeText } from "./_form";
 
 /**
@@ -10,7 +11,7 @@ import { callCodeText } from "./_form";
  * on: an off tool is just off, and its error line stays as the reason it may have been switched off.
  */
 export function webhookRows(m: Messages, locale: Locale, botId: string, tools: readonly ToolSummary[]): WebhookToolRow[] {
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateTimeFormat(locale);
   // The MCP servers have their own rows (`mcpRows`).
   return tools.filter((tool): tool is HttpToolSummary => tool.kind === "http").map((tool) => ({
     id: tool.id,

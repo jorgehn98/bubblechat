@@ -4,6 +4,7 @@ import { fill } from "@/ui/templates/fill";
 import type { UnansweredRow, UnansweredTemplateProps, UnansweredView } from "@/ui/templates/unanswered/UnansweredTemplate";
 
 import { addMonths, capitalize, monthYear, pickMonth } from "../_billing/format";
+import { dateTimeFormat } from "../_dates";
 import { ANALYTICS_SETTINGS_HREF } from "../conversations/_analysis";
 import { withoutInvisible } from "../conversations/_view";
 import { documentsHref } from "../knowledge/_view";
@@ -54,7 +55,7 @@ export function unansweredProps({
   const { month, value, options: months } = pickMonth(locale, requestedMonth, today);
   const name = { bot: bot.name };
   // Same style as the conversation list's.
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateTimeFormat(locale);
   // The column already says what the figure counts, as in the gallery.
   const number = new Intl.NumberFormat(locale);
 
