@@ -70,4 +70,19 @@ describe("the Idiomas card", () => {
     expect(host.textContent).toContain("Elige otro.");
     expect(select().getAttribute("aria-invalid")).toBe("true");
   });
+
+  it("keeps what is ticked and not saved yet when the page brings the same stored languages again", async () => {
+    await click(box("fr"));
+    // Another card of the tab was saved: the page is rendered again, with equal values in a new object.
+    await act(async () => {
+      root.render(<LanguagesScreen catalogue={catalogue} values={{ languages: ["es", "en"], defaultLanguage: "es" }} texts={m.bots.settings.languages} action={refuse} />);
+    });
+    expect(box("fr").checked).toBe(true);
+    // A stored choice that did change is shown.
+    await act(async () => {
+      root.render(<LanguagesScreen catalogue={catalogue} values={{ languages: ["es", "de"], defaultLanguage: "de" }} texts={m.bots.settings.languages} action={refuse} />);
+    });
+    expect(["es", "en", "fr", "de"].filter((code) => box(code).checked)).toEqual(["es", "de"]);
+    expect(select().value).toBe("de");
+  });
 });

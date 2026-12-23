@@ -522,7 +522,7 @@ export const en = {
       after: {
         users: "Add its users: each one signs in with a temporary password and changes it on the way in.",
         bots: "Bots are assigned to a client when they are created.",
-        archive: "You can rename or archive it at any time. Once archived, nobody from that client can sign in.",
+        archive: "You can rename or archive it at any time. Once archived, nobody from that client can sign in and its bots do not answer on their websites.",
       },
     },
     rename: {
@@ -544,11 +544,11 @@ export const en = {
         trigger: "Archive client",
         title: "Archive {name}?",
         description:
-          "Its users will not be able to sign in, and their open sessions end now. Nothing is deleted and you can restore it at any time.",
+          "Its users will not be able to sign in, and their open sessions end now. Its bots will stop answering on their websites, and its API and alerts keys will be refused. Nothing is deleted and you can restore it at any time.",
         confirm: "Archive",
       },
       cancel: "Cancel",
-      archived: "Archived client: its users cannot sign in.",
+      archived: "Archived client: its users cannot sign in, its bots do not answer on their websites, and its API and alerts keys are refused.",
       restore: "Restore",
       sectionsLabel: "Client sections",
       tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend", alerts: "Alerts", ingest: "API" },
@@ -2099,6 +2099,8 @@ export const en = {
     subtitle: "Appearance of {bot}",
     saved: "Appearance saved.",
     saveError: "Not saved: check the fields marked in red.",
+    savedPartly: "Only part was saved: check the fields marked in red to save the rest.",
+    savedPartlyOnly: "Only part was saved.",
     create: { title: "New appearance", subtitle: "A new appearance for {bot}", save: "Create appearance", saving: "Creating…" },
     try: {
       action: "Try",

@@ -136,7 +136,7 @@ export function WebhookEditorForm({
       <div className={saved === undefined ? `${styles.layout} ${styles.alone}` : styles.layout}>
         <div className={styles.form}>
           {/* Outside what each result mounts again, so its live region is already there. */}
-          <ResultFocus result={state}>
+          <ResultFocus result={state} reveal>
             <StatusSlot tone={shown?.tone}>{shown?.text}</StatusSlot>
             <ToolForm
               key={attempt}
@@ -390,6 +390,7 @@ function ContextFields({
   errors?: Partial<Record<string, string>>;
   texts: Texts["context"];
 }) {
+  // Errors go by row id, the place the row was posted in: each result mounts the editor again.
   const [rows, setRows] = useState<ContextEntry[]>(() => initial.map((row, id) => ({ ...row, id })));
   const nextId = useRef(initial.length);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -408,7 +409,7 @@ function ContextFields({
             <li key={row.id} className={styles.item}>
               <fieldset className={styles.contextRow}>
                 <legend className="bc-sr-only">{`${t.title} ${i + 1}`}</legend>
-                <Field className={styles.cell} label={t.key} error={errors?.[`context.${i}.key`]}>
+                <Field className={styles.cell} label={t.key} error={errors?.[`context.${row.id}.key`]}>
                   {(p) => (
                     <Input
                       {...p}

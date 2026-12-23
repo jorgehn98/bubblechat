@@ -63,3 +63,12 @@ describe("clients money view", () => {
     expect(html).toContain(c.list.columns.users);
   });
 });
+
+const empty = (query?: string) => renderToStaticMarkup(<ClientsListTemplate {...props(undefined)} rows={[]} filters={{ action: "/", statusTabs: [], query, clearHref: "/clear" }} />);
+
+describe("clients list with no rows", () => {
+  it("offers to clear the search only when there is one", () => {
+    expect(empty("zz")).toContain('href="/clear"');
+    expect(empty()).not.toContain('href="/clear"');
+  });
+});

@@ -34,6 +34,9 @@ const q = <T extends Element>(selector: string) => {
   return found;
 };
 
+const field = (key: string) => ({ key, labels: { es: key, en: key }, type: "text", required: false }) as const;
+const remove = (name: string) => act(async () => q<HTMLElement>(`[aria-label="${copy.es.texts.form.remove.replace("{name}", name)}"]`).click());
+
 /** Sets a control the way a user does, through the events React listens to. */
 function change(element: HTMLInputElement | HTMLSelectElement, value: string) {
   const proto = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -97,5 +100,33 @@ describe("LeadFormScreen after a refused save", () => {
     expect(host.textContent).toContain("24 meses");
     expect(host.querySelector<HTMLAnchorElement>('a[href="/bots/b?tab=settings"]')?.textContent).toContain(copy.es.texts.form.retentionLink);
     expect(host.querySelector('[name="retentionMonths"]')).toBeNull();
+  });
+
+  it("keeps the refusal of a field with its row when another one is removed, and takes it away with its own", async () => {
+    const refused: LeadFormState = {
+      errors: { "fields.2.key": "bad key", "fields.2.labels.es": "bad label" },
+      notice: { tone: "danger", text: "Not saved." },
+      values: { ...initial, fields: [email, field("city"), field("Bad Key"), field("phone")] },
+    };
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        <LeadFormScreen
+          {...{ title: "t", retention: { text: "24 meses", href: "/r" }, locales: [{ code: "es", label: "ES" }], maxFields: 12, canTest: false, texts: copy.es.texts }}
+          initial={initial}
+          action={async () => refused}
+          testAction={async () => ({})}
+        />,
+      );
+    });
+    await act(async () => q<HTMLFormElement>("form").requestSubmit(q<HTMLButtonElement>('form button[type="submit"]')));
+    const marked = () => [...(host?.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]') ?? [])].map((input) => [input.name, input.value]);
+
+    await remove("city");
+    expect(marked()).toEqual([["fields.1.key", "Bad Key"], ["fields.1.labels.es", "Bad Key"]]);
+    await remove("Bad Key");
+    expect(marked()).toEqual([]);
   });
 });

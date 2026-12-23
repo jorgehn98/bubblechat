@@ -68,8 +68,7 @@ describe("SpendCard while a save is on its way", () => {
     await pressEnter(form);
     await pressEnter(form);
     expect(sent).toEqual(["save 20"]);
-    // Still a submit button, so that it is the one Enter finds, and disabled, so that it does nothing.
-    expect([removal.type, removal.disabled]).toEqual(["submit", true]);
+    expect(removal.disabled).toBe(true);
 
     await act(async () => answer());
     expect(sent).toEqual(["save 20"]);

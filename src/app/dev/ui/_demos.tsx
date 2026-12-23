@@ -23,6 +23,15 @@ export function ToastDemo(props: { ok: string; okMessage: string; error: string;
   );
 }
 
+/** On the client: a loading button cancels its clicks, and a Server Component cannot pass it that handler. */
+export function LoadingButtonDemo({ label, loadingLabel }: { label: string; loadingLabel: string }) {
+  return (
+    <Button variant="primary" loading loadingLabel={loadingLabel}>
+      {label}
+    </Button>
+  );
+}
+
 // Same pairs as measureContrast() in design/system.html (without the widget ones).
 const PAIRS = [
   ["text1Bg", "--bc-text-1", "--bc-bg"],

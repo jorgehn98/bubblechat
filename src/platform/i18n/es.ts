@@ -522,7 +522,7 @@ export const es: Messages = {
       after: {
         users: "Añade sus usuarios: cada uno entra con una contraseña temporal y la cambia al entrar.",
         bots: "Los bots se asignan a un cliente al crearlos.",
-        archive: "Puedes renombrarlo o archivarlo cuando quieras. Archivado, nadie de ese cliente puede entrar.",
+        archive: "Puedes renombrarlo o archivarlo cuando quieras. Archivado, nadie de ese cliente puede entrar y sus bots no responden en las webs.",
       },
     },
     rename: {
@@ -544,11 +544,11 @@ export const es: Messages = {
         trigger: "Archivar cliente",
         title: "¿Archivar {name}?",
         description:
-          "Sus usuarios no podrán entrar y sus sesiones abiertas se cierran ahora. No se borra nada y puedes restaurarlo cuando quieras.",
+          "Sus usuarios no podrán entrar y sus sesiones abiertas se cierran ahora. Sus bots dejarán de responder en las webs y sus claves de API y de alertas se rechazarán. No se borra nada y puedes restaurarlo cuando quieras.",
         confirm: "Archivar",
       },
       cancel: "Cancelar",
-      archived: "Cliente archivado: sus usuarios no pueden entrar.",
+      archived: "Cliente archivado: sus usuarios no pueden entrar, sus bots no responden en las webs y sus claves de API y de alertas se rechazan.",
       restore: "Restaurar",
       sectionsLabel: "Secciones del cliente",
       tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto", alerts: "Alertas", ingest: "API" },
@@ -2100,6 +2100,8 @@ export const es: Messages = {
     subtitle: "Apariencia de {bot}",
     saved: "Apariencia guardada.",
     saveError: "No se ha guardado: revisa los campos marcados en rojo.",
+    savedPartly: "Solo se ha guardado una parte: corrige los campos marcados en rojo para guardar el resto.",
+    savedPartlyOnly: "Solo se ha guardado una parte.",
     create: { title: "Nueva apariencia", subtitle: "Una apariencia nueva para {bot}", save: "Crear apariencia", saving: "Creando…" },
     try: {
       action: "Probar",

@@ -23,7 +23,7 @@ export function LeadFormScreen({ action, testAction, initial, ...template }: Lea
   const [attempt] = useAttempts(state);
 
   return (
-    <ResultFocus result={state}>
+    <ResultFocus result={state} reveal>
       <LeadFormTemplate
         {...template}
         formKey={attempt}

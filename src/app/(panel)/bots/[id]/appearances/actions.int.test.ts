@@ -112,6 +112,35 @@ describe("saveAppearanceAction", () => {
     expect(state.errors?.domains).toMatch(/^Not valid: not a domain\. Write only the domain name,/);
   });
 
+  it("says only part was saved when it was, and that nothing was when what it accepted changed nothing", async () => {
+    const { id } = await seed();
+    const notAnImage = new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" });
+    const partly = { tone: "danger", text: "Only part was saved: check the fields marked in red to save the rest." };
+    const nothing = { tone: "danger", text: "Not saved: check the fields marked in red." };
+
+    const texts = await saveAppearanceAction(id, {}, form([["version", await versionOf(id)], ...style(), ...aiNotice("A new notice."), ["avatar", notAnImage]]));
+    expect(texts.notice).toEqual(partly);
+    expect((await getAppearance(admin, id))?.texts.es?.aiNotice).toBe("A new notice.");
+    // The same texts again: they are already saved, and the image is still refused.
+    const again = await saveAppearanceAction(id, texts, form([["version", texts.version ?? ""], ...style(), ...aiNotice("A new notice."), ["avatar", notAnImage]]));
+    expect(again.notice).toEqual(nothing);
+
+    const badLink: Array<[string, string]> = [...style(), ...aiNotice(), ["texts.es.privacyUrl", "http://not-https.example"]];
+    const image = await saveAppearanceAction(id, {}, form([...badLink, ["logo", png(10)]]));
+    expect(image.notice).toEqual(partly);
+    expect((await getAppearance(admin, id))?.imageVersions.logo).toBe(1);
+    // No image was sent, so none was saved.
+    expect((await saveAppearanceAction(id, {}, form(badLink))).notice).toEqual(nothing);
+  });
+
+  it("says only part was saved also when the refusal has no field to mark", async () => {
+    const { id } = await seed();
+    const button: Array<[string, string]> = [["texts.es.buttons.0.label", ""], ["texts.es.buttons.0.kind", "message"], ["texts.es.buttons.0.value", "Hello"]];
+    const state = await saveAppearanceAction(id, {}, form([...style(), ...aiNotice(), ...button, ["logo", png(10)]]));
+    expect(state.errors).toEqual({});
+    expect(state.notice?.text).toMatch(/^Only part was saved\. \S/);
+  });
+
   it("names every refused domain, worded in the plural", async () => {
     const { id } = await seed();
     const state = await saveAppearanceAction(id, {}, form([...style(), ["domains", "not a domain"], ["domains", "also/wrong"]]));
