@@ -251,6 +251,15 @@ describe("tools: how a failing call is named", () => {
     });
   });
 
+  it("answers a server that pings while it lists its tools, whose 202 to that answer is right, and logs no transport error", async () => {
+    // Several pages, so the answer to the ping has gone and come back before the client closes.
+    const { value, logged } = await capturingLogs(() => listed({ mode: "legacy", discoverStatus: 400, pageSize: 1, ping: true }));
+    expect(value.result).toMatchObject({ ok: true });
+    // The one message without a method is the answer to the ping.
+    expect(value.fake.posts().filter((rpc) => rpc === undefined)).toHaveLength(1);
+    expect(logged).not.toContain("MCP transport error");
+  });
+
   it("starts no timer for a call without a limit: its signal would stay in memory until the timer ends", async () => {
     const made = await ready();
     const timeout = vi.spyOn(AbortSignal, "timeout");

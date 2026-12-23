@@ -478,7 +478,7 @@ describe("tools: callTool", () => {
     expect(received).toHaveLength(1);
     const [req] = received;
     expect(req).toMatchObject({ method: "POST", url: "/hook" });
-    expect(req?.headers).toMatchObject({ "content-type": "application/json", "idempotency-key": expect.stringMatching(/^turn-1:./), authorization: "Bearer abc", "x-env": "prod" });
+    expect(req?.headers).toMatchObject({ "content-type": "application/json", "idempotency-key": expect.stringMatching(/^turn-1:[0-9a-f-]{36}$/), authorization: "Bearer abc", "x-env": "prod" });
     // A visitor's call is not a test, whatever a stored row says.
     expect(req?.headers["x-bubblechat-test"]).toBeUndefined();
     expect(JSON.parse(req?.body ?? "")).toEqual({
@@ -538,7 +538,7 @@ describe("tools: callTool", () => {
     expect(req?.method).toBe("GET");
     expect(req?.body).toBe("");
     expect(req?.headers["content-type"]).toBeUndefined();
-    expect(req?.headers["idempotency-key"]).toBeTruthy();
+    expect(req?.headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}:[0-9a-f-]{36}$/);
     const query = new URL(req?.url ?? "", "http://x").searchParams;
     expect([...query.entries()]).toEqual([["key", "1"], ["stock_ref", "AB 1&x"], ["lang", "es"], ["qty", "3"], ["urgent", "true"]]);
   });

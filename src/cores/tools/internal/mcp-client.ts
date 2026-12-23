@@ -95,7 +95,7 @@ export async function prepareTarget(endpoint: McpEndpoint): Promise<{ ok: true; 
   }
 }
 
-/** The JSON-RPC message of a POST: a request has an id, a notification has none. */
+/** The JSON-RPC message of a POST: a request has a method and an id, a notification no id, and our answer to a request of the server no method. */
 const sentMessage = (body: unknown): { id?: unknown; method?: unknown } => (typeof body === "string" ? (JSON.parse(body) as object) : {});
 
 /** Whether a JSON body, one message or several, holds the response to the request `id`, which the SDK compares as a number. */
@@ -136,7 +136,7 @@ function clientFetch(target: McpTarget, maxResponseBytes: number, onCallAnswered
       const response = await inner(input, init);
       const { id, method } = sentMessage(init?.body);
       if (method === "tools/call") onCallAnswered?.();
-      if (id !== undefined) await refuseUnanswered(response, id);
+      if (method !== undefined && id !== undefined) await refuseUnanswered(response, id);
       return response;
     }
     const grace = AbortSignal.timeout(CLOSE_GRACE_MS);
