@@ -1323,7 +1323,7 @@ describe("conversation", () => {
     await waitForField();
   });
 
-  it("keeps the part when a limit refuses the retry, says the wait, and then asks for that same attempt", async () => {
+  it("keeps the part when a limit refuses the retry, and says the wait", async () => {
     const cut = controlledStream();
     routes["POST turn"] = [
       () => cut.response(),
@@ -1343,7 +1343,7 @@ describe("conversation", () => {
 
     buttonNamed("Reintentar")?.click();
     await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Sirve para la ciudad."]));
-    expect(sends()).toEqual(["A1", "A1", "A2", "A2"]);
+    expect(sends()).toEqual(["A1", "A1", "A2", "A3"]);
   });
 
   it("keeps the part and its rating when the retry fails without a word, and asks for the attempt after it", async () => {
@@ -1390,43 +1390,10 @@ describe("conversation", () => {
   });
 
   it.each([
-    ["shows the answer that was stored meanwhile", [textReply("Son 20 €.")], ["A1"]],
-    ["asks for another answer, with no second press, when that attempt had failed", [retryRequired(1), textReply("Son 20 €.")], ["A1", "A2"]],
-    ["asks for the attempt after the last one, that of another tab included", [retryRequired(4), textReply("Son 20 €.")], ["A1", "A5"]],
-  ])("asks first what became of a message nobody knows about when it is retried: %s", async (_, replies, expected) => {
+    ["the answer that was stored meanwhile", [textReply("Son 20 €.")], ["A2"]],
+    ["the answer that was still being written", [inProgress, textReply("Son 20 €.")], ["A2", "A2"]],
+  ])("gets %s when the visitor retries a message nobody knows about", async (_, replies, expected) => {
     routes["POST turn"] = [offline, offline, ...replies];
-    await openWidget();
-    await sendMessage("¿Precio?");
-    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
-
-    buttonNamed("Reintentar")?.click();
-
-    await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Son 20 €."]));
-    expect(sends().slice(2)).toEqual(expected);
-    expect(ownMessages()).toEqual(["Tú: ¿Precio?"]);
-  });
-
-  it("asks for no other answer by itself once a request of the same press may have started one", async () => {
-    const stream = controlledStream();
-    routes["POST turn"] = [offline, offline, () => stream.response(), retryRequired(1, { text: "Son" }), textReply("Son 20 €.")];
-    await openWidget();
-    await sendMessage("¿Precio?");
-    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
-    buttonNamed("Reintentar")?.click();
-    await vi.waitFor(() => expect(sends()).toHaveLength(3));
-    stream.push("Son");
-    stream.fail();
-
-    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
-    expect(sends()).toEqual(["A1", "A1", "A1", "A1"]);
-    buttonNamed("Reintentar")?.click();
-
-    await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Son 20 €."]));
-    expect(sends().at(-1)).toBe("A2");
-  });
-
-  it("asks for no other answer by itself when the retried message was already being answered", async () => {
-    routes["POST turn"] = [offline, offline, inProgress, retryRequired(1), textReply("Son 20 €.")];
     await openWidget();
     await waitForField();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -1436,31 +1403,44 @@ describe("conversation", () => {
     buttonNamed("Reintentar")?.click();
     await vi.advanceTimersByTimeAsync(2000);
 
-    // What ran may be a copy of the retry that the browser sent.
-    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
-    expect(sends()).toEqual(["A1", "A1", "A1", "A1"]);
-    buttonNamed("Reintentar")?.click();
     await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Son 20 €."]));
-    expect(sends().at(-1)).toBe("A2");
+    expect(sends().slice(2)).toEqual(expected);
+    expect(ownMessages()).toEqual(["Tú: ¿Precio?"]);
   });
 
-  it("shows the part the server had of a message nobody knew about, also when a limit refuses the next attempt", async () => {
-    routes["POST turn"] = [
-      offline,
-      offline,
-      retryRequired(1, { text: "Son", ref: TURN_REF }),
-      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
-    ];
+  it.each([
+    // The browser may send a copy of the request on its own: then this is the first thing the widget hears.
+    ["once it had failed", [retryRequired(2)], ["A2"]],
+    ["after waiting for it", [inProgress, retryRequired(2)], ["A2", "A2"]],
+    ["after a cut", [offline, retryRequired(2)], ["A2", "A2"]],
+  ])("asks for one attempt with each press, also when it learns %s that the attempt left no answer", async (_, replies, expected) => {
+    routes["POST turn"] = [offline, offline, ...replies, textReply("Son 20 €.")];
     await openWidget();
+    await waitForField();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await sendMessage("¿Precio?");
     await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
-    expect(answers()).toEqual([]);
+
+    buttonNamed("Reintentar")?.click();
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    expect(sends().slice(2)).toEqual(expected);
+
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Son 20 €."]));
+    expect(sends().at(-1)).toBe("A3");
+  });
+
+  it("asks for the attempt after the last one the server knows, that of another tab included", async () => {
+    routes["POST turn"] = [offline, retryRequired(4, { text: "Son" }), textReply("Son 20 €.")];
+    await openWidget();
+    await sendMessage("¿Precio?");
+    await vi.waitFor(() => expect(answers()).toEqual(["Asistente: SonRespuesta incompleta"]));
 
     buttonNamed("Reintentar")?.click();
 
-    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 30 s."));
-    expect(sends()).toEqual(["A1", "A1", "A1", "A2"]);
-    expect(answers()).toEqual(["Asistente: SonRespuesta incompleta"]);
+    await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Son 20 €."]));
+    expect(sends()).toEqual(["A1", "A1", "A5"]);
   });
 
   it.each([
@@ -1508,7 +1488,7 @@ describe("conversation", () => {
 
     await sendMessage("¿Precio?");
 
-    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 30 s."));
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta. Vuelve a intentarlo en 30 s."));
     expect(buttonNamed("Reintentar")).toBeDefined();
   });
 
@@ -1535,26 +1515,40 @@ describe("conversation", () => {
   });
 
   it("drops a token refused after a broken stream, and sends the message to a new conversation only when the visitor asks", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
     routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
-    const stream = controlledStream();
-    routes["POST turn"] = [() => stream.response(), () => json({ error: { code: "unauthorized" } }, 401), textReply("Hecho.")];
+    const limited = deferred();
+    routes["POST turn"] = [
+      () => json({ error: { code: "internal" } }, 500),
+      retryRequired(1, { text: "Hec", ref: TURN_REF }),
+      offline,
+      () => json({ error: { code: "unauthorized" } }, 401),
+      limited.route,
+      textReply("Hecho."),
+    ];
     await openWidget();
     await sendMessage("Hola");
-    stream.push("Hec");
-    await vi.waitFor(() => expect(text()).toContain("Hec"));
-    stream.fail();
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    buttonNamed("Reintentar")?.click();
 
-    // The cut request may have run a tool already: another one needs the visitor.
+    // The request that got lost may have run a tool already: another one needs the visitor.
+    await vi.waitFor(() => expect(sessionStorage.getItem(SESSION_KEY)).toBeNull());
     await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
-    expect(answers()).toEqual(["Asistente: HecRespuesta incompleta"]);
-    expect(sends()).toEqual(["A1", "A1"]);
+    expect(sends()).toHaveLength(4);
     expect(callsTo("POST session")).toHaveLength(1);
-    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+
+    // The part stays, also in the new conversation, but there it cannot be rated.
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(sends()).toHaveLength(5));
+    expect(answers()).toEqual(["Asistente: HecRespuesta incompleta", "Asistente: Escribiendo…"]);
+    expect(feedbackButtons()).toHaveLength(0);
+    limited.resolve(json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }));
+    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 30 s."));
+    expect(answers()).toEqual(["Asistente: HecRespuesta incompleta"]);
 
     buttonNamed("Reintentar")?.click();
     await vi.waitFor(() => expect(answers()).toEqual(["Asistente: Hecho."]));
-    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_1", "Bearer tok_2"]);
-    expect(sends()).toEqual(["A1", "A1", "A1"]);
+    expect(callsTo("POST turn").map(authOf)).toEqual([...Array(4).fill("Bearer tok_1"), "Bearer tok_2", "Bearer tok_2"]);
     expect(ownMessages()).toEqual(["Tú: Hola"]);
   });
 
