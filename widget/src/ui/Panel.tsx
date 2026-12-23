@@ -224,10 +224,12 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                 </div>
               </div>
             )}
-            <p class="msg msg-bot">
-              <Speaker name={t.assistant} />
-              {texts.welcome}
-            </p>
+            {texts.welcome.trim() && (
+              <p class="msg msg-bot w-welcome">
+                <Speaker name={t.assistant} />
+                {texts.welcome}
+              </p>
+            )}
             {!visitorHasWritten && texts.buttons.length > 0 && (
               <div class="w-quick">
                 {texts.buttons.map((button, index) => {

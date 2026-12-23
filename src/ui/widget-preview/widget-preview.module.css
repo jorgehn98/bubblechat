@@ -139,6 +139,7 @@
   background: var(--w-surface);
   font-size: var(--bc-text-xs);
   color: var(--w-text-2);
+  white-space: pre-line;
 }
 
 .privacy svg {

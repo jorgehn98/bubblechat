@@ -74,7 +74,9 @@ export function useProactive({ config, message, statusActive, hasSession, consum
         if (alive && !shown && visibleDocument()) show();
       }, delaySeconds * 1000);
     };
-    const onActivity = () => {
+    const onActivity = (event: Event) => {
+      // An element may scroll by itself (a carousel); the visitor who scrolls one is heard by the wheel, touch or key.
+      if (event.type === "scroll" && event.target instanceof Element) return;
       if (trigger === "idle") schedule();
     };
     const onVisibility = () => {
@@ -84,9 +86,8 @@ export function useProactive({ config, message, statusActive, hasSession, consum
     if (trigger === "idle") {
       for (const type of ACTIVITY_EVENTS) {
         for (const target of [window, document]) {
-          const listener = onActivity as EventListener;
-          target.addEventListener(type, listener, { capture: true, passive: true });
-          listeners.push([target, type, listener]);
+          target.addEventListener(type, onActivity, { capture: true, passive: true });
+          listeners.push([target, type, onActivity]);
         }
       }
     }

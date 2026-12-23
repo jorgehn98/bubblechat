@@ -664,6 +664,13 @@ describe("language picker", () => {
   });
 });
 
+/** A key as a browser sends it: it leaves the shadow root. */
+function typeKey(target: Element | null, key: string, init: KeyboardEventInit = {}) {
+  for (const type of ["keydown", "keyup"]) {
+    target?.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, composed: true, cancelable: true, ...init }));
+  }
+}
+
 describe("opening the chat", () => {
   it("shows the AI notice in the dialog description and the first privacy layer", async () => {
     await openWidget();
@@ -801,6 +808,35 @@ describe("opening the chat", () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     expect(focused()).toBeNull();
+  });
+
+  it("paints no bubble for an empty welcome", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { welcome: "" }));
+
+    await openWidget();
+    await waitForField();
+
+    expect(shadow().querySelector(".msg-bot")).toBeNull();
+  });
+
+  it("keeps the keys typed in the field from the page's shortcuts, but not Escape, Tab or key combinations", async () => {
+    await openWidget();
+    await waitForField();
+    const heard: string[] = [];
+    const listen = (event: KeyboardEvent) => void heard.push(`${event.type} ${event.key}`);
+    for (const type of ["keydown", "keyup"] as const) document.addEventListener(type, listen);
+    onTestFinished(() => {
+      for (const type of ["keydown", "keyup"] as const) document.removeEventListener(type, listen);
+    });
+
+    typeKey(field(), "/");
+    typeKey(field(), "ArrowLeft");
+    expect(heard).toEqual([]);
+
+    typeKey(field(), "Tab");
+    typeKey(field(), "k", { ctrlKey: true });
+    typeKey(sendButton(), "/");
+    expect(heard).toEqual(["keydown Tab", "keyup Tab", "keydown k", "keyup k", "keydown /", "keyup /"]);
   });
 
   it("closes on Escape and gives the focus back to the launcher", async () => {
@@ -3183,6 +3219,18 @@ describe("proactive bubble", () => {
     await vi.advanceTimersByTimeAsync(1999);
     expect(bubbleRoot()).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
+    expect(bubbleRoot()).not.toBeNull();
+  });
+
+  it("does not take the scroll of an element of the page, such as a carousel, for the visitor's", async () => {
+    const carousel = document.createElement("div");
+    document.body.append(carousel);
+    onTestFinished(() => carousel.remove());
+    routes["GET config"] = () => json(proactiveConfig({ trigger: "idle", delaySeconds: 2 }));
+    await mountWithTimers();
+    await vi.advanceTimersByTimeAsync(1500);
+    carousel.dispatchEvent(new Event("scroll"));
+    await vi.advanceTimersByTimeAsync(500);
     expect(bubbleRoot()).not.toBeNull();
   });
 

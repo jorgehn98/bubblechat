@@ -12,6 +12,8 @@ import { Panel } from "./Panel";
 import { ProactiveBubble } from "./ProactiveBubble";
 import { useProactive } from "./proactive";
 
+const KEY_EVENTS = ["keydown", "keypress", "keyup"] as const;
+
 type Props = {
   /** The config the page loaded with; the language picker and a new conversation replace it. */
   config: PublicConfig;
@@ -182,8 +184,18 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
       event.preventDefault();
       close();
     };
+    // Outside the shadow root the target is the widget, not a field, so the page's one-key shortcuts would take
+    // what the visitor types. Escape, Tab and combinations stay the page's too.
+    const keepTyping = (event: KeyboardEvent) => {
+      const typed = event.key !== "Escape" && event.key !== "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (typed && (event.target as Element).id === "bc-input") event.stopPropagation();
+    };
     root.addEventListener("keydown", onKeyDown);
-    return () => root.removeEventListener("keydown", onKeyDown);
+    for (const type of KEY_EVENTS) root.addEventListener(type, keepTyping);
+    return () => {
+      root.removeEventListener("keydown", onKeyDown);
+      for (const type of KEY_EVENTS) root.removeEventListener(type, keepTyping);
+    };
   });
 
   // Back to the launcher once it is shown again (it is hidden on phones while open), unless the focus is on
