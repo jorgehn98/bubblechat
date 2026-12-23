@@ -2,7 +2,7 @@ import { desc, gte, lt, max } from "drizzle-orm";
 
 import { getDb, safeErrorCode } from "@/platform/db";
 import { record as recordEvent } from "@/platform/events";
-import { sendJob, type JobOptions } from "@/platform/jobs";
+import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
 import { compare, mul, sub } from "@/platform/money";
 
 import type { FxRate } from "./internal/conversion";
@@ -13,9 +13,10 @@ import { bilFxRates } from "./schema";
 export const fetchFxJob = {
   name: "billing.fetch-fx",
   // The ECB publishes around 16:00 CET/CEST, which is 15:00 UTC in winter and 14:00 UTC in summer: 15:30 UTC is
-  // after it in both, and 21:30 UTC is a second try for a late one. No retries, the next run takes up what is missing.
+  // after it in both, and 21:30 UTC is a second try for a late one. Its API is often slow or down for minutes around the
+  // publication: three retries, 5 to 10, 10 to 20 and 20 to 40 minutes after each failure, end long before the next run.
   // `stately` makes the startup send's singleton key hold: a second send while one is queued is dropped.
-  options: { cron: "30 15,21 * * *", policy: "stately", retryLimit: 0, expireInSeconds: 300 },
+  options: { cron: "30 15,21 * * *", policy: "stately", retryLimit: 3, retryDelay: 300, retryBackoff: true, expireInSeconds: 300 },
 } as const satisfies { name: string; options: JobOptions };
 
 /** How far back a normal run asks: a week of holidays plus margin. */
@@ -77,9 +78,10 @@ async function assertPlausible(rates: readonly FxRate[], from: string): Promise<
  * Stores the ECB rates that are missing. Asks for the last 10 days, or, while the table is empty, from 10
  * days before the first day of the previous month. Days already stored are never overwritten: a rate does not change once
  * published (BIL-D4). A failed request records `billing.fx_failed` with its code and returns: the stored rates
- * keep serving, and the next run tries again. Handler of `fetchFxJob`; `now` is a seam for tests.
+ * keep serving, and the next run tries again. Handler of `fetchFxJob`, which passes its `meta`: while the job has
+ * retries left a failure is thrown for it to try again, and only the last one is recorded. `now` is a seam for tests.
  */
-export async function fetchFxRates(options: { now?: Date } = {}): Promise<{ inserted: number } | { code: string }> {
+export async function fetchFxRates(options: { now?: Date; meta?: JobMeta } = {}): Promise<{ inserted: number } | { code: string }> {
   const today = utcDay(options.now ?? new Date());
   // Every database call is inside the try: its error is recorded as a code, never as its message.
   try {
@@ -90,6 +92,7 @@ export async function fetchFxRates(options: { now?: Date } = {}): Promise<{ inse
     const stored = await getDb().insert(bilFxRates).values(rates).onConflictDoNothing().returning({ day: bilFxRates.day });
     return { inserted: stored.length };
   } catch (error) {
+    if (options.meta && options.meta.retryCount < options.meta.retryLimit) throw error;
     // Only a code: the message of a database error carries the query's parameters.
     const code = error instanceof EcbError ? error.code : safeErrorCode(error);
     await recordEvent({ level: "warn", code: "billing.fx_failed", data: { code } });

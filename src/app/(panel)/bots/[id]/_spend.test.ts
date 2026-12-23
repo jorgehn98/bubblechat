@@ -26,6 +26,10 @@ describe("spendView", () => {
     expect([valueOf("25.0000"), valueOf("12.5000"), valueOf("0.0500"), valueOf("100")]).toEqual(["25", "12.5", "0.05", "100"]);
   });
 
+  it("shows the fourth decimal of a cap with three, so the field does not read as a thousands separator", () => {
+    expect([valueOf("12.3450"), valueOf("12.3456"), valueOf("1000.0000")]).toEqual(["12.3450", "12.3456", "1000"]);
+  });
+
   it("fills the bar with the month's spend over the cap and keeps the real percentage in words", () => {
     expect(spendView("en", dictionary("en"), cap).percent).toEqual({ value: 85, text: "85%" });
     // Over the cap (a turn in flight can overshoot): the bar stops at full, the text does not hide it.

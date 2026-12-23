@@ -91,9 +91,13 @@ export const en = {
         mixed: "Choose the whole project or single services, not both.",
         too_many: "There are too many links: choose whole projects.",
         kind_not_railway: "To link projects, choose “Railway” as the source.",
+        none_ticked: "Tick at least one project or service, or choose “None” as the source.",
       },
       name: { too_long: "Use at most 120 characters." },
-      monthlyUsd: { invalid: "Write an amount above zero, like 25 or 12.50, with at most four decimals. To remove the cap, use “Remove the cap”." },
+      monthlyUsd: {
+        invalid: "Write an amount above zero, like 25 or 12.50, with at most four decimals. To remove the cap, use “Remove the cap”.",
+        thousands: "Write the amount without a thousands separator: 1000. For decimals, use two or four digits: 12.50.",
+      },
       workspaceId: { invalid: "Use the id of the workspace as OpenRouter shows it: letters, numbers, - _ and ." },
       key: {
         too_short: "That is too short to be an OpenRouter key: copy it whole.",

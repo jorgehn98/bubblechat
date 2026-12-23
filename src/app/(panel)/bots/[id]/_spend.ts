@@ -3,8 +3,11 @@ import { plural, type Locale, type Messages } from "@/platform/i18n";
 import type { SpendCardProps } from "@/ui/templates/bot/SpendCard";
 import { fill } from "@/ui/templates/fill";
 
-/** "25.0000" is typed back as "25": the core's numeric(12, 4) text without its trailing zeros. */
-const trimmed = (amount: string) => (amount.includes(".") ? amount.replace(/\.?0+$/, "") : amount);
+/**
+ * "25.0000" is typed back as "25": the core's numeric(12, 4) text without its trailing zeros. "12.3450" stays whole:
+ * with three decimals it would read as a thousands separator, which the field refuses.
+ */
+const trimmed = (amount: string) => (amount.includes(".") && !/\.\d\d[1-9]0$/.test(amount) ? amount.replace(/\.?0+$/, "") : amount);
 
 /**
  * What the spend card shows of a bot's cap. The amounts stay decimal text from the core (MDL-D4) and

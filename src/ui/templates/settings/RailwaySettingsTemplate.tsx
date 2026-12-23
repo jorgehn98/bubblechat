@@ -158,10 +158,10 @@ export type RailwaySettingsTemplateProps = {
   };
   notice?: { tone: "success" | "danger"; text: string };
   /**
-   * Changes with every result: the forms' fields are uncontrolled and mount again with what it carries. Each form
-   * keys on it with its own prefix: two siblings with the same key make React keep a stale copy of one of them.
+   * Each changes with the results of its own form, whose fields are uncontrolled and mount again with what they carry.
+   * Each form keys on it with its own prefix: two siblings with the same key make React keep a stale copy of one of them.
    */
-  formKey?: number;
+  formKey?: { token: number; connect: number; price: number };
 };
 
 /** Ajustes · Railway: the project tokens or the workspace token, the sync state, the cached projects and the price table. */
@@ -303,7 +303,7 @@ export function RailwaySettingsTemplate({
           <p className={styles.note}>{pt.workspaceConnected}</p>
         </Card>
       ) : (
-        <form key={`token-${formKey}`} action={actions.saveProjectToken}>
+        <form key={`token-${formKey?.token}`} action={actions.saveProjectToken}>
           <Card
             title={pt.form.title}
             footer={
@@ -390,7 +390,7 @@ export function RailwaySettingsTemplate({
             </div>
           )}
           {status !== "connected" && !tokenMode && (
-            <form key={`connect-${formKey}`} action={actions.connect} className={styles.section}>
+            <form key={`connect-${formKey?.connect}`} action={actions.connect} className={styles.section}>
               <h3 className={styles.subtitle}>{c.connect.title}</h3>
               {errors.form !== undefined && (
                 <InlineAlert tone="danger" role="alert">
@@ -447,7 +447,7 @@ export function RailwaySettingsTemplate({
         <Table caption={pr.title} captionHidden columns={priceColumns} rows={prices.rows} rowKey={(row) => row.id} />
       </Card>
 
-      <form key={`price-${formKey}`} action={actions.setPrice}>
+      <form key={`price-${formKey?.price}`} action={actions.setPrice}>
         <Card title={pr.form.title} footer={<SubmitButton variant="secondary" pendingLabel={pr.form.submitting}>{pr.form.submit}</SubmitButton>}>
           <div className={styles.stack}>
             <div className={styles.fields}>

@@ -12,10 +12,27 @@ type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "pro
   action: (previous: RailwaySettingsState, formData: FormData) => Promise<RailwaySettingsState>;
 };
 
+/** A result of the action and the command it answers. */
+type Result = RailwaySettingsState & { intent?: FormDataEntryValue | null };
+
 export function RailwaySettingsScreen({ action, ...template }: Props) {
-  const [state, dispatch] = useFormAction(action, {});
-  // A fresh mount after each result, with what it carries; the token field never has a value.
-  const [attempt] = useAttempts(state);
+  // A refused workspace or price stays in its form while the other commands answer, without its error: it is not this
+  // result's, and the focus would go to it.
+  const [state, dispatch] = useFormAction<Result, FormData>(async (previous, formData) => {
+    const intent = formData.get("intent");
+    const { connectForm, priceValues } = previous;
+    return {
+      ...(intent !== "connect" && connectForm && { connectForm: { workspaceId: connectForm.workspaceId } }),
+      ...(intent !== "price" && priceValues && { priceValues }),
+      ...(await action(previous, formData)),
+      intent,
+    };
+  }, {});
+  // A fresh mount of a form after each result of its own, with what it carries; the token fields never have a value. The
+  // results of the other commands leave alone what is typed in it.
+  const [token] = useAttempts(state, (result) => result.intent === "token");
+  const [connect] = useAttempts(state, (result) => result.intent === "connect");
+  const [price] = useAttempts(state, (result) => result.intent === "price");
   const run =
     (intent: RailwayIntent): FormAction =>
     (formData) => {
@@ -26,7 +43,7 @@ export function RailwaySettingsScreen({ action, ...template }: Props) {
     <ResultFocus result={state}>
       <RailwaySettingsTemplate
         {...template}
-        formKey={attempt}
+        formKey={{ token, connect, price }}
         connectForm={state.connectForm}
         projectTokenForm={state.projectTokenForm}
         priceErrors={state.priceErrors}

@@ -320,7 +320,7 @@ The tokens and the usage data are the only things this feature stores. To stop, 
 
 ## Exchange rates
 
-OpenRouter and Railway charge in USD. The app converts with the European Central Bank's daily USD/EUR reference rate, downloaded at 15:30 and 21:30 UTC (and at start if one is missing). Nothing but a date range and the program's name and version is sent. A day without a published rate uses the last one before it; with no rate at all, the amounts that need conversion show as missing instead of being guessed. `ECB_API_URL` is optional and only changes where the rates are read from. Settings → Billing shows the latest rate with "Source: European Central Bank": the ECB publishes these rates **for information only**, so do not present a converted figure as the rate your bank or card applied.
+OpenRouter and Railway charge in USD. The app converts with the European Central Bank's daily USD/EUR reference rate, downloaded at 15:30 and 21:30 UTC, with a few retries over the next minutes if the bank's service does not answer (and at start if one is missing). Nothing but a date range and the program's name and version is sent. A day without a published rate uses the last one before it; with no rate at all, the amounts that need conversion show as missing instead of being guessed. `ECB_API_URL` is optional and only changes where the rates are read from. Settings → Billing shows the latest rate with "Source: European Central Bank": the ECB publishes these rates **for information only**, so do not present a converted figure as the rate your bank or card applied.
 
 ## Monthly close and what the client sees
 

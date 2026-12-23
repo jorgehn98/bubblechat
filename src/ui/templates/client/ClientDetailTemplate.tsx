@@ -149,10 +149,9 @@ export type ClientDetailTemplateProps = {
   };
   /**
    * The Gasto tab: the month's spend, price and infrastructure source of the client, given while it is the section.
-   * Admin only, like the page. `attempt` mounts the price and source forms again when it changes: they are
-   * uncontrolled and a result may carry other values.
+   * Admin only, like the page.
    */
-  spend?: SpendTabProps & { attempt?: number };
+  spend?: SpendTabProps;
   /** The Alerts tab: the client's alerts key and how to connect n8n, given while it is the section. Admin only, like the page. */
   alerts?: AlertsTabProps;
   /** The API tab: the client's ingest key, endpoints and how to connect n8n, given while it is the section. Admin only, like the page. */
@@ -281,8 +280,7 @@ export function ClientDetailTemplate({
     const { actions: orActions, ...card } = openrouter;
     body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
   } else if (section === "spend" && spend !== undefined && tabs.spend !== undefined) {
-    const { attempt, ...tab } = spend;
-    body = <SpendTab {...tab} formKey={attempt} />;
+    body = <SpendTab {...spend} />;
   } else if (section === "alerts" && alerts !== undefined && tabs.alerts !== undefined) {
     body = <AlertsTab {...alerts} />;
   } else if (section === "ingest" && ingest !== undefined && tabs.ingest !== undefined) {

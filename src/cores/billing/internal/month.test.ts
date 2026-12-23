@@ -23,7 +23,7 @@ const aiDay = (day: string, costUsd: string): DailyCost => ({
 });
 const railway = (coveredFrom: string | null, days: Array<{ day: string; usd: string }> = []): ClientInfraCost => ({ clientId: "c", source: "railway", coveredFrom, days });
 
-const forecast = (costs: ClientCosts, createdDay: string) => forecastOf(terms, costs, periodCosts(costs, "2026-12-01", TODAY), TODAY, createdDay);
+const forecast = (costs: ClientCosts, createdDay: string) => forecastOf(terms, costs, periodCosts(costs, "2026-12-01", TODAY), TODAY, { createdDay, archived: false });
 
 describe("forecastOf", () => {
   it("calls a day after the client was created and before Railway read it uncovered, though the month so far is covered", () => {

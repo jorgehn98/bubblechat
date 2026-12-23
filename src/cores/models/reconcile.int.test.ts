@@ -318,6 +318,22 @@ describe("reconciliation of a managed account", () => {
     expect(await actualsOf(clientId, YESTERDAY)).toHaveLength(1);
   });
 
+  it("never lets an empty /activity replace a figure, though no call of the day has a known cost", async () => {
+    const { clientId, hash } = await account();
+    await seedCall(clientId, YESTERDAY, null, { costState: "unavailable" });
+    fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 5)]);
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "ok" });
+    const figure = await dayOf(clientId, YESTERDAY);
+    const events = await eventsOf(clientId);
+
+    fake.setActivity(hash, YESTERDAY, []);
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "empty_activity" });
+    expect(await dayOf(clientId, YESTERDAY)).toEqual(figure);
+    expect(await actualsOf(clientId, YESTERDAY)).toHaveLength(1);
+    expect(await eventsOf(clientId)).toEqual(events);
+    expect(JSON.stringify(logs)).toContain("empty_activity");
+  });
+
   it("accepts the day written with a time", async () => {
     const { clientId, hash } = await account();
     const row = activity(YESTERDAY, "openai/gpt-x", 0.1);

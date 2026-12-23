@@ -30,6 +30,13 @@ export interface Terms extends PricingTerms {
   rates: readonly FxRate[];
 }
 
+/** What the forecast needs to know of a client. */
+export interface Lifetime {
+  /** The UTC day it was created. */
+  createdDay: string;
+  archived: boolean;
+}
+
 /** The costs of the days from `from` to `to`, in the shape of the formula. */
 export interface PeriodCosts {
   days: DayCost[];
@@ -111,14 +118,15 @@ export const variableOf = ({ total, fee }: MonthAmounts): string | null => (tota
 /**
  * The end-of-month estimate on `today`: `toDate` is the month so far, and each component's history is some of the 14
  * complete days before today, those without cost included (BIL-D15). The AI's starts the day the client was created.
- * Railway's also takes the earlier days it read: the project's usage is known from before the client existed.
+ * Railway's also takes the earlier days it read: the project's usage is known from before the client existed. An
+ * archived client spends no more AI, so its days count 0; its infrastructure may still be running and goes on.
  */
 export function forecastOf(
   terms: Terms,
   costs: ClientCosts,
   toDate: PeriodCosts,
   today: string,
-  createdDay: string,
+  { createdDay, archived }: Lifetime,
 ): { forecast: string | null; missing: MissingReason | null } {
   const { infra } = costs;
   const window = forecastWindow(today);
@@ -136,7 +144,7 @@ export function forecastOf(
     ...formulaTerms(terms),
     today,
     toDate: toDate.days,
-    aiHistory: aiDays.map((day) => ({ day, usd: costOf.get(day)?.aiUsd ?? "0" })),
+    aiHistory: aiDays.map((day) => ({ day, usd: archived ? "0" : (costOf.get(day)?.aiUsd ?? "0") })),
     infraHistory: infraDays.map((day) => ({ day, usd: costOf.get(day)?.infraUsd ?? "0" })),
     manual: toDate.manual,
   });
