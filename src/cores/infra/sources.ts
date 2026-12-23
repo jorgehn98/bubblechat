@@ -108,8 +108,9 @@ export async function linkClient(scope: Scope, input: ClientLinksInput): Promise
     // The connection row first, as `connectRailway` and `refreshProjects` take it before they replace the cache of projects:
     // the same order for all, so none waits for another in a circle and none reads a cache half replaced.
     await tx.select({ id: infConnection.id }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)).for("update");
-    // Shared, so that `setClientSource` to `manual` waits for this command and then drops what it linked.
-    const [source] = await tx.select({ kind: infClientSources.kind }).from(infClientSources).where(eq(infClientSources.clientId, wanted.clientId)).for("share");
+    // Locked before the client's links are read, so two changes to them are ordered even with project tokens, where there is
+    // no connection row; and `setClientSource` to `manual` waits for this command and then drops what it linked.
+    const [source] = await tx.select({ kind: infClientSources.kind }).from(infClientSources).where(eq(infClientSources.clientId, wanted.clientId)).for("update");
     if (source?.kind !== "railway") throw new InvalidInputError({ source: "not_railway" });
     const current = await tx.select({ projectId: infClientLinks.projectId, serviceId: infClientLinks.serviceId }).from(infClientLinks).where(eq(infClientLinks.clientId, wanted.clientId));
     const before = new Set(current.map(key));
