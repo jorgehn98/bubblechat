@@ -43,9 +43,11 @@ export type RowEditorProps = {
   refKey: string;
   /** Absent for a new row; sent as `rowId`. */
   rowId?: string;
+  /** Hash of the stored values the editor was opened with, sent as `contentHash` so a save over a row that changed is refused. */
+  contentHash?: string;
   /** Current values by column key (what the user typed when the server sends errors back). */
   values: Record<string, string>;
-  /** Fields: `rowId` when editing, and `col.<key>` per column, the key as `encodeKey` writes it. */
+  /** Fields: `rowId` and `contentHash` when editing, and `col.<key>` per column, the key as `encodeKey` writes it. */
   action: FormAction;
   /** Only for an existing row, bound to it by the caller. */
   deleteAction?: FormAction;
@@ -58,7 +60,7 @@ export type RowEditorProps = {
 };
 
 /** One field per column, the reference first and required; deleting asks first. */
-export function RowEditor({ columns, refKey, rowId, values, action, deleteAction, errors, formError, cancelHref, texts }: RowEditorProps) {
+export function RowEditor({ columns, refKey, rowId, contentHash, values, action, deleteAction, errors, formError, cancelHref, texts }: RowEditorProps) {
   const ref = values[refKey] ?? "";
   const editing = rowId !== undefined;
   // "Añadir fila" and "Editar" are links: without this the focus stays nowhere once the editor opens.
@@ -83,6 +85,7 @@ export function RowEditor({ columns, refKey, rowId, values, action, deleteAction
     >
       <form ref={form} action={action} noValidate className={styles.editor}>
         {editing && <input type="hidden" name="rowId" value={rowId} />}
+        {contentHash !== undefined && <input type="hidden" name="contentHash" value={contentHash} />}
         <StatusSlot tone="danger" className={styles.wideField}>
           {formError}
         </StatusSlot>

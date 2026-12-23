@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots } from "@/cores/bots";
-import { getCatalogue, getRow, type CatalogueRow } from "@/cores/catalogue";
+import { getCatalogue, getRow } from "@/cores/catalogue";
 import { isUuid } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
@@ -73,7 +73,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
   const offset = cursor === undefined ? 0 : offsetParam(first(params.offset));
 
   // A row of another bot, an unknown one and a deleted one are all missing.
-  let editing: CatalogueRow | undefined;
+  let editing: NonNullable<Awaited<ReturnType<typeof getRow>>> | undefined;
   if (query.row !== undefined && query.row !== "new") {
     editing = (await getRow(scope, query.row)) ?? undefined;
     if (editing === undefined || editing.botId !== bot.id) notFound();
@@ -151,6 +151,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
             editorOpen
               ? {
                   rowId: editing?.id,
+                  contentHash: editing?.contentHash,
                   values: editing?.values ?? {},
                   deleteAction: editing === undefined ? undefined : deleteRowAction.bind(null, bot.id, editing.id, catalogueHref(list)),
                   cancelHref: catalogueHref(here),

@@ -67,6 +67,7 @@ export const en = {
       ref_column_invalid: "The reference column is not valid: choose one from the file. If the catalogue already has rows, it cannot be changed.",
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
+      row_changed: "This row changed after you opened it, so nothing was saved. Copy what you want to keep, reload the page and make your changes again.",
       catalogue_busy: "The catalogue is being imported. Try again in a moment.",
       catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",

@@ -65,6 +65,7 @@ export const es: Messages = {
       ref_column_invalid: "La columna de referencia no es válida: elige una del fichero. Si el catálogo ya tiene filas, no se puede cambiar.",
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
+      row_changed: "Esta fila ha cambiado desde que la abriste, así que no se ha guardado nada. Copia lo que quieras conservar, recarga la página y repite tus cambios.",
       catalogue_busy: "El catálogo se está importando, inténtalo en un momento.",
       catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
