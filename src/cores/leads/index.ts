@@ -1,5 +1,6 @@
 export { countLeads, deliveredContacts, minutesSavedByContacts, type CountLeadsInput, type DeliveredContacts } from "./internal/counts";
 export { deliverLead, deliverLeadJob } from "./internal/delivery";
+export { requeueStuck, requeueStuckJob } from "./internal/sweep";
 export { contactRetention, defineForm, formFields, formLabels, formLabelsOfBots, getForm, setRetention, setWebhook, testWebhook } from "./forms";
 export { purgeExpired, retentionImpact } from "./retention";
 export { erasePerson, exportPerson, findByConversations, findPerson } from "./internal/person";

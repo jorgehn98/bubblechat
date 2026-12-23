@@ -1,6 +1,6 @@
 import { and, gte, inArray, lte, sql } from "drizzle-orm";
 
-import { getClients } from "@/cores/clients";
+import { getClients, type Client } from "@/cores/clients";
 import { dailyCost, type ClientInfraCost } from "@/cores/infra";
 import { dailyCostByClient, type DailyCost } from "@/cores/models";
 import { getDb } from "@/platform/db";
@@ -9,7 +9,7 @@ import type { Scope } from "@/platform/domain";
 import { bilClientPricing, bilFxRates } from "../schema";
 import type { StoredSettings } from "../settings";
 import type { FxRate } from "./conversion";
-import type { ClientCosts, PricingTerms } from "./month";
+import type { ClientCosts, Lifetime, PricingTerms } from "./month";
 
 // What the composition reads, always for a whole list of clients at once: one query or one call per source,
 // never one per client.
@@ -27,13 +27,15 @@ export function batches<T>(items: readonly T[], size: number = BATCH): T[][] {
 
 export const utcDay = (instant: Date): string => instant.toISOString().slice(0, 10);
 
-/** The UTC day each client was created; an id the scope cannot see is absent. */
-export async function loadCreationDays(scope: Scope, clientIds: readonly string[]): Promise<Map<string, string>> {
-  const days = new Map<string, string>();
+export const lifetimeOf = ({ createdAt, status }: Client): Lifetime => ({ createdDay: utcDay(createdAt), archived: status === "archived" });
+
+/** Of each client; an id the scope cannot see is absent. */
+export async function loadLifetimes(scope: Scope, clientIds: readonly string[]): Promise<Map<string, Lifetime>> {
+  const lifetimes = new Map<string, Lifetime>();
   for (const ids of batches(clientIds, CLIENTS_BATCH)) {
-    for (const client of Object.values(await getClients(scope, { ids }))) days.set(client.id, utcDay(client.createdAt));
+    for (const client of Object.values(await getClients(scope, { ids }))) lifetimes.set(client.id, lifetimeOf(client));
   }
-  return days;
+  return lifetimes;
 }
 
 export interface Range {

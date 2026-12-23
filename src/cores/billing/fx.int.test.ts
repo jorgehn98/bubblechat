@@ -216,8 +216,25 @@ describe("fetchFxRates", () => {
     expect(await failures()).toEqual([]);
   });
 
-  it("is the job it says: twice a day after the ECB publishes, no retries", () => {
-    expect(fetchFxJob).toMatchObject({ name: "billing.fetch-fx", options: { cron: "30 15,21 * * *", retryLimit: 0 } });
+  it("is the job it says: twice a day after the ECB publishes, with a few spaced retries that end before the next run", () => {
+    expect(fetchFxJob).toMatchObject({ name: "billing.fetch-fx", options: { cron: "30 15,21 * * *", retryLimit: 3, retryDelay: 300, retryBackoff: true } });
+  });
+
+  it("asks the job to retry a failure and records it only when the last attempt fails too", async () => {
+    const retryLimit = 3;
+    ecb.reply(() => ({ status: 504 }));
+    for (let retryCount = 0; retryCount < retryLimit; retryCount++) {
+      await expect(fetchFxRates({ now: at("2026-12-09"), meta: { retryCount, retryLimit } })).rejects.toMatchObject({ code: "http_504" });
+    }
+    expect(await failures()).toEqual([]);
+    expect(await fetchFxRates({ now: at("2026-12-09"), meta: { retryCount: retryLimit, retryLimit } })).toEqual({ code: "http_504" });
+    expect((await failures()).map((event) => event.data)).toEqual([{ code: "http_504" }]);
+
+    // A retry that works leaves the rate and no other event.
+    ecb.reply(null);
+    ecb.rates.set("2026-12-08", "1.09");
+    expect(await fetchFxRates({ now: at("2026-12-09"), meta: { retryCount: 1, retryLimit } })).toEqual({ inserted: 1 });
+    expect(await failures()).toHaveLength(1);
   });
 });
 

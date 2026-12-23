@@ -65,3 +65,11 @@ Cuando el limitador rechaza un inicio de sesión (429), `handleAuthRequest` regi
 ## ACC-D15. El cuerpo de `/api/auth` se lee con un tope de 16 KiB (2026-12-22)
 
 Better Auth lee el cuerpo entero antes de validar nada, así que la ruta (`src/app/api/auth/[...all]/route.ts`) lo lee antes con `readBody`, el mismo lector que usan `/api/mcp` y `/api/alerts`: si pasa de 16 KiB, declarado o recibido, responde `413 { "error": "too_large" }` y deja de leer. Vale para entrar y para salir. Si no pasa, `handleAuthRequest` recibe una petición nueva con la misma URL, cabeceras y bytes; un cuerpo vacío se pasa como ausente, porque cerrar sesión no lleva cuerpo. El tope vive en la ruta y no en `handleAuthRequest` porque `signIn` y `signOut` (ACC-D9) construyen ellos mismos su petición. Un `413` no cuenta para el límite de intentos: no llega a comprobar ninguna contraseña.
+
+## ACC-D16. La sesión solo se renueva donde se puede escribir su cookie (2026-12-23)
+
+Better Auth alarga una sesión de más de un día en la primera lectura, y tiene que hacerlo a la vez en la fila y en la cookie. Una página no puede escribir cookies: si renueva ella, la fila avanza, la cookie del navegador conserva su caducidad de 7 días y la renovación del día queda gastada, así que alguien que entra a diario acababa en el login a la semana. Por eso `getScope` no renueva salvo que se le pida (`{ renew: true }`), y solo lo piden una Server Action (`_auth/access.ts` la reconoce por la cabecera `next-action`) y un route handler (`requireScope({ routeHandler: true })` y la vía «Probar» de `/api/widget`). La duración sigue siendo la de Better Auth: 7 días desde la última renovación.
+
+- **Límite aceptado.** Quien pase 7 días solo leyendo páginas, sin guardar, exportar ni enviar nada, vuelve a entrar. Un formulario enviado sin JavaScript no lleva `next-action` y tampoco renueva.
+- **No relaja nada.** La cabecera la pone quien llama, pero solo puede alargar su propia sesión, que ya es válida, y la fila sigue mandando: una sesión revocada o caducada no pasa.
+- Tests: `sign-in.int.test.ts` (la fila y la cookie avanzan juntas o no avanza ninguna) y `_auth/access.test.ts` (quién renueva).

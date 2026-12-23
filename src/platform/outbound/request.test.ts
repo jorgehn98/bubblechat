@@ -256,9 +256,6 @@ describe("request", () => {
     const slow = call({ url: "https://slow.example/", timeoutMs: 100 });
     expect((await failure(slow)).code).toBe("timeout");
     expect(resolvers).toHaveLength(1);
-    expect(resolvers[0]!.options.tries).toBe(1);
-    expect(resolvers[0]!.options.timeout).toBeGreaterThan(0);
-    expect(resolvers[0]!.options.timeout).toBeLessThanOrEqual(100);
     expect(resolvers[0]!.queries).toEqual(["slow.example/4", "slow.example/6"]);
     expect(resolvers[0]!.cancelled).toBe(true);
   });
@@ -323,6 +320,32 @@ describe("request", () => {
     await once(closed, "close");
     const refused = call({ url: `http://127.0.0.1:${closedPort}/`, internalHosts: internal });
     expect((await failure(refused)).code).toBe("network");
+  });
+
+  it("maps a server that switches protocols, which nobody asked for, to network", async () => {
+    const switching = createTcpServer((socket) => {
+      socket.once("data", () => socket.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"));
+    });
+    const switchingPort = await listen(switching);
+    try {
+      const switched = call({ url: `http://127.0.0.1:${switchingPort}/`, internalHosts: internal, maxResponseBytes: 1024 });
+      expect((await failure(switched)).code).toBe("network");
+    } finally {
+      switching.close();
+    }
+  });
+
+  it("reads a whole body that ends when the server closes the connection", async () => {
+    const closing = createTcpServer((socket) => {
+      socket.once("data", () => socket.end(`HTTP/1.1 200 OK\r\n\r\n${"x".repeat(200_000)}`));
+    });
+    const closingPort = await listen(closing);
+    try {
+      const response = await call({ url: `http://127.0.0.1:${closingPort}/`, internalHosts: internal, maxResponseBytes: 1_000_000 });
+      expect(response.body?.length).toBe(200_000);
+    } finally {
+      closing.close();
+    }
   });
 
   it("connects to exactly the validated address, with the URL's host name as SNI", async () => {
@@ -578,8 +601,8 @@ describe("request", () => {
 describe("createPinnedLookup", () => {
   type Result = { error: Error | null; address: unknown; family?: number };
 
-  function lookupOnce(all: boolean, deadline = performance.now() + 5000) {
-    const pinned = createPinnedLookup(deadline);
+  function lookupOnce(all: boolean) {
+    const pinned = createPinnedLookup();
     return new Promise<Result>((resolve) => {
       pinned.lookup("public.example", { all }, (error, address, family) => resolve({ error, address, family }));
     });
@@ -617,14 +640,5 @@ describe("createPinnedLookup", () => {
     const { error } = await lookupOnce(false);
     expect(error).toBeInstanceOf(OutboundError);
     expect((error as OutboundError).code).toBe("blocked_address");
-  });
-
-  it("gives its resolver the remaining deadline and a single try", async () => {
-    fakeDns.set("public.example", publicAnswer);
-    await lookupOnce(true, performance.now() + 3000);
-    expect(resolvers).toHaveLength(1);
-    expect(resolvers[0]!.options.tries).toBe(1);
-    expect(resolvers[0]!.options.timeout).toBeGreaterThan(2500);
-    expect(resolvers[0]!.options.timeout).toBeLessThanOrEqual(3000);
   });
 });

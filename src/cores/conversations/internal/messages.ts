@@ -69,7 +69,7 @@ export async function appendVisitorMessage(input: { conversationId: string; text
 
 /**
  * Stores the assistant's answer in its own write, after the stream ends.
- * Nothing is stored for an empty answer (null). A long answer is stored whole.
+ * Nothing is stored for an empty answer or one of only spaces (null). A long answer is stored whole.
  */
 export async function appendAssistantMessage(
   input: { conversationId: string; text: string; complete: boolean; ref?: string },
@@ -92,8 +92,8 @@ const MAX_MODEL_CONVERSATION_CHARS = 2_000_000;
  * What the model reads of a conversation, oldest first: the whole conversation, or only the newest `last` messages
  * when the bot sets a window (BOT-D12). It does not open with assistant messages (the conversation the model reads
  * starts with the visitor), and beyond MAX_MODEL_CONVERSATION_CHARS the oldest messages are dropped; the newest
- * message always stays. No other bound: a conversation too long for the model is for OpenRouter to compress
- * (AGT-D4). An unknown conversation has no messages.
+ * message always stays. An answer of only spaces, which older versions stored, is left out. No other bound: a
+ * conversation too long for the model is for OpenRouter to compress (AGT-D4). An unknown conversation has no messages.
  */
 export async function conversationMessages(
   input: { conversationId: string; last?: number },
@@ -116,13 +116,14 @@ export async function conversationMessages(
     .orderBy(desc(cnvMessages.id))
     .$dynamic();
   const recent = (last === undefined ? newest : newest.limit(last)).as("recent");
-  const rows = await guarded(() =>
+  const stored = await guarded(() =>
     handle
       .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
       .from(recent)
       .where(or(lte(recent.chars, MAX_MODEL_CONVERSATION_CHARS), eq(recent.rank, 1)))
       .orderBy(asc(recent.id)),
   );
+  const rows = stored.filter((row) => row.role !== "assistant" || row.text.trim() !== "");
   // Never drops the newest message, so the model always has something to answer.
   const first = rows.slice(0, -1).findIndex((row) => row.role !== "assistant");
   return rows.slice(first < 0 ? Math.max(rows.length - 1, 0) : first);

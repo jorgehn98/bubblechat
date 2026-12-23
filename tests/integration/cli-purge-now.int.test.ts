@@ -138,6 +138,8 @@ describe("purge-now", () => {
   });
 
   it("counts past a batch in a dry run, and two purges at once delete each due row once", async () => {
+    // The counts are of the whole database: what other files of the run left due goes first.
+    await purgeDue();
     const bot = await seedBot();
     await conversations(bot, monthsAgo(30, "older"), { count: 1203 });
     await leads(bot, monthsAgo(30, "older"), 1101);

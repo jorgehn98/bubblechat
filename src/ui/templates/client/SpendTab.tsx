@@ -52,8 +52,8 @@ export type SpendTabProps = {
     /** Without it there is no "Actualizar ahora". */
     refresh?: FormAction;
   };
-  /** Changes with every result: the price and source forms are uncontrolled and mount again with what it carries. */
-  formKey?: number;
+  /** Each changes with the results of its own form, which is uncontrolled and mounts again with what they carry. */
+  formKey?: { pricing: number; source: number };
 };
 
 /**
@@ -101,8 +101,8 @@ export function SpendTab({ texts, month, block, pricing, source, actions, formKe
         reclose={actions.reclose}
       />
 
-      <SpendPricing key={`pricing-${formKey}`} texts={texts.pricing} {...pricing} action={actions.savePricing} />
-      <SpendSource key={`source-${formKey}`} texts={texts.source} source={source} unclosed={pricing.unclosed} action={actions.saveSource} />
+      <SpendPricing key={`pricing-${formKey?.pricing}`} texts={texts.pricing} {...pricing} action={actions.savePricing} />
+      <SpendSource key={`source-${formKey?.source}`} texts={texts.source} source={source} unclosed={pricing.unclosed} action={actions.saveSource} />
     </>
   );
 }

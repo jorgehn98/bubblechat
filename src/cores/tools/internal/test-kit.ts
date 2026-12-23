@@ -50,6 +50,10 @@ export interface FakeOptions {
   httpStatus?: Record<string, number>;
   /** Modern mode only: a `tools/call` without `requestState` answers `input_required`, so the client sends it again. */
   askAgain?: boolean;
+  /** What a `tools/call` gets instead of its answer: a 202, or a 200 whose JSON holds no response to that request. */
+  unanswered?: "accepted" | "empty" | "error without id" | "notification";
+  /** Legacy mode only: the stream with the first page of `tools/list` starts with a `ping` of the server. */
+  ping?: boolean;
 }
 
 export const SESSION = "session-1";
@@ -95,7 +99,7 @@ export async function startFake(options: FakeOptions) {
 
   const server: Server = createServer(async (req, res) => {
     const body = await readBody(req);
-    const message = body ? (JSON.parse(body) as { id?: number; method: string; params?: Record<string, unknown> }) : undefined;
+    const message = body ? (JSON.parse(body) as { id?: number; method?: string; params?: Record<string, unknown> }) : undefined;
     log.push({ http: req.method ?? "", rpc: message?.method, headers: req.headers, params: message?.params });
 
     if (options.redirect) {
@@ -109,6 +113,8 @@ export async function startFake(options: FakeOptions) {
       return;
     }
     if (!message) return void res.writeHead(400).end();
+    // The client's answer to a request of the server.
+    if (message.method === undefined) return void res.writeHead(202).end();
     if (message.method === state.hangOn) return;
     const wait = options.delay?.[message.method];
     if (wait !== undefined) await new Promise((resolve) => setTimeout(resolve, wait));
@@ -151,6 +157,10 @@ export async function startFake(options: FakeOptions) {
       const end = options.pageSize === undefined ? all.length : start + options.pageSize;
       result = { tools: all.slice(start, end), ...(end < all.length && { nextCursor: String(end) }) };
     } else if (message.method === "tools/call") {
+      if (options.unanswered === "accepted") return void res.writeHead(202).end();
+      if (options.unanswered === "empty") return json(res, 200, []);
+      if (options.unanswered === "error without id") return json(res, 200, { jsonrpc: "2.0", error: { code: -32000, message: "no" } });
+      if (options.unanswered === "notification") return json(res, 200, { jsonrpc: "2.0", method: "notifications/message", params: {} });
       if (options.askAgain && message.params?.["requestState"] === undefined) {
         return json(res, 200, { jsonrpc: "2.0", id: message.id, result: { resultType: "input_required", requestState: "round-2" } });
       }
@@ -181,6 +191,7 @@ export async function startFake(options: FakeOptions) {
     if (modern) return json(res, 200, answer(result));
     // Legacy servers answer a POST with an SSE stream: one message event, then the stream ends.
     res.writeHead(200, { "content-type": "text/event-stream" });
+    if (options.ping && message.method === "tools/list" && message.params?.["cursor"] === undefined) res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 900, method: "ping" })}\n\n`);
     res.end(`event: message\ndata: ${JSON.stringify(answer(result))}\n\n`);
   });
 

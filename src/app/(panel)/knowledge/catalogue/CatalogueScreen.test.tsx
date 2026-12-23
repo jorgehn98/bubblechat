@@ -45,7 +45,9 @@ describe("CatalogueScreen", () => {
   });
 
   it("opens the editor with one field per column, named as the action reads them", () => {
-    const html = render({ editor: { rowId: "r1", values: { referencia: "A-1", nombre: "Uno" }, cancelHref: "/knowledge/catalogue?bot=b" } });
+    const html = render({ editor: { rowId: "r1", contentHash: "h1", values: { referencia: "A-1", nombre: "Uno" }, cancelHref: "/knowledge/catalogue?bot=b" } });
+    // What the row held when it was opened: without it a save is not checked against a later change.
+    expect(html).toContain('<input type="hidden" name="contentHash" value="h1"/>');
     expect(html).toContain('name="col.referencia"');
     expect(html).toContain('name="col.nombre"');
     expect(html).toContain('value="Uno"');

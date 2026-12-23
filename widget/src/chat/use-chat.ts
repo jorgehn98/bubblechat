@@ -29,8 +29,11 @@ export type ChatItem =
  */
 export type ChatPhase = "idle" | "loading" | "ready" | "status" | "failed";
 
-/** Why a `failed` chat did not start, and whether trying again can already work. */
-export type StartFailure = { text: string; retry: boolean };
+/** Why a `failed` chat did not start; `wait` holds the seconds before trying again can work, until they pass. */
+export type StartFailure = { limited: boolean; wait?: number };
+
+/** Composed where it is shown, so it follows a language picked afterwards. */
+export const startFailureText = ({ limited, wait }: StartFailure, t: Messages) => (limited ? t.startLimited(wait) : t.startError);
 
 /** Something a screen reader must hear once; `spoken` is set by the region that read it. */
 export type Notice = { text: string; spoken?: boolean };
@@ -78,7 +81,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   }, [items]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
+  const [failure, setFailure] = useState<StartFailure>({ limited: false });
   const [remembered, setRemembered] = useState(false);
   const [remembering, setRemembering] = useState(false);
   const [canRemember, setCanRemember] = useState(() => store.canPersist());
@@ -104,12 +107,32 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   useLayoutEffect(() => {
     languageRef.current = language;
   }, [language]);
+  // Taken away by the page: the turn stops as when the page closes, and asks the server nothing more.
+  useLayoutEffect(
+    () => () => {
+      epochRef.current += 1;
+      stopTurnRef.current?.();
+    },
+    [],
+  );
 
   const showStatus = (next: PublicStatus, words = t) => {
     setStatus(next);
     setPhase("status");
     announce(statusMessage(next, words));
   };
+
+  /** The chat could not start: why, and the retry once it can work. */
+  function failStart(error: unknown, words = t): void {
+    const limited = error instanceof ApiError && error.httpStatus === 429;
+    const wait = (limited && error.retryAfter) || undefined;
+    const reason: StartFailure = { limited, wait };
+    setFailure(reason);
+    // A retry before the server's wait is over would only be refused again.
+    if (wait) setTimeout(() => setFailure({ limited: false }), wait * 1000);
+    setPhase("failed");
+    announce(startFailureText(reason, words));
+  }
 
   const patch = (id: number, change: (item: ChatItem) => ChatItem | null) =>
     setItems((list) => list.flatMap((item) => (item.id === id ? (change(item) ?? []) : [item])));
@@ -122,7 +145,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     const session = await api.session({ appearanceId, language: sessionLanguage });
     if (epochRef.current !== epoch) return false;
     if (!session.token) {
-      showStatus(session.status);
+      showStatus(session.status, messagesFor(sessionLanguage));
       return false;
     }
     tokenRef.current = session.token;
@@ -141,6 +164,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     // The texts of the language the conversation starts in, not of the render that called it.
     const words = startLanguage === undefined || startLanguage === language ? t : messagesFor(startLanguage);
     setPhase("loading");
+    // What a status left painted may have been refused, or belong to a conversation that is no longer there.
+    setItems([]);
     announce(words.loading);
     try {
       if (fresh || pendingFreshRef.current) {
@@ -152,14 +177,21 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         setRemembered(saved ? store.isRemembered(saved.token) : false);
         if (saved) {
           try {
-            const history = await api.history(saved.token);
+            const history = await api.history(saved.token, startLanguage ?? languageRef.current);
             tokenRef.current = saved.token;
             pendingFreshRef.current = false;
             if (history.status.state !== "active") {
               showStatus(history.status, words);
               return false;
             }
-            setItems(history.messages.map(fromHistory));
+            const list = history.messages.map(fromHistory);
+            const last = list.at(-1);
+            // A last question nobody answered gets its notice and its retry.
+            if (last?.kind === "user") {
+              list.push({ id: newId(), kind: "error", text: words.noAnswer, retry: last.text });
+              announce(words.noAnswer);
+            }
+            setItems(list);
             // Any message means it started: an answer too long for the history comes back without its question.
             startedRef.current = history.messages.length > 0;
             contactRef.current = false;
@@ -185,14 +217,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         showStatus(inactive, words);
         return false;
       }
-      const limited = error instanceof ApiError && error.httpStatus === 429;
-      const text = limited ? words.startLimited(error.retryAfter) : words.startError;
-      const wait = limited ? error.retryAfter : undefined;
-      setFailure({ text, retry: !wait });
-      // A retry before the server's wait is over would only be refused again.
-      if (wait) setTimeout(() => setFailure({ text: words.startError, retry: true }), wait * 1000);
-      setPhase("failed");
-      announce(text);
+      failStart(error, words);
       return false;
     }
   }
@@ -234,14 +259,17 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
    * What the server holds after a broken turn: the visitor's message, and its answer if one was stored.
    * Undefined when the history cannot be read. The server stores the message before it answers, and
    * the answer even when the connection broke, so a broken stream says nothing about either.
-   * Only what the server stored since `sentAt` counts: the same text sent before is not this turn.
+   * Once the server named the answer (`liveRef`), only that one is this turn's. Before, only what it stored since
+   * `sentAt` counts, and no answer already on screen: the same text sent before is not this turn.
    */
-  async function readStored(text: string, sentAt: number): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
-    const fresh = (message: HistoryMessage) => Date.parse(message.at) >= sentAt - CLOCK_SKEW_MS;
+  async function readStored(text: string, sentAt: number, liveRef?: string): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
+    const fresh = ({ at, ref }: HistoryMessage) =>
+      Date.parse(at) >= sentAt - CLOCK_SKEW_MS && !itemsRef.current.some((item) => item.kind === "assistant" && item.ref !== undefined && item.ref === ref);
     try {
       const { messages } = await api.history(tokenRef.current ?? "");
+      if (liveRef !== undefined) return { visitor: true, answer: messages.find((message) => message.ref === liveRef) };
       const [visitor, answer] = messages.slice(-2);
-      if (answer?.role === "assistant" && visitor?.role === "user" && visitor.text === text && fresh(visitor)) return { visitor: true, answer };
+      if (answer?.role === "assistant" && fresh(answer) && visitor?.role === "user" && visitor.text === text && fresh(visitor)) return { visitor: true, answer };
       const last = messages.at(-1);
       // An answer too long for the history to carry the question with it is the only message returned.
       if (messages.length === 1 && last?.role === "assistant" && fresh(last)) return { visitor: true, answer: last };
@@ -309,7 +337,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       received += decoder.decode();
       const reply = replyText(received);
       // A clean end with no text is a failed generation, not an empty answer.
-      if (!reply) throw new StreamError("empty reply");
+      if (!reply.trim()) throw new StreamError("empty reply");
       patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply, ...(liveRef === undefined ? {} : { ref: liveRef }) }));
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
@@ -327,7 +355,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       }
       // Refused before the visitor's message was stored: nothing to look up.
       const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
-      const stored = refused ? { visitor: false } : await readStored(text, sentAt);
+      const stored = refused ? { visitor: false } : await readStored(text, sentAt, liveRef);
       if (epochRef.current !== activeEpoch) return;
       if (stored?.answer) {
         // Stored already: show it as the history would, and never offer to pay for it twice.
@@ -342,7 +370,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         }));
         return announce(complete ? markdownText(answer) : t.incomplete);
       }
-      const partial = replyText(received);
+      const partial = replyText(received).trim() && replyText(received);
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
       const message =
         error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
@@ -475,13 +503,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         showStatus(inactive);
         return { ok: false };
       }
-      const limited = error instanceof ApiError && error.httpStatus === 429;
-      const text = limited ? t.startLimited(error.retryAfter) : t.startError;
-      const wait = limited ? error.retryAfter : undefined;
-      setFailure({ text, retry: !wait });
-      if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
-      setPhase("failed");
-      announce(text);
+      failStart(error);
       return { ok: false };
     }
   }
@@ -539,7 +561,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         announce(t.forgotten);
         return;
       }
-      if (epochRef.current !== epoch) return;
+      // By token: taking the widget away does not undo what the visitor asked for this conversation.
+      if (tokenRef.current !== token) return;
       const parsedExpiry = Date.parse(expiresAt);
       if (!Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
         if (tokenRef.current === token) {
@@ -572,7 +595,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     }
   }
 
-  return { phase, status, items, busy, notice, failure, remembered, remembering, canRemember, start, send, restart, remember, notify, rate, applyConfig, chooseLanguage };
+  return { phase, status, showStatus, items, busy, notice, failure, remembered, remembering, canRemember, start, send, restart, remember, notify, rate, applyConfig, chooseLanguage };
 }
 
 export type Chat = ReturnType<typeof useChat>;

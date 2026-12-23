@@ -52,10 +52,13 @@ export type LanguagesCardProps = {
 export function LanguagesCard({ catalogue, values, action, result, texts }: LanguagesCardProps) {
   // What is shown follows what was sent after a refusal, and the stored choice otherwise (a save re-renders with it).
   const source = result.typed ?? values;
+  // Compared by content: saving another card of the tab brings the same stored choice in a new object, and what is
+  // ticked here and not saved yet must stay.
+  const key = JSON.stringify([source.languages, source.defaultLanguage]);
   const [choice, setChoice] = useState(source);
-  const [shownFrom, setShownFrom] = useState(source);
-  if (source !== shownFrom) {
-    setShownFrom(source);
+  const [shownFrom, setShownFrom] = useState(key);
+  if (key !== shownFrom) {
+    setShownFrom(key);
     setChoice(source);
   }
   const ticked = catalogue.filter(({ code }) => choice.languages.includes(code));

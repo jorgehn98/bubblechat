@@ -18,23 +18,23 @@ type Sample = { id: string; bot: string; client: string; date?: ByLang; reasons:
 const otherClient = "Panadería Ribera (muestra)";
 
 const leads: Sample[] = [
-  { id: "led-1", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:51", "Dec 8, 2026, 10:51 AM"), reasons: ["email"] },
-  { id: "led-2", bot: "Encargos", client: otherClient, date: when("2 dic 2026, 17:20", "Dec 2, 2026, 5:20 PM"), reasons: ["email", "id"] },
+  { id: "led-1", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:51 UTC", "Dec 8, 2026, 10:51 AM UTC"), reasons: ["email"] },
+  { id: "led-2", bot: "Encargos", client: otherClient, date: when("2 dic 2026, 17:20 UTC", "Dec 2, 2026, 5:20 PM UTC"), reasons: ["email", "id"] },
 ];
 
 const conversations: Sample[] = [
-  { id: "cnv-1", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:42", "Dec 8, 2026, 10:42 AM"), reasons: ["email", "lead"] },
-  { id: "cnv-2", bot: sample.bot, client: sample.client.name, date: when("3 dic 2026, 12:05", "Dec 3, 2026, 12:05 PM"), reasons: ["email"] },
-  { id: "cnv-3", bot: "Encargos", client: otherClient, date: when("2 dic 2026, 17:18", "Dec 2, 2026, 5:18 PM"), reasons: ["conversation"] },
+  { id: "cnv-1", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:42 UTC", "Dec 8, 2026, 10:42 AM UTC"), reasons: ["email", "lead"] },
+  { id: "cnv-2", bot: sample.bot, client: sample.client.name, date: when("3 dic 2026, 12:05 UTC", "Dec 3, 2026, 12:05 PM UTC"), reasons: ["email"] },
+  { id: "cnv-3", bot: "Encargos", client: otherClient, date: when("2 dic 2026, 17:18 UTC", "Dec 2, 2026, 5:18 PM UTC"), reasons: ["conversation"] },
   // A conversation without messages has no date.
   { id: "cnv-4", bot: "Encargos", client: otherClient, reasons: ["lead"] },
 ];
 
 const phoneLeads: Sample[] = [
-  { id: "led-3", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:51", "Dec 8, 2026, 10:51 AM"), reasons: ["phone"] },
+  { id: "led-3", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:51 UTC", "Dec 8, 2026, 10:51 AM UTC"), reasons: ["phone"] },
 ];
 const phoneConversations: Sample[] = [
-  { id: "cnv-5", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:42", "Dec 8, 2026, 10:42 AM"), reasons: ["phone", "lead"] },
+  { id: "cnv-5", bot: sample.bot, client: sample.client.name, date: when("8 dic 2026, 10:42 UTC", "Dec 8, 2026, 10:42 AM UTC"), reasons: ["phone", "lead"] },
 ];
 
 const candidates = (lang: Lang, rows: Sample[], reasons: Messages["privacy"]["results"]["reasons"], page: string): Candidate[] =>

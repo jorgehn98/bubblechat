@@ -46,6 +46,8 @@ export function start(doc: Document = document): void {
 async function mount(doc: Document, apiOrigin: string, appearanceId: string, nonce: string): Promise<void> {
   // The host goes in synchronously so a second copy of the script finds it.
   if (doc.querySelector(HOST_TAG)) return;
+  // Registered, so a page that hides its undefined elements while they load (`:not(:defined)`) does not hide this one.
+  if (!customElements.get(HOST_TAG)) customElements.define(HOST_TAG, class extends HTMLElement {});
   const host = doc.createElement(HOST_TAG);
   const root = host.attachShadow({ mode: "open" });
   doc.body.append(host);

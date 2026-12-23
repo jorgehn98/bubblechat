@@ -365,7 +365,8 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
   // Data a form no longer defines stays in the lead, so it stays in the export, under its key.
   for (const { k } of keyRows) if (!columns.has(k)) columns.set(k, k);
 
-  const options = { delimiter: locale === "es" ? ";" : ("," as const) } as const;
+  // The visitor writes these values and the reader's spreadsheet may expect the other separator (LED-D11).
+  const options = { delimiter: locale === "es" ? ";" : ("," as const), neutralizeInner: true } as const;
   const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery, labels.test];
   const deliveryText = (state: DeliveryState) => (scope.kind === "admin" ? labels.states[state] : state === "delivered" ? labels.states.delivered : labels.undelivered);
 
@@ -385,7 +386,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
       if (!last) return;
       yield toCsvRecords(
         batch.map((row) => [
-          ...[...columns.keys()].map((key) => row.data[key] ?? ""),
+          ...[...columns.keys()].map((key) => (Object.hasOwn(row.data, key) ? row.data[key]! : "")),
           row.createdAt.toISOString(),
           botNames.get(row.botId) ?? "",
           row.conversationId,

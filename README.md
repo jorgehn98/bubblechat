@@ -37,10 +37,12 @@ To work on the code, see [Development](#development).
 
 **If anyone but you will reach the instance, set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` before the first start**: the defaults are for local use, and both only take effect on an empty volume.
 
+Replace `<version>` with the latest of the [releases](https://github.com/jorgehn98/bubblechat/releases), without the `v`.
+
 ```sh
 git clone https://github.com/jorgehn98/bubblechat.git
 cd bubblechat
-git checkout v1.0.0
+git checkout "v<version>"
 cp .env.example .env     # fill in every empty value, see Configuration
 docker compose up -d --build
 ```
@@ -49,10 +51,10 @@ The panel is on `http://localhost:3000` (published on loopback only). Sign in wi
 
 ### The published image
 
-Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** to your own random values, not the development defaults that `.env.example` ships with (both only take effect on an empty volume; the override refuses to start without them, but it cannot tell a default from a secret) and then:
+Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** to your own random values, not the development defaults that `.env.example` ships with (both only take effect on an empty volume; the override refuses to start without them, but it cannot tell a default from a secret) and then, with the same `<version>`:
 
 ```sh
-export BUBBLECHAT_IMAGE=ghcr.io/jorgehn98/bubblechat:1.0.0
+export BUBBLECHAT_IMAGE="ghcr.io/jorgehn98/bubblechat:<version>"
 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull app
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```
@@ -72,7 +74,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `BETTER_AUTH_SECRET` | yes | Session signing secret, at least 32 characters. |
 | `BETTER_AUTH_URL` | yes | Base URL of the authentication endpoints; same origin as `BUBBLECHAT_PUBLIC_URL`. |
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
-| `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. It only works until the first sign-in, which asks for a new one. |
+| `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. Use letters and digits only (`openssl rand -hex 16`): `$`, `#` and quotes have a special meaning in `.env`. It only works until the first sign-in, which asks for a new one. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. The server starts without it, but then no bot can answer and no document can be indexed (the embeddings go through OpenRouter too): the chat fails and documents end as failed with "no OpenRouter key configured". |
 | `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, each new client gets its own workspace and API key, and its daily cost is checked against what OpenRouter reports; without it, clients use the instance key unless the admin pastes a key for each one. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation). |
 | `OPENROUTER_WORKSPACE_ID` | no | The id of one existing OpenRouter workspace. With the management key, every new client gets its own API key inside it instead of a workspace of its own, so the management key needs no access to workspaces. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation). |
@@ -113,7 +115,7 @@ A client user never receives the data of other clients or the admin-only fields:
 
 1. **Clients → New client**: a name, unique whatever the capitals. The client page renames or archives it.
 2. On the client's page, **Users → New user** (email and name). The panel generates a temporary password and shows it once: copy it now. The user changes it when they first sign in. **Assign temporary password** replaces a lost one; **Deactivate** ends their sessions. There is no recovery by email.
-3. **Archive client** blocks all its users and ends their sessions; nothing is deleted and **Restore** reverses it.
+3. **Archive client** blocks all its users and ends their sessions, its bots stop answering on their websites, and its API and alerts keys are refused; nothing is deleted and **Restore** reverses it.
 
 ### Bots
 
@@ -203,11 +205,11 @@ The contact form is administrator-only: **Agent → Built-in tools → Contacts*
 - **Test contacts**: a contact left in a conversation of the panel's **Try** view carries `"test": true` at the root of the body (after `event` in Envelope, after the system keys in Flat, `bc_test` if a field is called `test`), so a receiver can set it aside. A visitor's contact never has the key.
 - **Test delivery** sends a sample contact (`"test": true`) in the chosen body format to the saved URL with the saved headers, even while the webhook is off, and reports the status, the time and the [minutes of work the flow says it saved](docs/guides/time-saved.md). Save your changes first.
 
-**Delivery** is a JSON `POST` one minute after the contact is captured (`lead.created`, later `lead.updated` if the visitor corrects the data), with `Idempotency-Key: <leadId>:<revision>`. It is **at least once**: a receiver must treat a repeated key as the same delivery. The call has a 10 s limit, redirects are not followed and the response body is never read. A 2xx is Delivered. A 408, 429, 5xx, timeout, DNS or network error is retried with growing delays for about two hours (up to 7 attempts); any other 4xx and a blocked address end as Failed. The administrator sees No webhook, Pending, Delivered or Failed with the attempts and the last error; a client user only sees Delivered or Not delivered.
+**Delivery** is a JSON `POST` one minute after the contact is captured (`lead.created`, later `lead.updated` if the visitor corrects the data), with `Idempotency-Key: <leadId>:<revision>`. It is **at least once**: a receiver must treat a repeated key as the same delivery. The call has a 10 s limit, redirects are not followed and the response body is never read. A 2xx is Delivered. A 408, 429, 5xx, timeout, DNS or network error is retried with growing delays for about two hours (up to 7 attempts); any other 4xx and a blocked address end as Failed. A delivery that a restart interrupted is picked up again by an hourly check once it is three hours old. The administrator sees No webhook, Pending, Delivered or Failed with the attempts and the last error; a client user only sees Delivered or Not delivered.
 
 **Outbound safety (SSRF).** The URL must be `https`. The server resolves the host itself and refuses the call if any address is not public (loopback, private ranges, link-local, carrier-grade NAT, cloud metadata and the like), so a name that later points inside cannot get through. To reach a service on a private network, such as an n8n in the same compose network, the administrator lists its host in **Settings → Internal hosts** (one per line, host name or IP without scheme or port, up to 32). A listed host skips every address check and may use `http` on any port, so list only hosts you trust; `0.0.0.0`, `::`, `169.254.x.x` and `metadata.google.internal` are refused.
 
-Contacts are listed per bot (administrator, **Contacts** tab) or in **Contacts** (client user), with filters for bot, appearance, dates and delivery. **Export CSV** writes the same format as the catalogue's, every contact the filters match, with a last **Test** column that says Yes for a contact left in **Try**, streamed in batches so a large export never sits in memory, and a contact can be deleted; what was already sent to a webhook cannot be recalled from here. Details: [leads](docs/cores/leads.md).
+Contacts are listed per bot (administrator, **Contacts** tab) or in **Contacts** (client user), with filters for bot, appearance, dates and delivery. **Export CSV** writes the same format as the catalogue's (and, since visitors write these values, a `'` also before what would run as a formula inside a cell if the spreadsheet expects the other separator), every contact the filters match, with a last **Test** column that says Yes for a contact left in **Try**, streamed in batches so a large export never sits in memory, and a contact can be deleted; what was already sent to a webhook cannot be recalled from here. Details: [leads](docs/cores/leads.md).
 
 ### What the agent can do
 

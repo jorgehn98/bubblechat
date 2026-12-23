@@ -129,7 +129,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           coat: "",
           status: client.status,
           subtitle: fill(c.subtitleDetail, {
-            date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(client.createdAt),
+            date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(client.createdAt),
             users: usersCount,
           }),
         }}

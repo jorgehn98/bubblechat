@@ -32,7 +32,7 @@ import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 
 import { galleryContext } from "./_context";
 import type { SearchParams } from "./_context";
-import { ContrastTable, ToastDemo } from "./_demos";
+import { ContrastTable, LoadingButtonDemo, ToastDemo } from "./_demos";
 import { GalleryFrame } from "./_frame";
 import { galleryPages } from "./_pages";
 import { euro, sample } from "./_sample";
@@ -136,9 +136,7 @@ export default async function ComponentsGallery({ searchParams }: { searchParams
             ))}
           </div>
           <div className={styles.row}>
-            <Button variant="primary" loading loadingLabel={t.buttons.saving}>
-              {t.buttons.save}
-            </Button>
+            <LoadingButtonDemo label={t.buttons.save} loadingLabel={t.buttons.saving} />
             <Button size="sm" icon="plus">
               {t.buttons.compact}
             </Button>

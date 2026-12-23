@@ -149,6 +149,19 @@ describe("botAgentAction", () => {
     expect((await getAgentSettings(admin, id))?.systemPrompt).toBe("You are Faro.");
   });
 
+  it("keeps what a refused save had typed when the bot is paused or resumed next, until it is saved", async () => {
+    const id = await created(await newClient());
+    const typed: Array<[string, string]> = [["intent", "save"], ["systemPrompt", "Typed"]];
+    const refused = await botAgentAction(id, {}, form([...typed, ["model", "not a model!"]]));
+    const paused = await botAgentAction(id, refused, form([["intent", "pause"]]));
+    expect(paused).toEqual({ intent: "pause", notice: { tone: "success", text: "Bot paused: the widget shows the paused message." }, values: refused.values });
+    const resumed = await botAgentAction(id, paused, form([["intent", "resume"]]));
+    expect(resumed.values).toMatchObject({ systemPrompt: "Typed", model: "not a model!" });
+    const unknown = await botAgentAction(randomUUID(), resumed, form([["intent", "pause"]]));
+    expect(unknown).toMatchObject({ notice: { tone: "danger" }, values: { systemPrompt: "Typed" } });
+    expect((await botAgentAction(id, resumed, form([...typed, ["model", "openai/gpt-5.5"]]))).values).toBeUndefined();
+  });
+
   it("pauses and resumes, and leaves any other intent alone", async () => {
     const id = await created(await newClient());
     await botAgentAction(id, {}, form([["intent", "pause"]]));
@@ -181,6 +194,22 @@ describe("botAgentAction · spend cap", () => {
       expect(state.spend?.notice).toBeUndefined();
     }
     expect(await monthly(id)).toBe("10.0000");
+  });
+
+  it("refuses an amount that reads as a thousands separator, keeping what was typed and the cap as it was", async () => {
+    const id = await created(await newClient());
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    for (const typed of ["1,000", "1.000", " 2,500 ", "100.000"]) {
+      const state = await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", typed]]));
+      expect(state.spend?.value).toBe(typed);
+      expect(state.spend?.error).toMatch(/^Write the amount without a thousands separator/);
+      expect(state.spend?.notice).toBeUndefined();
+    }
+    expect(await monthly(id)).toBe("10.0000");
+    for (const [typed, stored] of [["0,500", "0.5000"], ["12.3450", "12.3450"], ["1000", "1000.0000"]] as const) {
+      await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", typed]]));
+      expect(await monthly(id)).toBe(stored);
+    }
   });
 
   it("takes the client of the cap from the bot and ignores a clientId in the form", async () => {

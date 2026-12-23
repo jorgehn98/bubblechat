@@ -18,8 +18,9 @@ const CONTROL = /\p{Cc}/gu;
 export function normalizeText(text: string): string {
   return text
     .normalize("NFC")
-    .replace(/\r\n?/g, "\n")
-    // Controls except tab and newline (carriage returns are already gone).
+    // Vertical tab, form feed and NEL also end a line: dropped with the other controls, they would join two words.
+    .replace(/\r\n?|[\v\f\u0085]/g, "\n")
+    // Controls except tab and newline.
     .replace(CONTROL, (char) => (char === "\n" || char === "\t" ? char : ""))
     .replace(INVISIBLE, "")
     .split("\n")
@@ -56,12 +57,12 @@ export const hasUsefulText = (text: string): boolean => usefulChars(text) >= MIN
 
 /**
  * Text for the full-text index and the query, the same function for both (KNO-D1): lowercase, no
- * diacritics (NFKD, marks dropped) and single spaces.
+ * diacritics (NFKD, marks dropped), no soft hyphens and single spaces.
  */
 export function normalizeSearchText(text: string): string {
   return text
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .replace(/[\p{M}\u00AD]/gu, "")
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();

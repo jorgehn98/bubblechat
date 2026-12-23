@@ -65,7 +65,7 @@ export function validateLeadData(fields: readonly FormField[], input: Record<str
       if (phone === null) errors[field.key] = "invalid";
       else {
         data[field.key] = phone;
-        // The first phone field is the one people are found by.
+        // The first phone is the lead's own column; a person search reads the others from the data (LED-D18).
         phoneNorm ??= phone;
       }
     } else {

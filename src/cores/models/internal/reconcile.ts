@@ -251,7 +251,7 @@ async function readDay(ctx: Context, account: Account, day: string, markerError:
 
 /**
  * Creates the day's row if it is missing and locks it, so reconciliations of the same day write one after the
- * other. Returns what the row said before, and whether its figure was read after `startedAt`.
+ * other. Returns what the row said before, whether its figure was read after `startedAt` and whether it is above 0.
  */
 async function lockDay(tx: Executor, clientId: string, day: string, source: Failure["source"], startedAt: string) {
   await tx.insert(mdlReconciledDays).values({ clientId, day, source, status: "open" }).onConflictDoNothing();
@@ -260,6 +260,7 @@ async function lockDay(tx: Executor, clientId: string, day: string, source: Fail
       status: mdlReconciledDays.status,
       alertedAt: mdlReconciledDays.alertedAt,
       newer: sql<boolean | null>`fetched_at > ${startedAt}::timestamptz`,
+      charged: sql<boolean | null>`actual_usd > 0`,
     })
     .from(mdlReconciledDays)
     .where(dayRow(clientId, day))
@@ -267,11 +268,22 @@ async function lockDay(tx: Executor, clientId: string, day: string, source: Fail
   return row as NonNullable<typeof row>;
 }
 
-/** Replaces the day's real figures, closes the calls they stand for and records a first, large deviation. */
-async function writeReading(tx: Executor, { coverage }: Context, { clientId }: Account, day: string, reading: Reading, startedAt: string): Promise<void> {
+/** A real figure is never lost because reading it again failed: only a log says so. */
+const logKept = (clientId: string, day: string, code: string) => console.error(`Day ${day} of client ${clientId} could not be reconciled again: ${code}`);
+
+/**
+ * Replaces the day's real figures, closes the calls they stand for and records a first, large deviation. Returns the
+ * code of why the reading was not taken, or null.
+ */
+async function writeReading(tx: Executor, { coverage }: Context, { clientId }: Account, day: string, reading: Reading, startedAt: string): Promise<string | null> {
   const before = await lockDay(tx, clientId, day, reading.source, startedAt);
   // The lock orders the writes, not the readings: one that started later has already written a fresher figure.
-  if (before.status === "ok" && before.newer) return;
+  if (before.status === "ok" && before.newer) return null;
+  // No rows after a real figure is a late or mistaken answer. Asked here, with the row locked, and not when it was read.
+  if (before.status === "ok" && before.charged && reading.source === "activity" && reading.rows.length === 0) {
+    logKept(clientId, day, "empty_activity");
+    return "empty_activity";
+  }
   await tx.delete(mdlDailyActuals).where(and(eq(mdlDailyActuals.clientId, clientId), eq(mdlDailyActuals.day, day)));
   if (reading.source === "key_usage") {
     await tx.insert(mdlDailyActuals).values({ clientId, day, model: "*", usageUsd: reading.actualUsd });
@@ -313,13 +325,13 @@ async function writeReading(tx: Executor, { coverage }: Context, { clientId }: A
     const { estimateUsd, actualUsd } = figures;
     await safeRecord({ level: "info", code: "models.reconcile_drift", ...clientSubject(clientId), data: { day, estimateUsd, actualUsd } }, tx);
   }
+  return null;
 }
 
-/** A real figure is never lost because reading it again failed. */
 async function writeFailure(tx: Executor, { now, today }: Context, { clientId }: Account, day: string, { source, code }: Failure, startedAt: string): Promise<void> {
   const before = await lockDay(tx, clientId, day, source, startedAt);
   if (before.status === "ok") {
-    console.error(`Day ${day} of client ${clientId} could not be reconciled again: ${code}`);
+    logKept(clientId, day, code);
     return;
   }
   await tx
@@ -344,10 +356,12 @@ async function reconcileDay(ctx: Context, account: Account, day: string, markerE
   const startedAt = clock?.started as string;
   const reading = await readDay(ctx, account, day, markerError);
   if ("skipped" in reading) return { status: "skipped", code: reading.skipped };
-  await ctx.db.transaction((tx) =>
-    "code" in reading ? writeFailure(tx, ctx, account, day, reading, startedAt) : writeReading(tx, ctx, account, day, reading, startedAt),
-  );
-  return "code" in reading ? { status: "failed", code: reading.code } : { status: "ok" };
+  if ("code" in reading) {
+    await ctx.db.transaction((tx) => writeFailure(tx, ctx, account, day, reading, startedAt));
+    return { status: "failed", code: reading.code };
+  }
+  const refused = await ctx.db.transaction((tx) => writeReading(tx, ctx, account, day, reading, startedAt));
+  return refused === null ? { status: "ok" } : { status: "failed", code: refused };
 }
 
 /** Reconciles one complete UTC day of a client with its own OpenRouter account (MDL-D19). Takes no Scope: jobs and the CLI. */

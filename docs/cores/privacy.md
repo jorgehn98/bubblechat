@@ -14,7 +14,7 @@ Dueño de tipo `crosscut` (`src/crosscut/privacy`), sin tablas ni prefijo. Dirig
 
 `findSubject` devuelve `{ leads, conversations, truncated }`:
 
-- **Leads** por `leads.findPerson` (email completo o teléfono normalizado, LED-D18) y los capturados en las conversaciones que coincidieron (`leads.findByConversations`).
+- **Leads** por `leads.findPerson` (email completo o teléfono normalizado, LED-D18) y los capturados en las conversaciones que coincidieron (`leads.findByConversations`). Al buscar por id de conversación cuenta también el id buscado, aunque la conversación ya no exista: su lead la sobrevive (LED-D2).
 - **Conversaciones** por `conversations.findPerson` (texto del visitante, teléfono por dígitos o id, CNV-D14) y las de los leads encontrados que todavía existen (un lead sobrevive a su conversación, LED-D2).
 - Sin duplicados: cada candidato sale una vez con todos sus motivos (`email`, `phone`, `id`, `conversation` si un lead se capturó en una conversación que coincidió, `lead` si una conversación es la de un lead encontrado), con `botId` y `clientId`. Los leads, los más recientes primero; las conversaciones, por su último mensaje. `truncated` suma el de las búsquedas (tope de 200 o 10 s agotados).
 - Las conversaciones de los leads se buscan por id, una a una: como mucho 200, y en la práctica un puñado, porque un email exacto identifica a pocos leads.

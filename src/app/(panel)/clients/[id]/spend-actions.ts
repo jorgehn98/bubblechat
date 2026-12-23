@@ -68,11 +68,14 @@ async function saveSource(scope: AdminScope, clientId: string, m: Messages, form
       }
     } else {
       const { connected } = await connection(scope);
+      const links = linksFrom(typed.links);
+      // Nothing ticked would drop the manual amount or the links and leave no source: that is "none", with its confirmation.
+      if (connected && links.length === 0) return refused({ links: m.errors.fields.links.none_ticked });
       await setClientSource(scope, { clientId, kind });
       // Without a connection the boxes are not on the screen: an empty list would delete the links.
       if (connected) {
         try {
-          await linkClient(scope, { clientId, links: linksFrom(typed.links) });
+          await linkClient(scope, { clientId, links });
         } catch (error) {
           // The links were refused: the client keeps the manual amount it had.
           if (current?.kind === "manual" && current.manualAmount !== null && current.manualCurrency !== null) {

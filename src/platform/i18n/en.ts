@@ -67,6 +67,7 @@ export const en = {
       ref_column_invalid: "The reference column is not valid: choose one from the file. If the catalogue already has rows, it cannot be changed.",
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
+      row_changed: "This row changed after you opened it, so nothing was saved. Copy what you want to keep, reload the page and make your changes again.",
       catalogue_busy: "The catalogue is being imported. Try again in a moment.",
       catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
@@ -91,9 +92,13 @@ export const en = {
         mixed: "Choose the whole project or single services, not both.",
         too_many: "There are too many links: choose whole projects.",
         kind_not_railway: "To link projects, choose “Railway” as the source.",
+        none_ticked: "Tick at least one project or service, or choose “None” as the source.",
       },
       name: { too_long: "Use at most 120 characters." },
-      monthlyUsd: { invalid: "Write an amount above zero, like 25 or 12.50, with at most four decimals. To remove the cap, use “Remove the cap”." },
+      monthlyUsd: {
+        invalid: "Write an amount above zero, like 25 or 12.50, with at most four decimals. To remove the cap, use “Remove the cap”.",
+        thousands: "Write the amount without a thousands separator: 1000. For decimals, use two or four digits: 12.50.",
+      },
       workspaceId: { invalid: "Use the id of the workspace as OpenRouter shows it: letters, numbers, - _ and ." },
       key: {
         too_short: "That is too short to be an OpenRouter key: copy it whole.",
@@ -207,7 +212,7 @@ export const en = {
           "0.0.0.0, ::, 169.254.x.x and metadata.google.internal cannot be internal hosts: they point to this machine or to the cloud metadata service. Remove that line.",
       },
       leadKey: {
-        invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”.",
+        invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”. “constructor” cannot be used.",
         duplicate: "Another field already has this key: choose a different one.",
       },
       languages: {
@@ -517,7 +522,7 @@ export const en = {
       after: {
         users: "Add its users: each one signs in with a temporary password and changes it on the way in.",
         bots: "Bots are assigned to a client when they are created.",
-        archive: "You can rename or archive it at any time. Once archived, nobody from that client can sign in.",
+        archive: "You can rename or archive it at any time. Once archived, nobody from that client can sign in and its bots do not answer on their websites.",
       },
     },
     rename: {
@@ -539,11 +544,11 @@ export const en = {
         trigger: "Archive client",
         title: "Archive {name}?",
         description:
-          "Its users will not be able to sign in, and their open sessions end now. Nothing is deleted and you can restore it at any time.",
+          "Its users will not be able to sign in, and their open sessions end now. Its bots will stop answering on their websites, and its API and alerts keys will be refused. Nothing is deleted and you can restore it at any time.",
         confirm: "Archive",
       },
       cancel: "Cancel",
-      archived: "Archived client: its users cannot sign in.",
+      archived: "Archived client: its users cannot sign in, its bots do not answer on their websites, and its API and alerts keys are refused.",
       restore: "Restore",
       sectionsLabel: "Client sections",
       tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend", alerts: "Alerts", ingest: "API" },
@@ -901,6 +906,7 @@ export const en = {
         searchKnowledge: { done: "Looked up the knowledge", failed: "Could not look up the knowledge" },
         searchCatalogue: { done: "Searched the catalogue", failed: "Could not search the catalogue" },
         getCatalogueItem: { done: "Looked up a catalogue reference", failed: "Could not look up the catalogue reference" },
+        getCatalogueItems: { done: "Looked up several catalogue references", failed: "Could not look up the catalogue references" },
         beginContact: {
           done: "Showed the privacy notice and asked for contact details",
           failed: "Could not show the privacy notice or ask for contact details",
@@ -1129,7 +1135,7 @@ export const en = {
             "Over the limit: 2 MB for TXT and MD, 20 MB for PDF, 10 MB for DOCX and 200,000 characters of pasted text. Split it into parts.",
           too_many_pages: "The PDF has more than 300 pages. Split it and upload the parts separately.",
           encrypted: "The PDF is password-protected. Save it without protection and upload it again.",
-          no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+          no_text: "It has fewer than 100 characters of text. If it is a scanned document, upload a version with text: there is no OCR. If it is a short text, add it as “Pasted text”.",
           too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts.",
           unsupported_type: "That file type is not supported. Upload TXT, MD, PDF or DOCX, or paste the text.",
           docx_rejected:
@@ -1158,6 +1164,8 @@ export const en = {
         warnings: {
           tables_lost: "It had tables: their content was extracted as loose text and may have lost the order of rows and columns.",
           images_lost: "It had images: they were dropped, and any text inside them is missing.",
+          content_lost: "It had equations, certain Word fields or text with a forced direction that cannot be read: their content is missing. If you need it, write it as plain text in the document and upload it again.",
+          hidden_text: "It has text marked as hidden in Word: it was extracted like the rest and the assistant can use it to answer. If nobody should know it, delete it from the document and upload it again.",
           truncated: "The text was longer than the limit and was cut: what remains at the end is not used.",
         },
         queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
@@ -1179,7 +1187,7 @@ export const en = {
             too_large: "It is over the limit: 20 MB for a PDF and 10 MB for a DOCX. Split it into parts and upload it again.",
             too_many_pages: "The PDF has more than 300 pages. Split it into parts and upload them separately.",
             encrypted: "The PDF is password protected. Save it without protection and upload it again.",
-            no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+            no_text: "It has fewer than 100 characters of text. If it is a scanned document, upload a version with text: there is no OCR. If it is a short text, add it as “Pasted text”.",
             too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts and upload it again.",
             unsupported_type: "The file is not of a type that can be read. Upload a PDF or a DOCX, or paste the text.",
             docx_rejected:
@@ -2091,6 +2099,8 @@ export const en = {
     subtitle: "Appearance of {bot}",
     saved: "Appearance saved.",
     saveError: "Not saved: check the fields marked in red.",
+    savedPartly: "Only part was saved: check the fields marked in red to save the rest.",
+    savedPartlyOnly: "Only part was saved.",
     create: { title: "New appearance", subtitle: "A new appearance for {bot}", save: "Create appearance", saving: "Creating…" },
     try: {
       action: "Try",
@@ -2305,6 +2315,7 @@ export const en = {
           category: "Category",
           none: "None",
           duplicate: "This column is chosen for two roles: choose another one in one of them.",
+          hidden: "{column} (hidden from the agent)",
         },
         reference: "Reference",
         help: [
@@ -2380,7 +2391,7 @@ export const en = {
           pending: "Reading the file…",
           errors: {
             too_large: "The file is over 20 MB. Split it or remove columns the agent does not need.",
-            too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
+            too_many_columns: "The file, or the catalogue once the file's new columns are added, has more than 60 columns. Remove from the file the ones the agent does not need or, if the catalogue has columns to spare, remove them in “Columns”, on the catalogue page, and upload it again.",
             cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
             bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
             empty_file: "The file is empty.",
@@ -3035,6 +3046,7 @@ export const en = {
       webhook_disabled: "The webhook was off or cleared when the delivery was due.",
       enqueue_failed: "The delivery could not be queued.",
       internal_error: "An internal failure of the app, not the webhook's.",
+      stuck: "The delivery was interrupted during its last attempt. Send it again.",
       no_webhook: "No webhook URL is saved.",
       http: "The server answered with status {status}.",
       other: "Error {code}.",

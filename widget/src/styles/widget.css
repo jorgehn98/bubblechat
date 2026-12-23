@@ -3,6 +3,20 @@
 
 :host {
   all: initial;
+  /* The page's rules beat :host, so what would break the fixed position or the stacking of the widget is fixed here.
+     Not `display`: with it the page can still hide the widget on purpose. */
+  position: static !important;
+  z-index: auto !important;
+  opacity: 1 !important;
+  transform: none !important;
+  translate: none !important;
+  scale: none !important;
+  rotate: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  perspective: none !important;
+  contain: none !important;
+  will-change: auto !important;
   /* A page that also loads tokens.css must not dress the widget with its coat. */
   --bc-widget-accent: initial;
 }
@@ -302,7 +316,8 @@
   gap: var(--w-gap);
   background: var(--w-bg);
 }
-.w-live { top: 0; left: 0; }
+/* Out of the flow at a corner: at their static position they would lengthen what holds them. */
+.w-live, .w-pro-live { top: 0; left: 0; }
 .w-log { display: flex; flex-direction: column; gap: var(--w-gap); }
 .w-privacy {
   display: flex;
@@ -316,6 +331,8 @@
 }
 .w-privacy .i { margin-top: var(--bc-border-width); color: var(--w-text-3); }
 .w-privacy a { color: var(--w-text-1); }
+/* Written in several lines by the client. */
+.w-privacy p, .w-welcome { white-space: pre-line; }
 .w-remember {
   display: flex;
   gap: var(--bc-space-2);

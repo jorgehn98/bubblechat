@@ -1,4 +1,4 @@
-import { desc, eq, inArray, or } from "drizzle-orm";
+import { desc, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/platform/db";
@@ -52,28 +52,36 @@ const matchColumns = {
 /**
  * The leads of a person, by email and/or phone, with the normalisation capture applies (`normalizeEmail`,
  * `normalizePhone`), so what was stored is what is found: the email in any case, the phone however it is
- * written once it has `+` or `00`. A phone that cannot be normalised (no country) matches nothing,
+ * written once it has `+` or `00`. A form may ask for several emails or phones and only the main ones have their
+ * column, so every value of the lead is compared too. A phone that cannot be normalised (no country) matches nothing,
  * because capture never stores one. Admin only. Both keys together find the leads of either.
  */
 export async function findPerson(scope: Scope, input: { email?: string; phone?: string }): Promise<LeadSearch> {
   assertAdmin(scope);
   const { email, phone } = parseInput(findSchema, input);
-  const emailNorm = email === undefined ? undefined : normalizeEmail(email);
+  const emailNorm = email === undefined ? null : normalizeEmail(email);
   const phoneNorm = phone === undefined ? null : normalizePhone(phone);
-  const wanted = [emailNorm === undefined ? undefined : eq(ledLeads.emailNorm, emailNorm), phoneNorm === null ? undefined : eq(ledLeads.phoneNorm, phoneNorm)].filter((c) => c !== undefined);
-  if (wanted.length === 0) return { items: [], truncated: false };
+  if (emailNorm === null && phoneNorm === null) return { items: [], truncated: false };
+  const byEmail =
+    emailNorm === null
+      ? sql<boolean>`false`
+      : sql<boolean>`(${ledLeads.emailNorm} = ${emailNorm} or exists (select 1 from jsonb_each_text(${ledLeads.data}) v where lower(v.value) = ${emailNorm}))`;
+  const byPhone =
+    phoneNorm === null
+      ? sql<boolean>`false`
+      : sql<boolean>`(${ledLeads.phoneNorm} = ${phoneNorm} or exists (select 1 from jsonb_each_text(${ledLeads.data}) v where v.value = ${phoneNorm}))`;
   const rows = await guarded(() =>
     getDb()
-      .select({ ...matchColumns, emailNorm: ledLeads.emailNorm, phoneNorm: ledLeads.phoneNorm })
+      .select({ ...matchColumns, byEmail, byPhone })
       .from(ledLeads)
-      .where(or(...wanted))
+      .where(or(byEmail, byPhone))
       .orderBy(desc(ledLeads.createdAt), desc(ledLeads.id))
       .limit(MAX_PERSON_LEADS + 1),
   );
   return {
-    items: rows.slice(0, MAX_PERSON_LEADS).map(({ emailNorm: storedEmail, phoneNorm: storedPhone, ...lead }) => ({
+    items: rows.slice(0, MAX_PERSON_LEADS).map(({ byEmail: emailMatches, byPhone: phoneMatches, ...lead }) => ({
       ...lead,
-      reasons: [...(storedEmail === emailNorm ? (["email"] as const) : []), ...(phoneNorm !== null && storedPhone === phoneNorm ? (["phone"] as const) : [])],
+      reasons: [...(emailMatches ? (["email"] as const) : []), ...(phoneMatches ? (["phone"] as const) : [])],
     })),
     truncated: rows.length > MAX_PERSON_LEADS,
   };

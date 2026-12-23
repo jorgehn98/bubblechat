@@ -116,6 +116,7 @@ const es = {
   page: "Página 1 de 12",
   previous: "Anterior",
   next: "Siguiente",
+  daysHelp: "Los días cuentan en UTC.",
   clearFilters: "Quitar los filtros",
   allTab: "Ver todas las conversaciones",
 };
@@ -167,6 +168,7 @@ const en: typeof es = {
   page: "Page 1 of 12",
   previous: "Previous",
   next: "Next",
+  daysHelp: "Days count in UTC.",
   clearFilters: "Clear the filters",
   allTab: "See all conversations",
 };

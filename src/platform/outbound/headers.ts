@@ -43,7 +43,7 @@ const isReserved = (name: string) => RESERVED.has(name.toLowerCase()) || name.to
 
 export const headerInputSchema = z.strictObject({
   name: z.string().trim().min(1, "required").max(MAX_HEADER_NAME_CHARS, "too_long").regex(TOKEN, "invalid"),
-  /** Absent or empty on a secret keeps the stored one. */
+  /** Absent on a secret keeps the stored one; empty is a value that is missing. */
   value: z.string().max(MAX_HEADER_VALUE_CHARS, "too_long").optional(),
   secret: z.boolean(),
 });
@@ -65,8 +65,8 @@ export const headersInputSchema = z
 /**
  * The headers to store: a secret with a new value is encrypted with `aad(name)` (which must lowercase the
  * name: header names are case-insensitive, so renaming `X-Token` to `x-token` keeps the secret readable), a
- * secret without one keeps the ciphertext of the stored secret of the same name (any case), and anything
- * else is `required`. `missingSecret` is the code of a secret with no value and nothing to keep: a caller that
+ * secret with `value` absent keeps the ciphertext of the stored secret of the same name (any case), and anything
+ * else is `required`, an empty value included: it is a field left to be typed, not a wish to keep the old one. `missingSecret` is the code of a secret with no value and nothing to keep: a caller that
  * dropped the stored secrets on purpose passes `secrets_reentry_required`.
  */
 export function toStoredHeaders(
@@ -84,8 +84,8 @@ export function toStoredHeaders(
       return { name, secret: false, value: text };
     }
     if (text !== "") return { name, secret: true, valueEnc: errors[`headers.${index}.value`] ? "" : encrypt(text, aad(name)) };
-    // No new value: the stored secret of the same name stays as it is.
-    const kept = previous.find((header) => header.secret && header.name.toLowerCase() === name.toLowerCase());
+    // No value sent: the stored secret of the same name stays as it is.
+    const kept = value === undefined ? previous.find((header) => header.secret && header.name.toLowerCase() === name.toLowerCase()) : undefined;
     if (!kept?.valueEnc) errors[`headers.${index}.value`] = missingSecret;
     return { name, secret: true, valueEnc: kept?.valueEnc ?? "" };
   });

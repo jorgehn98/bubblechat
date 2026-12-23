@@ -14,8 +14,9 @@ export async function register() {
       registerJob(reconcileAllJob.name, () => reconcileAll(), reconcileAllJob.options);
       registerJob(reconcileJob.name, (data) => reconcileClient(data), reconcileJob.options);
       registerJob(detectAnomaliesJob.name, () => detectAnomalies(), detectAnomaliesJob.options);
-      const { deliverLead, deliverLeadJob } = await import("./cores/leads");
+      const { deliverLead, deliverLeadJob, requeueStuck: requeueStuckLeads, requeueStuckJob: requeueStuckLeadsJob } = await import("./cores/leads");
       registerJob(deliverLeadJob.name, deliverLead, deliverLeadJob.options);
+      registerJob(requeueStuckLeadsJob.name, async () => void (await requeueStuckLeads()), requeueStuckLeadsJob.options);
       const { extractJob, extractQueued, ingest, ingestJob, requeueStuck, requeueStuckJob, vacuumChunks, vacuumChunksJob } = await import("./cores/knowledge");
       registerJob(extractJob.name, (data) => extractQueued(data), extractJob.options);
       registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
@@ -26,7 +27,7 @@ export async function register() {
       registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);
 
       const { closeMonthJob, closePreviousMonth, ensureFxRates, fetchFxJob, fetchFxRates } = await import("./cores/billing");
-      registerJob(fetchFxJob.name, async () => void (await fetchFxRates()), fetchFxJob.options);
+      registerJob(fetchFxJob.name, async (_data, meta) => void (await fetchFxRates({ meta })), fetchFxJob.options);
       registerJob(closeMonthJob.name, async () => void (await closePreviousMonth()), closeMonthJob.options);
       const { syncJob, syncRailway } = await import("./cores/infra");
       registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);

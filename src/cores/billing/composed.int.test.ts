@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { archiveClient } from "@/cores/clients";
+import { archiveClient, restoreClient } from "@/cores/clients";
 import { costBreakdown, dailyCostByClient } from "@/cores/models";
 import type * as Models from "@/cores/models";
 import { auditFor } from "@/platform/audit";
@@ -298,6 +298,24 @@ describe("breakdown", () => {
     // The row keeps its dash; the total is A's forecast, 68.66, plus the new client's 25.00 so far.
     expect(result.of(fresh)).toMatchObject({ forecast: null, missing: "no_history" });
     expect(result.totals.forecast).toBe("93.66");
+  });
+
+  it("forecasts no more AI for a client archived during the month, but does its infrastructure", async () => {
+    await archiveClient(admin, a);
+    // So far 38.92, as while it was active. Infra goes on at 5/14 USD a day for 22 days: 10.29 in all; margin 10 % of
+    // ai 12.00, commission 1.20 and that: 2.35. With the fee of 20: 45.84.
+    const result = await rowsOf(DEC);
+    expect(result.of(a)).toMatchObject({ amounts: { total: "38.92" }, forecast: "45.84", missing: null });
+    // B's 30.65 and C's 11.32 stay as they were.
+    expect(result.totals.forecast).toBe("87.81");
+    expect((await clientBreakdown(admin, { clientId: a, month: DEC })).forecast).toBe("45.84");
+    expect((await clientTotal(admin, { clientId: a })).forecast).toBe("45.84");
+
+    // Without Railway there is nothing left to average, and the forecast is the month so far, not a dash.
+    await archiveClient(admin, c);
+    expect((await rowsOf(DEC)).of(c)).toMatchObject({ amounts: { total: "4.40" }, forecast: "4.40", missing: null });
+    await restoreClient(admin, c);
+    expect((await rowsOf(DEC)).of(c).forecast).toBe("11.32");
   });
 
   it("gives the month so far but no forecast when only the forecast window has an unpriced day", async () => {

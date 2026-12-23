@@ -167,9 +167,11 @@ export function ClientsListTemplate({
   const empty = hasClients ? (
     <EmptyState
       action={
-        <Button variant="ink" href={filters.clearHref} iconEnd="arrow">
-          {texts.clearFilters}
-        </Button>
+        filters.query ? (
+          <Button variant="ink" href={filters.clearHref} iconEnd="arrow">
+            {texts.clearFilters}
+          </Button>
+        ) : undefined
       }
     >
       {texts.noResults}

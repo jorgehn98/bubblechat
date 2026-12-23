@@ -4,6 +4,7 @@ import { formLabelsOfBots, type LabeledField, type Lead } from "@/cores/leads";
 import type { Scope } from "@/platform/domain";
 import type { Locale } from "@/platform/i18n";
 
+import { dateTimeFormat } from "../_dates";
 import { loadNames, type Names } from "../conversations/_labels";
 
 /** The most columns of form fields the list adds after the email: more would not fit a row. */
@@ -19,8 +20,8 @@ export async function namesOf(scope: Scope, bot?: Bot): Promise<Names> {
 }
 
 /**
- * The current form fields of each bot, for their labels, whether the form is on or not: with the types
- * for the admin. A bot the caller cannot see has no fields, and its labels are the keys.
+ * The current form fields of each bot, for their labels, whether the form is on or not. A bot the
+ * caller cannot see has no fields, and its labels are the keys.
  */
 export async function fieldsOf(scope: Scope, botIds: readonly string[]): Promise<Map<string, LabeledField[]>> {
   const found = await formLabelsOfBots(scope, botIds);
@@ -35,7 +36,7 @@ export function mainColumns(forms: readonly (readonly LabeledField[])[], locale:
   const columns = new Map<string, string>();
   for (const form of forms) {
     for (const field of form) {
-      if (field.key !== "email" && field.type !== "textarea" && !columns.has(field.key)) columns.set(field.key, labelOf(field, locale));
+      if (field.key !== "email" && !field.long && !columns.has(field.key)) columns.set(field.key, labelOf(field, locale));
     }
   }
   return [...columns].slice(0, MAIN_COLUMNS).map(([key, label]) => ({ key, label }));
@@ -48,7 +49,7 @@ export function clip(value: string | undefined): string | undefined {
   return chars.length > CELL_CHARS ? `${chars.slice(0, CELL_CHARS - 1).join("")}…` : value;
 }
 
-const whenText = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(date);
+const whenText = (locale: Locale, date: Date) => dateTimeFormat(locale, "long").format(date);
 
 /**
  * The delivery card's data: when it was delivered is for both; attempts, error, the last attempt and
@@ -77,7 +78,7 @@ export function detailFields(form: readonly LabeledField[], data: Record<string,
   const removed = Object.keys(data)
     .filter((key) => key !== "email" && !known.some((field) => field.key === key))
     .map((key) => ({ key, label: key }));
-  return [...known, ...removed].map(({ key, label }) => ({ label, value: data[key] || undefined }));
+  return [...known, ...removed].map(({ key, label }) => ({ label, value: (Object.hasOwn(data, key) && data[key]) || undefined }));
 }
 
 /**

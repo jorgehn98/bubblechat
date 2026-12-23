@@ -65,6 +65,7 @@ export const es: Messages = {
       ref_column_invalid: "La columna de referencia no es válida: elige una del fichero. Si el catálogo ya tiene filas, no se puede cambiar.",
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
+      row_changed: "Esta fila ha cambiado desde que la abriste, así que no se ha guardado nada. Copia lo que quieras conservar, recarga la página y repite tus cambios.",
       catalogue_busy: "El catálogo se está importando, inténtalo en un momento.",
       catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
@@ -88,9 +89,13 @@ export const es: Messages = {
         mixed: "Elige todo el proyecto o servicios sueltos, no las dos cosas.",
         too_many: "Hay demasiados vínculos: elige proyectos enteros.",
         kind_not_railway: "Para vincular proyectos, elige «Railway» como fuente.",
+        none_ticked: "Marca al menos un proyecto o servicio, o elige «Ninguna» como fuente.",
       },
       name: { too_long: "Usa como máximo 120 caracteres." },
-      monthlyUsd: { invalid: "Escribe un importe mayor que cero, como 25 o 12,50, con como mucho cuatro decimales. Para quitar el tope, usa «Quitar el tope»." },
+      monthlyUsd: {
+        invalid: "Escribe un importe mayor que cero, como 25 o 12,50, con como mucho cuatro decimales. Para quitar el tope, usa «Quitar el tope».",
+        thousands: "Escribe el importe sin separador de miles: 1000. Si son decimales, usa dos o cuatro cifras: 12,50.",
+      },
       workspaceId: { invalid: "Usa el id del workspace tal como lo muestra OpenRouter: letras, números, - _ y ." },
       key: {
         too_short: "Es demasiado corta para ser una clave de OpenRouter: cópiala entera.",
@@ -204,7 +209,7 @@ export const es: Messages = {
           "No se puede usar 0.0.0.0, ::, 169.254.x.x ni metadata.google.internal como host interno: apuntan a esta máquina o al servicio de metadatos de la nube. Quita esa línea.",
       },
       leadKey: {
-        invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa».",
+        invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa». «constructor» no se puede usar.",
         duplicate: "Otro campo ya tiene esta clave: elige otra.",
       },
       languages: {
@@ -517,7 +522,7 @@ export const es: Messages = {
       after: {
         users: "Añade sus usuarios: cada uno entra con una contraseña temporal y la cambia al entrar.",
         bots: "Los bots se asignan a un cliente al crearlos.",
-        archive: "Puedes renombrarlo o archivarlo cuando quieras. Archivado, nadie de ese cliente puede entrar.",
+        archive: "Puedes renombrarlo o archivarlo cuando quieras. Archivado, nadie de ese cliente puede entrar y sus bots no responden en las webs.",
       },
     },
     rename: {
@@ -539,11 +544,11 @@ export const es: Messages = {
         trigger: "Archivar cliente",
         title: "¿Archivar {name}?",
         description:
-          "Sus usuarios no podrán entrar y sus sesiones abiertas se cierran ahora. No se borra nada y puedes restaurarlo cuando quieras.",
+          "Sus usuarios no podrán entrar y sus sesiones abiertas se cierran ahora. Sus bots dejarán de responder en las webs y sus claves de API y de alertas se rechazarán. No se borra nada y puedes restaurarlo cuando quieras.",
         confirm: "Archivar",
       },
       cancel: "Cancelar",
-      archived: "Cliente archivado: sus usuarios no pueden entrar.",
+      archived: "Cliente archivado: sus usuarios no pueden entrar, sus bots no responden en las webs y sus claves de API y de alertas se rechazan.",
       restore: "Restaurar",
       sectionsLabel: "Secciones del cliente",
       tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto", alerts: "Alertas", ingest: "API" },
@@ -901,6 +906,7 @@ export const es: Messages = {
         searchKnowledge: { done: "Consultó el conocimiento", failed: "No pudo consultar el conocimiento" },
         searchCatalogue: { done: "Buscó en el catálogo", failed: "No pudo buscar en el catálogo" },
         getCatalogueItem: { done: "Consultó una referencia del catálogo", failed: "No pudo consultar la referencia del catálogo" },
+        getCatalogueItems: { done: "Consultó varias referencias del catálogo", failed: "No pudo consultar las referencias del catálogo" },
         beginContact: {
           done: "Mostró el aviso de privacidad y pidió los datos de contacto",
           failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",
@@ -1130,7 +1136,7 @@ export const es: Messages = {
             "Pasa del límite: 2 MB en TXT y MD, 20 MB en PDF, 10 MB en DOCX y 200.000 caracteres de texto pegado. Divídelo en partes.",
           too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
           encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
-          no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+          no_text: "Tiene menos de 100 caracteres de texto. Si es un documento escaneado, sube una versión con texto: no hacemos OCR. Si es un texto corto, añádelo como «Texto pegado».",
           too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes.",
           unsupported_type: "Ese tipo de fichero no se admite. Sube TXT, MD, PDF o DOCX, o pega el texto.",
           docx_rejected:
@@ -1159,6 +1165,8 @@ export const es: Messages = {
         warnings: {
           tables_lost: "Tenía tablas: su contenido se ha extraído como texto suelto y puede haber perdido el orden de filas y columnas.",
           images_lost: "Tenía imágenes: se han descartado, y el texto que hubiera dentro de ellas no está.",
+          content_lost: "Tenía ecuaciones, ciertos campos de Word o texto con la dirección forzada que no se pueden leer: su contenido no está. Si hace falta, escríbelo como texto normal en el documento y vuelve a subirlo.",
+          hidden_text: "Tiene texto marcado como oculto en Word: se ha extraído como el resto y el asistente puede usarlo al responder. Si no debe conocerse, bórralo del documento y vuelve a subirlo.",
           truncated: "El texto era más largo que el límite y se ha recortado: lo que queda al final no se usa.",
         },
         queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
@@ -1180,7 +1188,7 @@ export const es: Messages = {
             too_large: "Pasa del límite: 20 MB en PDF y 10 MB en DOCX. Divídelo en partes y vuelve a subirlo.",
             too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
             encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
-            no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+            no_text: "Tiene menos de 100 caracteres de texto. Si es un documento escaneado, sube una versión con texto: no hacemos OCR. Si es un texto corto, añádelo como «Texto pegado».",
             too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes y vuelve a subirlo.",
             unsupported_type: "El fichero no es de un tipo que se pueda leer. Sube un PDF o un DOCX, o pega el texto.",
             docx_rejected:
@@ -2092,6 +2100,8 @@ export const es: Messages = {
     subtitle: "Apariencia de {bot}",
     saved: "Apariencia guardada.",
     saveError: "No se ha guardado: revisa los campos marcados en rojo.",
+    savedPartly: "Solo se ha guardado una parte: corrige los campos marcados en rojo para guardar el resto.",
+    savedPartlyOnly: "Solo se ha guardado una parte.",
     create: { title: "Nueva apariencia", subtitle: "Una apariencia nueva para {bot}", save: "Crear apariencia", saving: "Creando…" },
     try: {
       action: "Probar",
@@ -2307,6 +2317,7 @@ export const es: Messages = {
           category: "Categoría",
           none: "Ninguna",
           duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
+          hidden: "{column} (oculta al agente)",
         },
         reference: "Referencia",
         help: [
@@ -2382,7 +2393,7 @@ export const es: Messages = {
           pending: "Leyendo el fichero…",
           errors: {
             too_large: "El fichero pasa de 20 MB. Divídelo o quita columnas que el agente no necesita.",
-            too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
+            too_many_columns: "El fichero, o el catálogo al sumarle las columnas nuevas del fichero, pasa de 60 columnas. Quita del fichero las que el agente no necesita o, si sobran en el catálogo, quítalas en «Columnas», en la página del catálogo, y vuelve a subirlo.",
             cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
             bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
             empty_file: "El fichero está vacío.",
@@ -3038,6 +3049,7 @@ export const es: Messages = {
       webhook_disabled: "El webhook estaba desactivado o borrado cuando tocaba enviar.",
       enqueue_failed: "El envío no se pudo poner en cola.",
       internal_error: "Fallo interno de la aplicación, no del webhook.",
+      stuck: "El envío se interrumpió en su último intento. Vuelve a enviarlo.",
       no_webhook: "No hay ninguna URL de webhook guardada.",
       http: "El servidor respondió con el código {status}.",
       other: "Error {code}.",

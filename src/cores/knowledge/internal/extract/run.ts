@@ -20,7 +20,7 @@ const resultSchema = z.union([
     ok: z.literal(true),
     kind: z.literal("docx"),
     markdown: z.string().max(KNOWLEDGE_LIMITS.extractedChars),
-    warnings: z.array(z.enum(["tables_lost", "images_lost"])).max(2),
+    warnings: z.array(z.enum(["tables_lost", "images_lost", "content_lost", "hidden_text"])).max(4),
   }),
   z.strictObject({ ok: z.literal(false), code: z.enum(["encrypted", "too_many_pages", "too_much_text", "extraction_failed"]) }),
 ]);

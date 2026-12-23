@@ -36,7 +36,7 @@ export interface LeadCandidate {
   clientId: string;
   conversationId: string;
   createdAt: Date;
-  /** `conversation`: it was captured in a conversation that matched. */
+  /** `conversation`: it was captured in a conversation that matched, or in the one searched by id, which may be gone. */
   reasons: Array<"email" | "phone" | "conversation">;
 }
 
@@ -62,7 +62,7 @@ export interface SubjectSearch {
 
 /**
  * Finds the candidates of a rights request by one key: an email, a phone or a conversation id. Admin only.
- * Leads come from their stored email and phone and from the conversations that matched; conversations
+ * Leads come from their stored emails and phones, from the conversations that matched and from the id searched; conversations
  * come from the visitor's text, their id and the leads found, each once with every reason it matched. Nothing
  * is deleted or changed: the admin confirms the candidates, and erases or exports them by id.
  * The audit records that a search happened and which key it used (`email`, `phone`...), under a random request
@@ -79,7 +79,10 @@ export async function findSubject(scope: Scope, input: SubjectQuery): Promise<Su
   ]);
 
   const leads = new Map<string, LeadCandidate>(byKey.items.map((lead) => [lead.id, { ...lead, reasons: [...lead.reasons] }]));
-  for (const lead of await findByConversations(scope, inConversations.items.map((conversation) => conversation.id))) {
+  // The id searched counts even if its conversation is gone: the lead outlives it (LED-D2).
+  const conversationIds = new Set(inConversations.items.map((conversation) => conversation.id));
+  if ("conversationId" in query && query.conversationId) conversationIds.add(query.conversationId);
+  for (const lead of await findByConversations(scope, [...conversationIds])) {
     const known = leads.get(lead.id);
     if (known) known.reasons.push("conversation");
     else leads.set(lead.id, { ...lead, reasons: ["conversation"] });

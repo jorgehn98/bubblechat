@@ -1271,18 +1271,18 @@ describe("leads: formLabels", () => {
 });
 
 describe("leads: formLabelsOfBots", () => {
-  it("gives each bot what formLabels gives it, and the admin the types of getForm too", async () => {
+  it("gives each bot what formLabels gives it, marking the long texts, to the admin and to the owning client alike", async () => {
     const withForm = await seedBot({ webhook: false });
     const bare = await seedBot({ form: false });
     const ids = [withForm.botId, bare.botId, randomUUID(), "not-a-uuid"];
 
     const found = await formLabelsOfBots(admin, ids);
     expect(Object.keys(found).toSorted()).toEqual([withForm.botId, bare.botId].toSorted());
-    for (const botId of [withForm.botId, bare.botId]) {
-      expect(found[botId]).toEqual((await getForm(admin, botId)).fields.map(({ key, labels, type }) => ({ key, labels, type })));
-    }
-    const own = await formLabelsOfBots(withForm.client, ids);
-    expect(own).toEqual({ [withForm.botId]: await formLabels(withForm.client, withForm.botId) });
+    const labels = await formLabels(admin, withForm.botId);
+    // The form's one textarea.
+    expect(found[withForm.botId]).toEqual(labels?.map((field) => (field.key === "note" ? { ...field, long: true } : field)));
+    expect(found[bare.botId]).toEqual(await formLabels(admin, bare.botId));
+    expect(await formLabelsOfBots(withForm.client, ids)).toEqual({ [withForm.botId]: found[withForm.botId] });
   });
 
   it("answers nothing for another client's bot or no ids, and refuses more than 200", async () => {
@@ -1322,6 +1322,15 @@ describe("leads: export", () => {
     expect(csv).toContain("ana@example.com,Ana,+34600111222,");
   });
 
+  it("leaves empty the cell of a contact that lacks a field named like a property every object has", async () => {
+    const seeded = await seedBot({ webhook: false });
+    await capture(seeded, { email: "ana@example.com" });
+    await getDb().execute(sql`update led_forms set fields = jsonb_build_array(fields->0, ${JSON.stringify(textField("constructor"))}::jsonb) where bot_id = ${seeded.botId}`);
+    const { csv } = await exportAll(admin, { botId: seeded.botId }, { locale: "en" });
+    expect(lines(csv)[0]).toContain("Email,constructor,Date");
+    expect(lines(csv)[1]).toMatch(/^ana@example\.com,,/);
+  });
+
   it("marks a contact of a test conversation in the last column, in the locale, and leaves it empty for a visitor's (LED-D22)", async () => {
     const seeded = await seedBot({ webhook: false });
     await capture(seeded, { email: "visitor@example.com" });
@@ -1343,6 +1352,10 @@ describe("leads: export", () => {
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
     expect(csv).toContain("'@SUM(1+1)");
     expect(csv).not.toMatch(/(^|,)=HYPERLINK/);
+    // Nor when the spreadsheet splits by the other separator than the file's.
+    await capture(seeded, { email: "eva@example.com", name: "semi;=40+2;end", note: "comma,=40+2,end" });
+    expect((await exportAll(seeded.client, {}, { locale: "en" })).csv).toContain(`"semi;'=40+2;end"`);
+    expect((await exportAll(seeded.client, {}, { locale: "es" })).csv).toContain(`"comma,'=40+2,end"`);
   });
 
   it("exports what the scope can list, with the same filters, and audits the export with filter names only", async () => {

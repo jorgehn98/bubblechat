@@ -75,10 +75,10 @@
   color: var(--bc-text-2);
 }
 
-/* The card footer: Remove on the left, Save on the right, though Save is first in the markup. */
+/* The card footer: Remove on the left, Save on the right, though Save is first in the markup. On a phone, Remove goes under it. */
 .actions {
   display: flex;
-  flex-direction: row-reverse;
+  flex-flow: row-reverse wrap;
   justify-content: space-between;
   align-items: center;
   flex: 1;

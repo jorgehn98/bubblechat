@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots } from "@/cores/bots";
-import { getCatalogue, getRow, type CatalogueRow } from "@/cores/catalogue";
+import { getCatalogue, getRow } from "@/cores/catalogue";
 import { isUuid } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
@@ -12,6 +12,7 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
+import { dateTimeFormat } from "../../_dates";
 import { errorText } from "../../_errors";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
@@ -73,7 +74,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
   const offset = cursor === undefined ? 0 : offsetParam(first(params.offset));
 
   // A row of another bot, an unknown one and a deleted one are all missing.
-  let editing: CatalogueRow | undefined;
+  let editing: NonNullable<Awaited<ReturnType<typeof getRow>>> | undefined;
   if (query.row !== undefined && query.row !== "new") {
     editing = (await getRow(scope, query.row)) ?? undefined;
     if (editing === undefined || editing.botId !== bot.id) notFound();
@@ -97,7 +98,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
   const rows = plural(locale, c.rows, catalogue.rowCount);
   const columnCount = plural(locale, c.columnCount, catalogue.columns.length);
   const visible = catalogue.columns.filter((column) => column.agentVisible).length;
-  const date = catalogue.lastImportAt === null ? undefined : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(catalogue.lastImportAt);
+  const date = catalogue.lastImportAt === null ? undefined : dateTimeFormat(locale).format(catalogue.lastImportAt);
 
   return (
     <PanelShell signed={signed} section={admin ? "bots" : "knowledge"} path={catalogueHref({ ...here, row: editorOpen ? query.row : undefined })}>
@@ -151,6 +152,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
             editorOpen
               ? {
                   rowId: editing?.id,
+                  contentHash: editing?.contentHash,
                   values: editing?.values ?? {},
                   deleteAction: editing === undefined ? undefined : deleteRowAction.bind(null, bot.id, editing.id, catalogueHref(list)),
                   cancelHref: catalogueHref(here),

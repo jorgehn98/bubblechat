@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import type { FormField, Lead } from "@/cores/leads";
+import type { LabeledField, Lead } from "@/cores/leads";
 
 import { dictionary } from "@/platform/i18n";
 import { errorCodeText } from "@/ui/templates/leads/delivery";
 
 import { clip, deleteOn, deliveryDetails, detailFields, mainColumns } from "./_view";
 
-const field = (key: string, type: FormField["type"], es: string, en = es): FormField => ({ key, type, required: false, labels: { es, en } });
-const email = field("email", "email", "Correo", "Email");
-const name = field("name", "text", "Nombre", "Name");
-const phone = field("phone", "phone", "Teléfono", "Phone");
-const note = field("note", "textarea", "Nota", "Note");
+const field = (key: string, es: string, en = es): LabeledField => ({ key, labels: { es, en } });
+const email = field("email", "Correo", "Email");
+const name = field("name", "Nombre", "Name");
+const phone = field("phone", "Teléfono", "Phone");
+const note: LabeledField = { ...field("note", "Nota", "Note"), long: true };
 
 describe("mainColumns", () => {
   it("takes the first two fields after the email that fit a cell, with their labels in the panel's language", () => {
-    expect(mainColumns([[email, note, name, phone, field("city", "text", "Ciudad")]], "en")).toStrictEqual([
+    expect(mainColumns([[email, note, name, phone, field("city", "Ciudad")]], "en")).toStrictEqual([
       { key: "name", label: "Name" },
       { key: "phone", label: "Phone" },
     ]);
@@ -35,6 +35,10 @@ describe("detailFields", () => {
       { label: "Teléfono", value: undefined },
       { label: "old_field", value: "kept" },
     ]);
+  });
+
+  it("shows no value for a field named like a property every object has", () => {
+    expect(detailFields([email, field("constructor", "Constructora")], { email: "a@x.test" }, "es")).toStrictEqual([{ label: "Constructora", value: undefined }]);
   });
 });
 
@@ -95,7 +99,7 @@ describe("deleteOn", () => {
 describe("the words of a delivery's error code", () => {
   // Every code a delivery or a webhook test can store or answer (LED-D7), `http_<n>` apart. The two
   // other outbound codes cannot happen: a delivery reads no response and passes no signal.
-  const codes = ["blocked_address", "dns_failed", "timeout", "redirect_refused", "network", "invalid_url", "invalid_request", "secret_unreadable", "webhook_disabled", "enqueue_failed", "internal_error", "no_webhook"];
+  const codes = ["blocked_address", "dns_failed", "timeout", "redirect_refused", "network", "invalid_url", "invalid_request", "secret_unreadable", "webhook_disabled", "enqueue_failed", "internal_error", "stuck", "no_webhook"];
 
   it.each(["es", "en"] as const)("words every one in %s, and not with the fallback", (locale) => {
     const { errors } = dictionary(locale).leads;

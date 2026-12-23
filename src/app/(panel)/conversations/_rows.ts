@@ -4,6 +4,7 @@ import { markdownExcerpt } from "@/markdown/text";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import type { ConversationRow } from "@/ui/templates/conversations/ConversationList";
 
+import { dateTimeFormat } from "../_dates";
 import type { Names } from "./_labels";
 
 /**
@@ -20,7 +21,7 @@ export function conversationRows(
   cost: (id: string) => string | undefined = () => undefined,
   analyses: ReadonlyMap<string, Analysis> = new Map(),
 ): ConversationRow[] {
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateTimeFormat(locale);
   return items.map((item) => {
     const appearance = names.appearances.get(item.appearanceId);
     const analysis = analyses.get(item.id);

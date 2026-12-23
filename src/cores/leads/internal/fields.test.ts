@@ -42,7 +42,8 @@ describe("defineFormSchema", () => {
 
   it("refuses repeated keys, keys outside the pattern and labels that are empty, long or hold control characters", () => {
     expect(errorsOf(form(email, field("name"), field("name")))).toEqual({ "fields.2.key": "duplicate" });
-    for (const key of ["Name", "1st", "a-b", "", "x".repeat(41)]) expect(errorsOf(form(email, field(key)))).toEqual({ "fields.1.key": "invalid" });
+    // The last one fits the pattern, but every object has a property of that name.
+    for (const key of ["Name", "1st", "a-b", "", "x".repeat(41), "constructor"]) expect(errorsOf(form(email, field(key)))).toEqual({ "fields.1.key": "invalid" });
     expect(parseInput(defineFormSchema, form(email, field("x".repeat(40))))).toBeTruthy();
     expect(errorsOf(form(email, field("a", { labels: { es: " ", en: "A" } })))).toEqual({ "fields.1.labels.es": "required" });
     expect(errorsOf(form(email, field("a", { labels: { es: "x".repeat(61), en: "A" } })))).toEqual({ "fields.1.labels.es": "too_long" });

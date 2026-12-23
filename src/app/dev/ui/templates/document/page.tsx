@@ -12,7 +12,7 @@ import { copy } from "./_copy";
 import { characters, chunks, doc, previewText } from "./_sample";
 
 const STATES = ["ready", "warnings", "failed", "stuck", "replacing", "client"] as const;
-const WARNINGS: DocumentWarning[] = ["tables_lost", "images_lost", "truncated"];
+const WARNINGS: DocumentWarning[] = ["tables_lost", "images_lost", "content_lost", "hidden_text", "truncated"];
 
 /** DocumentDetailTemplate: ?state=ready | warnings | failed | stuck | replacing | client (no embedding model). */
 export default async function DocumentGallery({ searchParams }: { searchParams: SearchParams }) {

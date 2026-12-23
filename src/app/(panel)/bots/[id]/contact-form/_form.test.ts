@@ -96,7 +96,7 @@ describe("readLeadForm", () => {
     expect(webhook.headers).toStrictEqual([
       { name: "Authorization", secret: true, value: "Bearer new" },
       { name: "X-Source", secret: false, value: "bubblechat" },
-      // A secret with no value and not kept: the core keeps a stored one of that name or says it is required.
+      // A secret with no value and not kept: the core says it is required.
       { name: "X-Empty", secret: true, value: "" },
     ]);
   });

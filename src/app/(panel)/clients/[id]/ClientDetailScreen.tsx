@@ -37,6 +37,9 @@ type ClientDetailScreenProps = Omit<
   action: (previous: ClientState, formData: FormData) => Promise<ClientState>;
 };
 
+/** A result of the Gasto tab's action and the command it answers. */
+type SpendResult = SpendState & { intent?: FormDataEntryValue | null };
+
 /** What the admin chose, over what was read, after a refused price or source. */
 function withTyped(spend: Omit<SpendTabProps, "actions">, state: SpendState, clientName: string): Omit<SpendTabProps, "actions"> {
   const { pricing, source } = state;
@@ -92,7 +95,24 @@ export function ClientDetailScreen({
   // React resets a form when its action ends: a fresh mount of the OpenRouter forms after a command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
-  const [spendState, spendDispatch] = useFormAction(spendAction, {});
+  // A refused price or source stays in its form while the other commands answer, without its errors: they are not
+  // this result's, and the focus would go to them.
+  const [spendState, spendDispatch] = useFormAction<SpendResult, FormData | null>(async (previous, formData) => {
+    if (formData === null) return {};
+    const intent = formData.get("intent");
+    const { pricing, source } = previous;
+    return {
+      ...(intent !== "pricing" && pricing && { pricing: { ...pricing, errors: {} } }),
+      ...(intent !== "source" && source && { source: { ...source, errors: {} } }),
+      ...(await spendAction(previous, formData)),
+      intent,
+    };
+  }, {});
+  // What was refused is forgotten on leaving the tab: without its error, it would come back looking like what is stored.
+  const leftSpend = template.section !== "spend" && (spendState.pricing ?? spendState.source) !== undefined;
+  useEffect(() => {
+    if (leftSpend) startTransition(() => spendDispatch(null));
+  }, [leftSpend, spendDispatch]);
   // The alerts action is not given the previous result: it can hold the new key, which must not travel back.
   // null is no request: it empties the result, the key with it.
   const [alertState, alertDispatch] = useFormAction<AlertKeyState, FormData | null>(
@@ -127,8 +147,10 @@ export function ClientDetailScreen({
   useEffect(() => {
     if (leftIngest) startTransition(() => ingestDispatch(null));
   }, [leftIngest, ingestDispatch]);
-  // The Gasto price and source forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
-  const [spendAttempt] = useAttempts(spendState);
+  // The Gasto price and source forms are uncontrolled: each result of its own mounts a form again with what it carries or
+  // what is now stored. The results of the other commands leave alone what is typed in it.
+  const [pricingAttempt] = useAttempts(spendState, (result) => result.intent === "pricing");
+  const [sourceAttempt] = useAttempts(spendState, (result) => result.intent === "source");
   const runSpend =
     (intent: SpendIntent, month?: string): FormAction =>
     (formData) => {
@@ -181,7 +203,7 @@ export function ClientDetailScreen({
               spend={
                 spend && {
                   ...withTyped(spend, spendState, template.client.name),
-                  attempt: spendAttempt,
+                  formKey: { pricing: pricingAttempt, source: sourceAttempt },
                   actions: {
                     reclose: (month) => runSpend("reclose", month),
                     savePricing: runSpend("pricing"),

@@ -21,7 +21,9 @@ const MIGRATION_LOCK_TIMEOUT_MS = 5 * 60_000;
 const TABLE_LOCK_TIMEOUT_MS = 3_000;
 // Below the 120 s healthcheck timeout of docs/guides/railway.md, with room for the last attempt and the worker's first beat.
 const TABLE_LOCK_DEADLINE_MS = 90_000;
-const LOCK_NOT_AVAILABLE = "55P03";
+// lock_not_available, and deadlock_detected: a save in the version still serving can hold what the migration needs next
+// and wait for what it has. Postgres cancels one of the two, and the migration can be the one.
+const RETRIED_CODES = new Set(["55P03", "40P01"]);
 
 export class MigrationLockTimeoutError extends Error {
   constructor(timeoutMs: number) {
@@ -64,7 +66,7 @@ async function migrateBetweenLocks(
     try {
       return await migrate(db, { migrationsFolder });
     } catch (error) {
-      if (safeErrorCode(error) !== LOCK_NOT_AVAILABLE) throw error;
+      if (!RETRIED_CODES.has(safeErrorCode(error))) throw error;
       if (Date.now() + delayMs >= deadline) throw new MigrationBlockedError(deadlineMs, { cause: error });
     }
     console.warn("Migrations are waiting for a table that another database session has locked.");

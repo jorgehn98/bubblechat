@@ -219,10 +219,17 @@
   bottom: 0;
   z-index: var(--bc-z-sticky);
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--bc-space-3);
   padding: var(--bc-space-3) var(--bc-space-4);
   border-top: var(--bc-border-width) solid var(--bc-border-strong);
   background: var(--bc-surface-2);
+}
+
+/* On one line, no taller than the button: the bar keeps its height when the confirmation comes and goes. */
+.footer .confirmation > * {
+  padding-block: var(--bc-space-2);
 }
 
 @media (max-width: 1024px) {
@@ -262,6 +269,22 @@
 
   .footer > * {
     flex: 1;
+  }
+
+  /* As wide as its text, and the button takes the rest. */
+  .footer > .confirmation {
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+  }
+
+  /* Beside the button there is room for two short lines and no icon. */
+  .footer .confirmation > * {
+    padding: var(--bc-space-1) var(--bc-space-2);
+    line-height: var(--bc-leading-snug);
+  }
+
+  .footer .confirmation svg {
+    display: none;
   }
 
   .pair,

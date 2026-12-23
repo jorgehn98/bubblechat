@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useId } from "react";
 
 import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
@@ -73,6 +74,8 @@ export type ContactsListTexts = {
     to: string;
     delivery: string;
     apply: string;
+    /** A note under the form, e.g. that the days count in UTC. */
+    daysHelp?: string;
     deliveryOptions: {
       admin: Record<"all" | LeadDelivery, string>;
       client: { all: string; delivered: string; undelivered: string };
@@ -133,6 +136,8 @@ export function ContactsListTemplate({
 }: ContactsListTemplateProps) {
   const admin = scope === "admin";
   const f = texts.filters;
+  const noteId = useId();
+  const describedBy = f.daysHelp === undefined ? undefined : noteId;
   const deliveryOptions = admin
     ? (["all", "none", "pending", "delivered", "failed"] as const).map((k) => ({
         value: k === "all" ? "" : k,
@@ -247,12 +252,32 @@ export function ContactsListTemplate({
           )
         }
       />
-      <form action={filterAction} method="get" className={styles.filterForm} aria-label={f.label}>
-        {filters.bot && (
-          <Field className={styles.filter} label={f.bot}>
+      <div className={styles.filters}>
+        <form
+          // The inputs are uncontrolled and a link that takes the filters off keeps the form mounted: other applied filters are another form, so its defaults count again.
+          key={[filters.bot?.value, filters.appearance.value, filters.from, filters.to, filters.delivery].join("|")}
+          action={filterAction}
+          method="get"
+          className={styles.filterForm}
+          aria-label={f.label}
+        >
+          {filters.bot && (
+            <Field className={styles.filter} label={f.bot}>
+              {(p) => (
+                <Select {...p} name="bot" defaultValue={filters.bot!.value}>
+                  {filters.bot!.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          <Field className={styles.filter} label={f.appearance}>
             {(p) => (
-              <Select {...p} name="bot" defaultValue={filters.bot!.value}>
-                {filters.bot!.options.map((o) => (
+              <Select {...p} name="appearance" defaultValue={filters.appearance.value}>
+                {filters.appearance.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
@@ -260,40 +285,34 @@ export function ContactsListTemplate({
               </Select>
             )}
           </Field>
+          <Field className={cx(styles.filter, styles.filterDate)} label={f.from}>
+            {(p) => <Input {...p} aria-describedby={describedBy} type="date" name="from" defaultValue={filters.from} />}
+          </Field>
+          <Field className={cx(styles.filter, styles.filterDate)} label={f.to}>
+            {(p) => <Input {...p} aria-describedby={describedBy} type="date" name="to" defaultValue={filters.to} />}
+          </Field>
+          <Field className={styles.filter} label={f.delivery}>
+            {(p) => (
+              <Select {...p} name="delivery" defaultValue={filters.delivery}>
+                {deliveryOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Hidden values={filters.hidden} />
+          <Button type="submit" className={styles.apply}>
+            {f.apply}
+          </Button>
+        </form>
+        {f.daysHelp !== undefined && (
+          <p id={noteId} className={styles.help}>
+            {f.daysHelp}
+          </p>
         )}
-        <Field className={styles.filter} label={f.appearance}>
-          {(p) => (
-            <Select {...p} name="appearance" defaultValue={filters.appearance.value}>
-              {filters.appearance.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field className={cx(styles.filter, styles.filterDate)} label={f.from}>
-          {(p) => <Input {...p} type="date" name="from" defaultValue={filters.from} />}
-        </Field>
-        <Field className={cx(styles.filter, styles.filterDate)} label={f.to}>
-          {(p) => <Input {...p} type="date" name="to" defaultValue={filters.to} />}
-        </Field>
-        <Field className={styles.filter} label={f.delivery}>
-          {(p) => (
-            <Select {...p} name="delivery" defaultValue={filters.delivery}>
-              {deliveryOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Hidden values={filters.hidden} />
-        <Button type="submit" className={styles.apply}>
-          {f.apply}
-        </Button>
-      </form>
+      </div>
       <Card
         title={texts.listTitle}
         aside={texts.listMeta}

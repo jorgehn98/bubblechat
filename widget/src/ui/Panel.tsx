@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { MAX_TURN_CHARS, type FeedbackValue, type PublicConfig } from "../api/types";
-import type { Chat, ChatItem, Notice } from "../chat/use-chat";
+import { type Chat, type ChatItem, type Notice, startFailureText } from "../chat/use-chat";
 import { type Messages, statusMessage } from "../i18n/messages";
 import { renderMarkdown } from "../../../src/markdown/render";
 import { httpsUrl, imageUrl, useFullScreen } from "./appearance";
@@ -18,18 +18,20 @@ type Props = {
   apiOrigin: string;
   chat: Chat;
   t: Messages;
+  /** The message being written: kept by the caller, since the panel goes away each time it closes. */
+  draft: string;
+  setDraft: (draft: string) => void;
   onClose: () => void;
   /** Starts a new conversation (in the language detected again if the visitor had picked one). */
   onRestart: () => Promise<void>;
   onPickLanguage: (language: string) => void;
 };
 
-export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLanguage }: Props) {
+export function Panel({ config, apiOrigin, chat, t, draft, setDraft, onClose, onRestart, onPickLanguage }: Props) {
   const { texts, brand } = config;
   const panelRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLElement>(null);
-  const [draft, setDraft] = useState("");
   const followRef = useRef(true);
   // False once the visitor takes the focus out of the panel: then it is not the panel's to put back.
   const holdsFocusRef = useRef(false);
@@ -224,10 +226,12 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                 </div>
               </div>
             )}
-            <p class="msg msg-bot">
-              <Speaker name={t.assistant} />
-              {texts.welcome}
-            </p>
+            {texts.welcome.trim() && (
+              <p class="msg msg-bot w-welcome">
+                <Speaker name={t.assistant} />
+                {texts.welcome}
+              </p>
+            )}
             {!visitorHasWritten && texts.buttons.length > 0 && (
               <div class="w-quick">
                 {texts.buttons.map((button, index) => {
@@ -264,8 +268,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
             {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
             {chat.phase === "failed" && (
               <div class="w-error">
-                <p>{chat.failure.text}</p>
-                {chat.failure.retry && (
+                <p>{startFailureText(chat.failure, t)}</p>
+                {!chat.failure.wait && (
                   <button type="button" onClick={() => void chat.start()}>
                     {t.retry}
                   </button>

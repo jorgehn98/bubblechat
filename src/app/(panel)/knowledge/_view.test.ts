@@ -38,7 +38,7 @@ function summary(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
     stale: false,
     outdated: false,
     createdAt: new Date("2026-12-01T09:00:00"),
-    updatedAt: new Date("2026-12-09T10:42:00"),
+    updatedAt: new Date("2026-12-09T10:42:00Z"),
     ...overrides,
   };
 }
@@ -94,7 +94,7 @@ describe("rowView", () => {
     const row = rowView("es", summary({ id: "abc" }), es);
     expect(row.href).toBe("/knowledge/documents/abc");
     expect(row.status).toBe("ready");
-    expect(row.updated).toContain("10:42");
+    expect(row.updated).toContain("10:42 UTC");
     expect(row.updated).toMatch(/dic/);
     expect(rowView("en", summary(), en).updated).toMatch(/Dec/);
   });

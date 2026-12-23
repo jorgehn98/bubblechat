@@ -9,8 +9,8 @@ import { add, compare, isDecimal, round, sum, type Currency } from "@/platform/m
 
 import { closedClients, latestCloses, recloseMonthWith, type MonthClose } from "./internal/closes";
 import { convert, type FxRate } from "./internal/conversion";
-import { loadCosts, loadCreationDays, loadPricing, loadRates, utcDay } from "./internal/load";
-import { amountsOf, flagsOf, forecastOf, freezeBlocker, periodCosts, variableOf, type ClientCosts, type PricingTerms, type Terms } from "./internal/month";
+import { lifetimeOf, loadCosts, loadLifetimes, loadPricing, loadRates, utcDay } from "./internal/load";
+import { amountsOf, flagsOf, forecastOf, freezeBlocker, periodCosts, variableOf, type ClientCosts, type Lifetime, type PricingTerms, type Terms } from "./internal/month";
 import { daysBetween, daysInMonth, forecastWindow, isDay, isMonth, lastDayOfMonth, monthOf, monthsBefore, previousMonth } from "./internal/periods";
 import { splitsFromStored, splitsOf, storedBreakdown } from "./internal/splits";
 import type { ClientMonthFlags, MissingReason, MonthAmounts, SplitPart, Splits } from "./internal/types";
@@ -174,12 +174,15 @@ interface MonthContext {
   rates: readonly FxRate[];
 }
 
-/** What else a client's month depends on: whether it is billed and, for the forecast, since when it exists. */
+/** What else a client's month depends on: whether it is billed and, for the forecast of the open month, its lifetime. */
 interface ClientFacts {
   billable: boolean;
   /** Only the open month needs it. */
-  createdDay: string;
+  lifetime?: Lifetime;
 }
+
+/** For an id the scope cannot see: every day of the window counts. */
+const UNKNOWN_LIFETIME: Lifetime = { createdDay: "", archived: false };
 
 /** One client's month: the latest photo of a closed one, the formula on what was just read otherwise. */
 function clientMonth(
@@ -188,7 +191,7 @@ function clientMonth(
   costs: ClientCosts,
   pricing: PricingTerms,
   close: MonthClose | undefined,
-  { billable, createdDay }: ClientFacts,
+  { billable, lifetime = UNKNOWN_LIFETIME }: ClientFacts,
 ): ClientMonth {
   const { month, today, currency, feePct, rates } = context;
   const open = month === monthOf(today);
@@ -217,7 +220,7 @@ function clientMonth(
   }
   const terms: Terms = { ...pricing, currency, feePct, rates };
   const { amounts, missing } = amountsOf(terms, period, periodEnd);
-  const estimate = open ? forecastOf(terms, costs, period, today, createdDay) : { forecast: null, missing: null };
+  const estimate = open ? forecastOf(terms, costs, period, today, lifetime) : { forecast: null, missing: null };
   return {
     clientId,
     status: open ? "open" : "provisional",
@@ -254,7 +257,7 @@ function listedMonths(
     const close = closes.get(month);
     if (close) return [{ month, currency: close.currency, total: close.total, status: "closed", close: closedInfo(close), missing: null }];
     if (index > 0 || !pending) return [];
-    const live = clientMonth({ ...context, month }, clientId, costs, pricing, undefined, { billable: true, createdDay: "" });
+    const live = clientMonth({ ...context, month }, clientId, costs, pricing, undefined, { billable: true });
     return [{ month, currency: live.currency, total: live.amounts.total, status: "provisional", close: null, missing: live.missing }];
   });
 }
@@ -292,7 +295,7 @@ export async function clientTotal(scope: Scope, input: { clientId: string }): Pr
   const costs = allCosts.get(clientId)!;
   const pricing = pricingOf(clientId);
   const context = { today, currency: settings.currency, feePct: settings.openrouterFeePct, rates };
-  const open = clientMonth({ ...context, month }, clientId, costs, pricing, undefined, { billable: true, createdDay: utcDay(client.createdAt) });
+  const open = clientMonth({ ...context, month }, clientId, costs, pricing, undefined, { billable: true, lifetime: lifetimeOf(client) });
 
   // Built field by field: nothing of the breakdown may reach a client user.
   return {
@@ -375,18 +378,18 @@ export async function breakdown(scope: Scope, input: { month: string; clientIds?
   const range = { from: open ? openFrom(today) : month, to: open ? today : lastDayOfMonth(month) };
 
   const { lastFx, ...settings } = await instanceBilling(scope);
-  const [pricingOf, costs, rates, closes, createdDays] = await Promise.all([
+  const [pricingOf, costs, rates, closes, lifetimes] = await Promise.all([
     loadPricing(ids, settings),
     loadCosts(ids, range),
     loadRates({ from: range.from, to: lastDayOfMonth(month) }),
     open ? [] : latestCloses(ids, [month]),
-    open ? loadCreationDays(scope, ids) : new Map<string, string>(),
+    open ? loadLifetimes(scope, ids) : new Map<string, Lifetime>(),
   ]);
   const closeOf = new Map(closes.map((close) => [close.clientId, close]));
   const context = { month, today, currency: settings.currency, feePct: settings.openrouterFeePct, rates };
   const clients = ids.map((clientId) => {
     const close = closeOf.get(clientId);
-    const facts = { billable: billed.has(clientId) || close !== undefined, createdDay: createdDays.get(clientId) ?? "" };
+    const facts = { billable: billed.has(clientId) || close !== undefined, lifetime: lifetimes.get(clientId) };
     return clientMonth(context, clientId, costs.get(clientId)!, pricingOf(clientId), close, facts);
   });
   return {
@@ -432,7 +435,7 @@ export async function clientBreakdown(scope: Scope, input: { clientId: string; m
   const pricing = pricingOf(clientId);
   const context = { today, currency: settings.currency, feePct: settings.openrouterFeePct, rates };
   const close = closes.get(month);
-  const facts = { billable: close !== undefined || (await isBilled(clientId, month)), createdDay: utcDay(client.createdAt) };
+  const facts = { billable: close !== undefined || (await isBilled(clientId, month)), lifetime: lifetimeOf(client) };
   const figures = clientMonth({ ...context, month }, clientId, costs, pricing, close, facts);
 
   return {

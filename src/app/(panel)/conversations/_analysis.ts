@@ -4,6 +4,7 @@ import type { Scope } from "@/platform/domain";
 import type { Locale, Messages } from "@/platform/i18n";
 import type { TranscriptAnalysisProps, TranscriptAnalysisView } from "@/ui/templates/transcript/AnalysisCard";
 
+import { dateTimeFormat } from "../_dates";
 import { withoutInvisible } from "./_view";
 
 type Words = Messages["conversations"]["analysis"];
@@ -58,7 +59,7 @@ function doneView(analysis: Analysis, locale: Locale, words: Words): TranscriptA
     unanswered: phrases(analysis.unanswered),
     ...(analysis.flag !== null && { flag: words.flags[analysis.flag] }),
     // Same style as the transcript's messages.
-    analyzedAt: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(analysis.analyzedAt),
+    analyzedAt: dateTimeFormat(locale).format(analysis.analyzedAt),
   };
 }
 
@@ -68,6 +69,8 @@ export type AnalysedSubject = {
   lastMessageAt: Date;
   /** It has a visitor message and an answer. */
   answered: boolean;
+  /** Of the panel's «Probar» view: the job never takes it (CNV-D18). */
+  test: boolean;
 };
 
 /**
@@ -83,6 +86,7 @@ const eligible = ({ answered, lastMessageAt }: AnalysedSubject, now: Date): bool
  * Undefined (no card) when it never will, or when the status could not be read.
  */
 async function waiting(scope: Scope, subject: AnalysedSubject, locale: Locale, words: Words, now: Date): Promise<TranscriptAnalysisProps | undefined> {
+  if (subject.test) return undefined;
   const status = await readStatus(scope);
   if (status === null) return undefined;
   if (!status.enabled) {

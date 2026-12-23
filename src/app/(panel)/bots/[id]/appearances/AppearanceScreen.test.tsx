@@ -266,3 +266,209 @@ describe("AppearanceScreen refused save", () => {
     expect(document.activeElement).toBe(button());
   });
 });
+
+const typeIn = (input: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+const confirmations = () => [...host.querySelectorAll("[role=alert], [role=status]")].filter((node) => node.textContent === "saved");
+
+describe("AppearanceScreen confirmation of a save", () => {
+  it("is said once, beside the save button, and goes with the next change", async () => {
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(confirmations()).toHaveLength(1);
+    expect(confirmations()[0]!.parentElement).toBe(button().parentElement);
+
+    await typeIn(host.querySelector<HTMLInputElement>("input[name=name]")!, "Faro 2");
+    expect(confirmations()).toEqual([]);
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(confirmations()).toHaveLength(1);
+  });
+});
+
+const draft = () => host.querySelector<HTMLInputElement>("input[inputmode=url]")!;
+const listed = () => [...host.querySelectorAll<HTMLInputElement>("input[name=domains]")].map((input) => input.value);
+
+describe("AppearanceScreen domain typed and not added", () => {
+  let posted: FormData[];
+
+  beforeEach(async () => {
+    posted = [];
+    await act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="domains"
+          title="Faro"
+          canEditStyle
+          initial={{ ...appearance, domains: ["shop.example"] }}
+          sharedSuffixes={[]}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async (_previous, data) => {
+            posted.push(data);
+            return next;
+          }}
+        />,
+      );
+    });
+  });
+
+  it("is saved with the rest and joins the list", async () => {
+    await typeIn(draft(), " Second.example ");
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(posted[0]!.getAll("domains")).toEqual(["shop.example", "second.example"]);
+    expect(listed()).toEqual(["shop.example", "second.example"]);
+    expect(draft().value).toBe("");
+    expect(host.textContent).toContain("saved");
+  });
+
+  it("is in the list to be removed when it is refused, and is not sent twice when it was already there", async () => {
+    await typeIn(draft(), "not a domain");
+    await save({ errors: { domains: "bad: not a domain" }, notice: { tone: "danger", text: "x" } });
+    expect(listed()).toEqual(["shop.example", "not a domain"]);
+    await typeIn(draft(), "SHOP.example");
+    await save({ notice: { tone: "success", text: "saved" } });
+    expect(posted[1]!.getAll("domains")).toEqual(["shop.example", "not a domain"]);
+    expect(draft().value).toBe("");
+  });
+});
+
+const value = (i: number) => host.querySelector<HTMLInputElement>(`input[name="texts.es.buttons.${i}.value"]`);
+const marked = () =>
+  [...host.querySelectorAll<HTMLInputElement>('input[name^="texts.es.buttons."][aria-invalid=true]')].map((input) => input.value);
+
+describe("AppearanceScreen welcome button refused", () => {
+  const refusal: AppearanceFormState = { errors: { "texts.es.buttons.0.value": "bad link" }, notice: { tone: "danger", text: "x" } };
+
+  it("takes its error away with it, from the tab too, and the next refusal is shown", async () => {
+    const buttons = [{ label: "A", kind: "link", value: "http://bad.example" }, { label: "B", kind: "link", value: "https://good.example/" }] as const;
+    await act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="buttons"
+          title="Faro"
+          canEditStyle
+          initial={{ ...appearance, texts: { ...appearance.texts, es: { ...appearance.texts.es!, buttons: [...buttons] } } }}
+          sharedSuffixes={[]}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => next}
+        />,
+      );
+    });
+    await save({ ...refusal });
+    expect(value(0)?.getAttribute("aria-invalid")).toBe("true");
+    expect(selectedTab()).toContain(c.texts.copy.tabError);
+
+    await act(async () => host.querySelector<HTMLElement>(`[aria-label="${c.texts.copy.removeButton} 1"]`)?.click());
+    expect(value(0)?.value).toBe("https://good.example/");
+    expect(value(0)?.getAttribute("aria-invalid")).not.toBe("true");
+    expect(selectedTab()).not.toContain(c.texts.copy.tabError);
+
+    await save({ ...refusal });
+    expect(value(0)?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("keeps its error when others are removed, before or after it", async () => {
+    const buttons = ["https://a.example/", "http://bad.example", "https://c.example/"].map((url) => ({ label: url, kind: "link" as const, value: url }));
+    await act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="three-buttons"
+          title="Faro"
+          canEditStyle
+          initial={{ ...appearance, texts: { ...appearance.texts, es: { ...appearance.texts.es!, buttons } } }}
+          sharedSuffixes={[]}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => next}
+        />,
+      );
+    });
+    const remove = (place: number) =>
+      act(async () => host.querySelector<HTMLElement>(`[aria-label="${c.texts.copy.removeButton} ${place}"]`)?.click());
+    await save({ errors: { "texts.es.buttons.1.value": "bad link" }, notice: { tone: "danger", text: "x" } });
+    expect(marked()).toEqual(["http://bad.example"]);
+
+    await remove(1);
+    expect(marked()).toEqual(["http://bad.example"]);
+    expect(selectedTab()).toContain(c.texts.copy.tabError);
+    await remove(2);
+    expect(marked()).toEqual(["http://bad.example"]);
+    await remove(1);
+    expect(marked()).toEqual([]);
+    expect(selectedTab()).not.toContain(c.texts.copy.tabError);
+  });
+});
+
+describe("AppearanceScreen changes made around a save", () => {
+  let answer!: () => void;
+  const mount = (domains: string[], sharedSuffixes: string[] = []) =>
+    act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="around"
+          title="Faro"
+          canEditStyle
+          initial={{ ...appearance, domains }}
+          sharedSuffixes={sharedSuffixes}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => {
+            await new Promise<void>((resolve) => (answer = resolve));
+            return { notice: { tone: "success", text: "saved" } };
+          }}
+        />,
+      );
+    });
+  const finish = () => act(async () => answer());
+
+  it("confirms only what was sent: not what was edited meanwhile, nor a domain typed afterwards", async () => {
+    await mount(["shop.example"]);
+    const name = host.querySelector<HTMLInputElement>("input[name=name]")!;
+    await save({});
+    await typeIn(name, "Edited meanwhile");
+    await finish();
+    expect(name.value).toBe("Edited meanwhile");
+    expect(confirmations()).toEqual([]);
+
+    await typeIn(draft(), "second.example");
+    await save({});
+    await finish();
+    expect(listed()).toEqual(["shop.example", "second.example"]);
+    expect(confirmations()).toHaveLength(1);
+    await typeIn(draft(), "third.example");
+    expect(confirmations()).toEqual([]);
+  });
+
+  it("keeps in the list both the domain that was being saved and one added meanwhile", async () => {
+    await mount(["shop.example"]);
+    await typeIn(draft(), "second.example");
+    await save({});
+    await addDomain("third.example");
+    await finish();
+    expect(listed().toSorted()).toEqual(["second.example", "shop.example", "third.example"]);
+  });
+
+  it("leaves a lost focus on the confirmation, not on the warning about a shared domain above it", async () => {
+    await mount(["github.io"], ["github.io"]);
+    expect(warnings()).toHaveLength(1);
+    await save({});
+    await finish();
+    expect(document.activeElement?.textContent).toBe("saved");
+  });
+});

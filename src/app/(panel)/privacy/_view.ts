@@ -2,10 +2,12 @@ import type { ErasureReport, SubjectSearch } from "@/crosscut/privacy";
 import type { Locale, Messages } from "@/platform/i18n";
 import type { Candidate, ErasureView, PrivacyResults } from "@/ui/templates/privacy/PrivacyTemplate";
 
+import { dateTimeFormat } from "../_dates";
+
 /** The names the table shows for the bots and clients of the candidates; an id with no name is unknown. */
 export type SubjectNames = { bots: ReadonlyMap<string, string>; clients: ReadonlyMap<string, string> };
 
-const when = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
+const when = (locale: Locale, date: Date) => dateTimeFormat(locale).format(date);
 
 /** The candidates of a search as the template's rows: names, dates and reasons as text, and where to check each one. */
 export function resultsView(search: SubjectSearch, names: SubjectNames, locale: Locale, t: Messages["privacy"]["results"], unknown: string): PrivacyResults {

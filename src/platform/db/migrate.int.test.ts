@@ -102,12 +102,15 @@ describe("runMigrations while another session keeps a table locked", () => {
       path.join(migrationsFolder, "0000_probe.sql"),
       "alter table lock_probe_first add column added int;\n--> statement-breakpoint\nalter table lock_probe_second add column added int;",
     );
-    const when = Math.max(...journal.entries.map((entry) => entry.when)) + 1;
-    writeFileSync(
-      path.join(migrationsFolder, "meta/_journal.json"),
-      JSON.stringify({ version: "7", dialect: "postgresql", entries: [{ idx: 0, version: "7", when, tag: "0000_probe", breakpoints: true }] }),
-    );
+    writeJournal("0000_probe");
   });
+
+  /** Lists the folder's migrations, all newer than the real ones. */
+  function writeJournal(...tags: string[]): void {
+    const last = Math.max(...journal.entries.map((entry) => entry.when));
+    const entries = tags.map((tag, idx) => ({ idx, version: "7", when: last + 1 + idx, tag, breakpoints: true }));
+    writeFileSync(path.join(migrationsFolder, "meta/_journal.json"), JSON.stringify({ version: "7", dialect: "postgresql", entries }));
+  }
 
   afterAll(async () => {
     await reader.end({ timeout: 5 });
@@ -196,5 +199,39 @@ describe("runMigrations while another session keeps a table locked", () => {
     expect(answered).toBe(true);
     await migration;
     expect(await addedColumns()).toEqual(["lock_probe_first", "lock_probe_second"]);
+  });
+
+  it("tries again when Postgres cancels it to break a deadlock with the version still serving", async () => {
+    writeFileSync(
+      path.join(migrationsFolder, "0001_probe.sql"),
+      "alter table lock_probe_first drop column added;\n--> statement-breakpoint\nalter table lock_probe_second drop column added;",
+    );
+    writeJournal("0000_probe", "0001_probe");
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const other = await scratch.reserve();
+    try {
+      await other`begin`;
+      await other`lock table lock_probe_second in access share mode`;
+      const migration = runMigrations(scratchUrl, { migrationsFolder });
+      migration.catch(() => {});
+      await vi.waitFor(
+        async () => {
+          const waiting = await reader`
+            select 1 from pg_locks where relation = 'lock_probe_second'::regclass and mode = 'AccessExclusiveLock' and not granted`;
+          expect(waiting).toHaveLength(1);
+        },
+        { timeout: 5_000, interval: 20 },
+      );
+      // Closes the cycle. The migration has waited longer, so it is the one Postgres cancels.
+      await other`lock table lock_probe_first in access share mode`;
+      await other`commit`;
+      await migration;
+      expect(warned).toHaveBeenCalledTimes(1);
+      expect(await addedColumns()).toEqual([]);
+    } finally {
+      warned.mockRestore();
+      await other`rollback`;
+      other.release();
+    }
   });
 });

@@ -183,16 +183,16 @@ export async function formLabels(scope: Scope, botId: string): Promise<Array<Pic
   return (form?.fields ?? defaultFields).map(({ key, labels }) => withBuiltinLabels({ key, labels }));
 }
 
-/** A form field as a screen names it; `type` only for the admin. */
-export type LabeledField = Pick<FormField, "key" | "labels"> & { type?: FormField["type"] };
+/** A form field as a screen names it; `long` on the long texts, which do not fit a list's cell. */
+export type LabeledField = Pick<FormField, "key" | "labels"> & { long?: true };
 
 const labeledBotsSchema = z.array(z.string().max(128)).max(200, "too_many");
 
 /**
  * The fields of several bots' forms, in one batch for a whole page of leads: per bot, what `formLabels`
- * gives a client user, plus each field's type for the admin (as `getForm` reads it). A client user only
- * gets its own bots', whatever ids it names. A bot the scope cannot see, an unknown one and a malformed
- * id are absent; a bot with no form yet has the email field.
+ * gives, plus which fields are a long text. A client user only gets its own bots', whatever ids it names.
+ * A bot the scope cannot see, an unknown one and a malformed id are absent; a bot with no form yet has the
+ * email field.
  */
 export async function formLabelsOfBots(scope: Scope, botIds: readonly string[]): Promise<Record<string, LabeledField[]>> {
   const owners = await ownersOf(parseInput(labeledBotsSchema, botIds));
@@ -203,7 +203,7 @@ export async function formLabelsOfBots(scope: Scope, botIds: readonly string[]):
   return Object.fromEntries(
     visible.map((botId) => [
       botId,
-      (stored.get(botId) ?? defaultFields).map(({ key, labels, type }) => withBuiltinLabels(scope.kind === "admin" ? { key, labels, type } : { key, labels })),
+      (stored.get(botId) ?? defaultFields).map(({ key, labels, type }) => withBuiltinLabels({ key, labels, ...(type === "textarea" && { long: true as const }) })),
     ]),
   );
 }

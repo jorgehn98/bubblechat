@@ -28,7 +28,7 @@ const see = (location: string) => new Response(null, { status: 303, headers: { .
  * that the checks that come before the body can answer with it.
  */
 export async function POST(request: Request): Promise<Response> {
-  const { scope } = await requireScope();
+  const { scope } = await requireScope({ routeHandler: true });
   const verdict = uploadVerdict(
     { origin: request.headers.get("origin"), contentLength: request.headers.get("content-length") },
     { publicOrigin: publicOrigin(), maxBytes: CATALOGUE_LIMITS.maxBytes + ENVELOPE_BYTES },

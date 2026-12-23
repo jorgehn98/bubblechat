@@ -29,6 +29,7 @@ export const errorTexts: Record<Lang, ErrorCodeTexts> = {
     webhook_disabled: "El webhook estaba desactivado o borrado cuando tocaba enviar.",
     enqueue_failed: "El envío no se pudo poner en cola.",
     internal_error: "Fallo interno de la aplicación, no del webhook.",
+    stuck: "El envío se interrumpió en su último intento. Vuelve a enviarlo.",
     no_webhook: "No hay ninguna URL de webhook guardada.",
     http: "El servidor respondió con el código {status}.",
     other: "Error {code}.",
@@ -45,6 +46,7 @@ export const errorTexts: Record<Lang, ErrorCodeTexts> = {
     webhook_disabled: "The webhook was off or cleared when the delivery was due.",
     enqueue_failed: "The delivery could not be queued.",
     internal_error: "An internal failure of the app, not the webhook's.",
+    stuck: "The delivery was interrupted during its last attempt. Send it again.",
     no_webhook: "No webhook URL is saved.",
     http: "The server answered with status {status}.",
     other: "Error {code}.",
@@ -74,6 +76,7 @@ const es = {
       to: "Hasta",
       delivery: "Envío",
       apply: "Aplicar",
+      daysHelp: "Los días cuentan en UTC.",
       deliveryOptions: {
         admin: { all: "Todos", none: "Sin webhook", pending: "Pendiente", delivered: "Entregado", failed: "Fallido" },
         client: { all: "Todos", delivered: "Entregado", undelivered: "Sin entregar" },
@@ -125,6 +128,7 @@ const en: typeof es = {
       to: "To",
       delivery: "Delivery",
       apply: "Apply",
+      daysHelp: "Days count in UTC.",
       deliveryOptions: {
         admin: { all: "All", none: "No webhook", pending: "Pending", delivered: "Delivered", failed: "Failed" },
         client: { all: "All", delivered: "Delivered", undelivered: "Not delivered" },

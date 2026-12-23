@@ -65,6 +65,15 @@ describe("keeping or missing a secret", () => {
     expect(toStoredHeaders([{ name: "x-token", secret: true }], stored, aad)).toEqual([{ name: "x-token", secret: true, valueEnc: "v1:cipher" }]);
   });
 
+  it("does not take an empty value for keeping the stored secret: it was meant to be typed", () => {
+    const stored = [{ name: "X-Token", secret: true, valueEnc: "v1:cipher" }];
+    for (const value of ["", "  "]) {
+      expect(() => toStoredHeaders([{ name: "X-Token", secret: true, value }], stored, aad)).toThrow(
+        expect.objectContaining({ fields: { "headers.0.value": "required" } }),
+      );
+    }
+  });
+
   it("answers required, or the caller's code, for a secret with nothing to keep", () => {
     expect(missingSecretFields()).toEqual({ "headers.0.value": "required" });
     expect(missingSecretFields("secrets_reentry_required")).toEqual({ "headers.0.value": "secrets_reentry_required" });

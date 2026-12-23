@@ -22,7 +22,7 @@ const es = {
   emptySubtitle: "Faro · el catálogo está vacío",
   bot: { label: "Bot", submit: "Ver" },
   sections: { label: "Secciones de conocimiento", documents: "Documentos", catalogue: "Catálogo" },
-  meta: "Última importación: 3 dic. 2026, 18:20",
+  meta: "Última importación: 3 dic. 2026, 18:20 UTC",
   agentDescription: "El agente busca en las {rows} filas y lee 7 de las 8 columnas.",
   agentEmpty: "El agente no lo consulta mientras el catálogo esté vacío.",
   duplicateRef: "Ya hay una fila con la referencia EBIKE-KIT-250. Ábrela desde la tabla para cambiarla.",
@@ -68,6 +68,7 @@ const es = {
         category: "Categoría",
         none: "Ninguna",
         duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
+        hidden: "{column} (oculta al agente)",
       },
       reference: "Referencia",
       help: [
@@ -119,7 +120,7 @@ const en: typeof es = {
   emptySubtitle: "Faro · the catalogue is empty",
   bot: { label: "Bot", submit: "Show" },
   sections: { label: "Knowledge sections", documents: "Documents", catalogue: "Catalogue" },
-  meta: "Last import: 3 Dec 2026, 18:20",
+  meta: "Last import: 3 Dec 2026, 18:20 UTC",
   agentDescription: "The agent searches the {rows} rows and reads 7 of the 8 columns.",
   agentEmpty: "The agent does not look it up while the catalogue is empty.",
   duplicateRef: "There is already a row with the reference EBIKE-KIT-250. Open it from the table to change it.",
@@ -165,6 +166,7 @@ const en: typeof es = {
         category: "Category",
         none: "None",
         duplicate: "This column is chosen for two roles: choose another one in one of them.",
+        hidden: "{column} (hidden from the agent)",
       },
       reference: "Reference",
       help: [

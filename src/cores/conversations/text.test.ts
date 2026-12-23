@@ -50,6 +50,11 @@ describe("assistantText", () => {
     expect(assistantText("\u0000\u0000", false)).toBeNull();
   });
 
+  it("returns null for a text of only spaces, and keeps the ones around an answer", () => {
+    expect(assistantText(" \n\t", false)).toBeNull();
+    expect(assistantText("\nHola \n", true)).toEqual({ text: "\nHola \n", complete: true });
+  });
+
   it("removes NUL and replaces lone surrogates, keeping the completeness given", () => {
     expect(assistantText("Ho\u0000la", true)).toEqual({ text: "Hola", complete: true });
     expect(assistantText("Hola \uD83D", false)).toEqual({ text: "Hola \uFFFD", complete: false });

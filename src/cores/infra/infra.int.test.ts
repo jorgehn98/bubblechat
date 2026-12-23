@@ -114,6 +114,13 @@ const usageRows = async (day: string) =>
 const eventsOf = async () =>
   (await listEvents({ codePrefix: "infra", limit: 100 })).items.toReversed().map(({ level, code, subjectType, subjectId, data }) => ({ level, code, subjectType, subjectId, data }));
 
+/** Until this many sessions wait for a lock. */
+const waiting = (count: number) =>
+  vi.waitFor(async () => {
+    const [row] = await getDb().execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+    expect(row?.n).toBe(count);
+  });
+
 const auditOf = async (subject: { type: string; id: string }) => (await auditFor(subject, { limit: 50 })).items.toReversed().map((entry) => [entry.change.action, entry.change.fields]);
 
 const fieldsOf = async (promise: Promise<unknown>) => {
@@ -738,6 +745,31 @@ describe("infra: where a client's cost comes from", () => {
     });
     await expect(linkClient(admin, { clientId: randomUUID(), links: [] })).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it("keeps what the client already has linked when Railway no longer lists it, and takes nothing new that is unknown", async () => {
+    await connect();
+    const [client, other] = [await newClient(), await newClient()];
+    for (const id of [client, other]) await setClientSource(admin, { clientId: id, kind: "railway" });
+    const gone = [{ projectId: "proj-a", serviceId: "svc-a-web" }, { projectId: "proj-b" }];
+    await linkClient(admin, { clientId: client, links: gone });
+    // Railway drops the service from its project, and the other project altogether.
+    await getDb().execute(sql`update inf_projects set services = '[{"id":"svc-new","name":"new","deleted":false}]'::jsonb where project_id = 'proj-a'`);
+    await getDb().execute(sql`delete from inf_projects where project_id = 'proj-b'`);
+
+    await linkClient(admin, { clientId: client, links: gone });
+    await linkClient(admin, { clientId: client, links: [...gone, { projectId: "proj-a", serviceId: "svc-new" }] });
+    expect((await sources(admin)).find((source) => source.clientId === client)?.links).toEqual([
+      { projectId: "proj-a", serviceId: "svc-a-web" },
+      { projectId: "proj-a", serviceId: "svc-new" },
+      { projectId: "proj-b", serviceId: "" },
+    ]);
+
+    expect(await fieldsOf(linkClient(admin, { clientId: other, links: gone }))).toEqual({
+      "links.0.serviceId": "unknown_service",
+      "links.1.projectId": "unknown_project",
+    });
+    expect(await fieldsOf(linkClient(admin, { clientId: other, links: [{ projectId: "proj-a" }] }))).toEqual({ "links.0.projectId": "project_taken" });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------- prices
@@ -1129,6 +1161,31 @@ describe("infra: project tokens instead of a workspace token", { timeout: 30_000
     expect(await fieldsOf(replaceProjectToken(admin, { projectId: "proj-a", token: fake.projectToken("proj-b") }))).toEqual({ token: "other_project" });
     await expect(replaceProjectToken(admin, { projectId: "proj-b", token: fake.projectToken("proj-b") })).rejects.toBeInstanceOf(NotFoundError);
     expect((await projectTokens(admin)).map((token) => token.projectId)).toEqual(["proj-a"]);
+  });
+
+  it("orders two changes to one client's links: the second does not bring back what the first took away and is gone", async () => {
+    await addToken("proj-a");
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    const [gone, kept] = [{ projectId: "proj-a", serviceId: "svc-a-web" }, { projectId: "proj-a", serviceId: "svc-a-db" }];
+    await linkClient(admin, { clientId: client, links: [gone] });
+    await getDb().execute(sql`update inf_projects set services = '[{"id":"svc-a-db","name":"db","deleted":false}]'::jsonb where project_id = 'proj-a'`);
+
+    // With the project held, both are under way before either can write.
+    const both = await getDb().transaction(async (tx) => {
+      await tx.execute(sql`select 1 from inf_projects where project_id = 'proj-a' for update`);
+      const first = linkClient(admin, { clientId: client, links: [kept] });
+      await waiting(1);
+      const second = linkClient(admin, { clientId: client, links: [gone, kept] });
+      const settled = Promise.allSettled([first, second]);
+      await waiting(2);
+      return { settled };
+    });
+    const [first, second] = await both.settled;
+
+    expect(first).toMatchObject({ status: "fulfilled" });
+    expect(second).toMatchObject({ status: "rejected", reason: { fields: { "links.0.serviceId": "unknown_service" } } });
+    expect((await sources(admin))[0]?.links).toEqual([kept]);
   });
 
   it("refuses to remove a token while a client is linked to its project, and then removes it with the cached project", async () => {

@@ -1,12 +1,38 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ScopeResult } from "@/cores/access";
 
-import { decide } from "./access";
+const request = vi.hoisted(() => ({ headers: new Headers(), getScope: vi.fn<(headers: Headers, options: { renew: boolean }) => Promise<unknown>>() }));
+vi.mock("next/headers", () => ({ headers: async () => request.headers }));
+vi.mock("@/cores/access", () => ({ getScope: request.getScope }));
+
+import { decide, requireAdmin, requireScope } from "./access";
 
 const account = { name: "Ana", email: "ana@example.test" };
 const admin: ScopeResult = { status: "ok", scope: { kind: "admin", userId: "a" }, account };
 const client: ScopeResult = { status: "ok", scope: { kind: "client", userId: "u", clientId: "c" }, account };
+
+/** Whether each read of the scope asked for the session to be renewed. */
+const renewed = () => request.getScope.mock.calls.map(([, options]) => options.renew);
+
+describe("renewing the session", () => {
+  beforeEach(() => {
+    request.getScope.mockReset().mockResolvedValue(admin);
+  });
+
+  it("is for a Server Action and a route handler, which can write the cookie, and never for a page", async () => {
+    request.headers = new Headers();
+    await requireScope();
+    await requireAdmin();
+    expect(renewed()).toEqual([false, false]);
+
+    await requireScope({ routeHandler: true });
+    await requireAdmin({ routeHandler: true });
+    request.headers = new Headers({ "next-action": "40ab" });
+    await requireScope();
+    expect(renewed()).toEqual([false, false, true, true, true]);
+  });
+});
 
 describe("decide", () => {
   it("sends an anonymous caller to sign in, remembering only a path on this origin", () => {

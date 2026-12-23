@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { dictionary } from "@/platform/i18n";
 import { ColumnsDialog } from "@/ui/templates/catalogue/ColumnsDialog";
 
+import { columnsInput } from "./_form";
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const texts = dictionary("es").catalogue.texts.columns;
@@ -73,5 +75,18 @@ describe("ColumnsDialog roles and listed columns", () => {
     expect([...select("price").options].map((option) => option.value)).toEqual(["", "name", "pvp"]);
     // Each select has its visible label.
     expect(host.querySelector(`label[for="${select("category").id}"]`)?.textContent).toBe(texts.roles.category);
+  });
+
+  it("keeps the role of a column hidden from the agent, offered as hidden only where it is chosen", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const hidden = columns.map((column) => (column.key === "coste" ? { ...column, role: "price" as const } : column));
+    await act(async () => root!.render(<ColumnsDialog columns={hidden} refKey="ref" form={{ action: () => undefined }} texts={texts} />));
+    const saved = columnsInput(new FormData(host.querySelector("form")!), "ref");
+    expect(saved.columns.find(({ key }) => key === "coste")).toMatchObject({ agentVisible: false, role: "price" });
+    const options = (role: string) => [...host!.querySelector<HTMLSelectElement>(`select[name="role.${role}"]`)!.options].map((option) => option.text);
+    expect(options("price")).toEqual(["Ninguna", "Nombre", "PVP", "Coste (oculta al agente)"]);
+    expect(options("category")).toEqual(["Ninguna", "Nombre", "PVP"]);
   });
 });

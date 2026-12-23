@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] - 2026-12-23
+
+### Changed
+
+- Panel: dates with a time say that they are in UTC, and the date filters of Conversations and Contacts say that days count in UTC.
+- Panel: saving a catalogue row that changed after you opened it (an import, the ingest API or another person) is refused with a notice that keeps what you typed, instead of restoring the old values.
+- Panel: saving Railway as a client's infrastructure source with nothing ticked is refused, instead of dropping the manual amount or the links.
+- Webhook tools: every call carries its own `Idempotency-Key`, so two calls in the same turn are never taken for one.
+- The legal templates cover answer ratings and the ingest key, and the backup guides rotate dumps with `-mtime +24`.
+
+### Fixed
+
+- Privacy: a person is found by any email or phone of the contact form, by an email written with no space around it in Chinese, Japanese or Korean, and by the id of a conversation that no longer exists. A document that fails and its stored file are settled together, so an interruption leaves no original behind. The contacts CSV also neutralises formulas inside a value; some texts, such as lists with dashes, may show an extra apostrophe.
+- Sign-in: the return address after signing in is checked more strictly, and saving, exporting or sending something in the panel renews the session, so it no longer ends after seven days for someone who keeps working.
+- Spend and billing: the spend cap no longer takes «1,000» or «1.000» as 1 USD. Saving one form of a client's Spend tab or of Settings · Railway no longer clears the others. The forecast of an archived client adds no more AI spend. A client's Railway links can change while it keeps one that Railway no longer lists. A reconciled OpenRouter cost is kept when a later reading comes back empty. The daily exchange-rate download retries before it reports a failure.
+- Contacts: a delivery interrupted by a restart is recovered by an hourly check once it is three hours old, or marked Failed so it can be sent again. A contact's page links to its conversation only while it exists, client users see the same columns as the admin, and the field key `constructor` is no longer accepted.
+- Tools: a lost DNS packet is asked for again. A call whose server answers without a response to it, or with a protocol switch, ends with an error instead of leaving the visitor waiting. A secret header left empty after a refused save is asked for again instead of keeping the old value. MCP calls and knowledge searches no longer hold memory after they finish.
+- Alerts API: an alert whose `at` falls outside the years 1970 to 2999 is stored without that time instead of answering `500`.
+- Answers: an answer already written is not marked as failed when the model also asks for a tool at the step limit or the spend cap, and a blank answer is not stored and offers a retry.
+- Widget: reopening the chat checks again whether the bot is active; its notice follows the language the visitor picked; a question left without an answer after a reload offers a retry; after an answer is cut, the stored one is found even if the visitor's clock is wrong, and an earlier answer already on screen is not shown as the reply to a repeated message; and a half-written message is kept when the chat is closed. Page styles no longer hide the launcher by accident (`bubblechat-widget { display: none }` still does on purpose), full-height pages get no extra scrollbar, typing does not trigger the page's single-key shortcuts, and the welcome and privacy texts keep their line breaks.
+- Knowledge: a Word document shows a warning when equations, certain fields or text with a forced direction could not be read, and when it has hidden text, which is used in answers like the rest. Words around a page or column break are no longer joined, and words with soft hyphens are found. The bot picker always shows the bot whose documents are on screen.
+- Catalogue: the columns dialog keeps the role of a column hidden from the assistant; looking up several references returns the ones that exist even if the suggestions for the others fail; and the assistant is told that another page follows when the best matches fill the first one.
+- Panel: filters are cleared when a link takes them off, transcripts show again which references the assistant looked up, a refused save keeps what was typed in more places, a domain typed without pressing Add is saved with the rest, the appearance editor confirms in the save bar and says when only part was saved, pressing Enter twice no longer sends a form twice, and archiving a client says that its bots stop answering.
+- Upgrades: a migration that Postgres cancels because of a deadlock with the version still serving is tried again.
+- Guides: the install commands name no fixed version, the restore test runs in a copy that cannot reach production, and the nginx example no longer cuts long silent answers or large imports.
+
+### Upgrading
+
+- Migration 0058 only widens the list of warnings a document may have. Going back to 1.1.1 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
+- If you copied the backup script or the nginx example of the guides, update your copy.
+- Upload again the Word documents whose warnings or joined words you want to check: the original files are not kept.
+- A contact form that uses the field key `constructor` must rename it.
+
 ## [1.1.1] - 2026-12-23
 
 ### Fixed
