@@ -52,14 +52,14 @@ async function noteEvent(event: Parameters<typeof recordEvent>[0]): Promise<void
   }
 }
 
-/** Ends a lead's delivery for good, unless a newer revision has taken over, and records why. */
-async function markFailed(lead: LeadRef, code: string, attempts: number): Promise<void> {
+/** Ends a lead's delivery for good, unless a newer revision has taken over, and records why. False if there was nothing to end. */
+export async function markFailed(lead: LeadRef, code: string, attempts: number): Promise<boolean> {
   const failed = await getDb()
     .update(ledLeads)
     .set({ delivery: "failed", lastErrorCode: code })
     .where(and(eq(ledLeads.id, lead.id), eq(ledLeads.revision, lead.revision), eq(ledLeads.delivery, "pending")))
     .returning({ id: ledLeads.id });
-  if (failed.length === 0) return;
+  if (failed.length === 0) return false;
   await noteEvent({
     level: "error",
     code: "leads.delivery_failed",
@@ -68,6 +68,7 @@ async function markFailed(lead: LeadRef, code: string, attempts: number): Promis
     subjectId: lead.id,
     data: { botId: lead.botId, code, attempts },
   });
+  return true;
 }
 
 /**
@@ -150,7 +151,7 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
     .from(ledForms)
     .where(eq(ledForms.botId, lead.botId));
   // The admin turned the webhook off or cleared it after the lead was queued: nothing is sent.
-  if (!form?.enabled || !form.url) return markFailed(lead, "webhook_disabled", lead.attempts);
+  if (!form?.enabled || !form.url) return void (await markFailed(lead, "webhook_disabled", lead.attempts));
 
   const [name, brand, hosts] = await Promise.all([
     botName(lead.botId),

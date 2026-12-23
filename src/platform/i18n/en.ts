@@ -3035,6 +3035,7 @@ export const en = {
       webhook_disabled: "The webhook was off or cleared when the delivery was due.",
       enqueue_failed: "The delivery could not be queued.",
       internal_error: "An internal failure of the app, not the webhook's.",
+      stuck: "The delivery was interrupted during its last attempt. Send it again.",
       no_webhook: "No webhook URL is saved.",
       http: "The server answered with status {status}.",
       other: "Error {code}.",

@@ -3038,6 +3038,7 @@ export const es: Messages = {
       webhook_disabled: "El webhook estaba desactivado o borrado cuando tocaba enviar.",
       enqueue_failed: "El envío no se pudo poner en cola.",
       internal_error: "Fallo interno de la aplicación, no del webhook.",
+      stuck: "El envío se interrumpió en su último intento. Vuelve a enviarlo.",
       no_webhook: "No hay ninguna URL de webhook guardada.",
       http: "El servidor respondió con el código {status}.",
       other: "Error {code}.",

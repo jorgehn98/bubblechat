@@ -99,7 +99,7 @@ describe("deleteOn", () => {
 describe("the words of a delivery's error code", () => {
   // Every code a delivery or a webhook test can store or answer (LED-D7), `http_<n>` apart. The two
   // other outbound codes cannot happen: a delivery reads no response and passes no signal.
-  const codes = ["blocked_address", "dns_failed", "timeout", "redirect_refused", "network", "invalid_url", "invalid_request", "secret_unreadable", "webhook_disabled", "enqueue_failed", "internal_error", "no_webhook"];
+  const codes = ["blocked_address", "dns_failed", "timeout", "redirect_refused", "network", "invalid_url", "invalid_request", "secret_unreadable", "webhook_disabled", "enqueue_failed", "internal_error", "stuck", "no_webhook"];
 
   it.each(["es", "en"] as const)("words every one in %s, and not with the fallback", (locale) => {
     const { errors } = dictionary(locale).leads;

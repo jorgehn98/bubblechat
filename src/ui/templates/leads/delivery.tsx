@@ -33,6 +33,7 @@ export type ErrorCodeTexts = {
   webhook_disabled: string;
   enqueue_failed: string;
   internal_error: string;
+  stuck: string;
   no_webhook: string;
   http: string;
   other: string;

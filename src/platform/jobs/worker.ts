@@ -106,6 +106,16 @@ export async function sendJob(name: string, data: IdRecord = {}, options: SendOp
   });
 }
 
+/** The states a job never leaves. Any other is a job that will still run, or is running. */
+const FINISHED_STATES: ReadonlySet<string> = new Set(["completed", "cancelled", "failed"]);
+
+/** Whether the queue holds a job of that `singletonKey` that has not finished: waiting, due for a retry or running. */
+export async function hasLiveJob(name: string, singletonKey: string): Promise<boolean> {
+  const boss = state().boss;
+  if (!boss) throw new Error("The job queue is not running");
+  return (await boss.findJobs(name, { key: singletonKey })).some((job) => !FINISHED_STATES.has(job.state));
+}
+
 /**
  * Runs a handler on a job's payload. Only the job name, its id and an error
  * code reach the log, and the error pg-boss stores as the job's output carries

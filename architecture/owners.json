@@ -338,6 +338,8 @@
         "listLeads",
         "minutesSavedByContacts",
         { "name": "purgeExpired", "consumers": ["privacy"] },
+        "requeueStuck",
+        "requeueStuckJob",
         "resendLead",
         "retentionImpact",
         "setRetention",
