@@ -25,6 +25,16 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/")).toBe("/");
   });
 
+  // Dot segments that a URL parser resolves to a path starting with "//", which a router would read as another host.
+  it.each(["/.//evil.com", "/..//evil.com", "/a/..//evil.com", "/%2e//evil.com"])("rejects %j, which resolves to a protocol-relative path", (value) => {
+    expect(safeNextPath(value)).toBeNull();
+  });
+
+  it("returns a valid path as it was written, not normalised", () => {
+    expect(safeNextPath("/a//b?next=//c#d")).toBe("/a//b?next=//c#d");
+    expect(safeNextPath("/a/../b")).toBe("/a/../b");
+  });
+
   // Absolute and protocol-relative URLs, and paths browsers would read as one.
   it.each([
     "https://evil.com",

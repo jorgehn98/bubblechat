@@ -108,6 +108,24 @@ describe("findPerson", () => {
     expect(result.truncated).toBe(false);
   });
 
+  it("finds an address written against text of a script without spaces, before, after or both", async () => {
+    const clientId = await newClient();
+    const suffix = tag();
+    const address = `ana${suffix}@example.com`;
+    const found = new Set<string>();
+    for (const text of [
+      `我的邮箱是${address}谢谢`,
+      `メールは${address}です`,
+      `我的邮箱是${address}`,
+      `${address}입니다`,
+      `${address}.谢谢`,
+    ]) found.add(await conversation(clientId, [["user", text]]));
+    // The address is still a longer one when Latin letters continue it.
+    for (const text of [`我的邮箱是ju${address}谢谢`, `メールは${address}.mxです`]) await conversation(clientId, [["user", text]]);
+
+    expect(new Set(idsOf(await findPerson(admin, { email: address })))).toEqual(found);
+  });
+
   it("finds a phone by its digits whatever the separators, and only from 7 digits", async () => {
     const clientId = await newClient();
     const digits = `6${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`;

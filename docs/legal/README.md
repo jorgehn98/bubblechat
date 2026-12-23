@@ -29,7 +29,7 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 ## Features these templates assume
 
-The templates describe the product as of version 1.0.0, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing. Features marked *unreleased* are implemented in the development branch and are not available in an installed older version.
+The templates describe the product as of version 1.1.0, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing. Features marked *unreleased* are implemented in the development branch and are not available in an installed older version.
 
 | Feature | Since | Where the templates rely on it |
 |---|---|---|
@@ -42,7 +42,9 @@ The templates describe the product as of version 1.0.0, and every feature in the
 | Estimated usage total on the client user's home page | 1.0.0 | contract (clause 6.4), legal notice |
 | Pictures in the answers, loaded by the visitor's browser from the hosts listed per bot (off until the admin lists one) | 1.0.15 | privacy texts (second layer, browser storage), subprocessors, record of processing |
 | Admin MCP access (optional; personal data off by default per token) | 1.0.0 | subprocessors, record of processing |
-| Opt-in conversation persistence in the widget between tabs and visits (per appearance, off by default; the visitor's opt-in extends the session to 30 days and keeps only the session token in `localStorage`; unticking shortens it back to 24 hours) | unreleased | privacy texts (section 5.2), rights procedure |
+| Opt-in conversation persistence in the widget between tabs and visits (per appearance, off by default; the visitor's opt-in extends the session to 30 days and keeps only the session token in `localStorage`; unticking shortens it back to 24 hours) | 1.1.0 | privacy texts (section 5.2), rights procedure |
+| Answer feedback: the visitor rates an answer as helpful or not (per bot, off by default; turning it off keeps the ratings already stored, and the analytics still sends them) | 1.1.0 | contract (description of processing, clause 6.5), privacy texts, subprocessors, record of processing |
+| Client ingest key, for the client's automations to update documents and catalogue (optional) | 1.1.0 | contract (security measures) |
 
 Two limits of the analytics change what you can sign. It is **one setting for the whole instance**: there is no switch per client or per bot, so turning it on analyses the conversations of every active client, archived ones excluded (if one of them does not agree, keep it off or give that client its own instance). And turning it on also analyses the conversations whose last message is **up to 7 days old**, which started before it was on: update the privacy texts before you turn it on.
 
@@ -58,4 +60,4 @@ The templates assume one model, from the deployment decisions: Railway scheduled
 
 ## Keeping them true
 
-The templates describe the product as of version 1.0.0 (retention defaults, backups, security measures, the Privacy page, the analytics, the usage estimate and the admin MCP access). When the product changes, update the affected template and the matching decision record.
+The templates describe the product as of version 1.1.0 (retention defaults, backups, security measures, the Privacy page, the analytics, the usage estimate and the admin MCP access). When the product changes, update the affected template and the matching decision record.
