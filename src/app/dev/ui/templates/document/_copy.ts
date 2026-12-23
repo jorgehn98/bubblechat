@@ -45,7 +45,7 @@ const es = {
         too_large: "Pasa del límite: 20 MB en PDF y 10 MB en DOCX. Divídelo en partes y vuelve a subirlo.",
         too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
         encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
-        no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+        no_text: "Tiene menos de 100 caracteres de texto. Si es un documento escaneado, sube una versión con texto: no hacemos OCR. Si es un texto corto, añádelo como «Texto pegado».",
         too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes y vuelve a subirlo.",
         unsupported_type: "El fichero no es de un tipo que se pueda leer. Sube un PDF o un DOCX, o pega el texto.",
         docx_rejected:
@@ -114,7 +114,7 @@ const en: typeof es = {
         too_large: "It is over the limit: 20 MB for a PDF and 10 MB for a DOCX. Split it into parts and upload it again.",
         too_many_pages: "The PDF has more than 300 pages. Split it into parts and upload them separately.",
         encrypted: "The PDF is password protected. Save it without protection and upload it again.",
-        no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+        no_text: "It has fewer than 100 characters of text. If it is a scanned document, upload a version with text: there is no OCR. If it is a short text, add it as “Pasted text”.",
         too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts and upload it again.",
         unsupported_type: "The file is not of a type that can be read. Upload a PDF or a DOCX, or paste the text.",
         docx_rejected:

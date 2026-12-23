@@ -1130,7 +1130,7 @@ export const es: Messages = {
             "Pasa del límite: 2 MB en TXT y MD, 20 MB en PDF, 10 MB en DOCX y 200.000 caracteres de texto pegado. Divídelo en partes.",
           too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
           encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
-          no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+          no_text: "Tiene menos de 100 caracteres de texto. Si es un documento escaneado, sube una versión con texto: no hacemos OCR. Si es un texto corto, añádelo como «Texto pegado».",
           too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes.",
           unsupported_type: "Ese tipo de fichero no se admite. Sube TXT, MD, PDF o DOCX, o pega el texto.",
           docx_rejected:
@@ -1182,7 +1182,7 @@ export const es: Messages = {
             too_large: "Pasa del límite: 20 MB en PDF y 10 MB en DOCX. Divídelo en partes y vuelve a subirlo.",
             too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
             encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
-            no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+            no_text: "Tiene menos de 100 caracteres de texto. Si es un documento escaneado, sube una versión con texto: no hacemos OCR. Si es un texto corto, añádelo como «Texto pegado».",
             too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes y vuelve a subirlo.",
             unsupported_type: "El fichero no es de un tipo que se pueda leer. Sube un PDF o un DOCX, o pega el texto.",
             docx_rejected:
