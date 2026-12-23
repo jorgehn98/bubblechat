@@ -26,7 +26,7 @@ const refuse = async (status: 400 | 403 | 404 | 411): Promise<Response> => refus
  * browser form posts here; everything the page needs to say comes back in the redirect.
  */
 export async function POST(request: Request): Promise<Response> {
-  const { scope } = await requireScope();
+  const { scope } = await requireScope({ routeHandler: true });
   const verdict = uploadVerdict(
     { origin: request.headers.get("origin"), contentLength: request.headers.get("content-length") },
     { publicOrigin: publicOrigin(), maxBytes: KNOWLEDGE_LIMITS.maxUploadBytes + ENVELOPE_BYTES },

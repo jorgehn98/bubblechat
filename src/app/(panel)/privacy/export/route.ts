@@ -20,7 +20,7 @@ const refuse = (status: number) => new Response(null, { status, headers: { "Cach
  * built for this response and stored nowhere. The body must declare its length (411) and stay within 64 KB (413).
  */
 export async function POST(request: NextRequest): Promise<Response> {
-  const { scope } = await requireAdmin();
+  const { scope } = await requireAdmin({ routeHandler: true });
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") return refuse(403);
   // A form post always says how long it is: one that does not is refused, and one that says too much is not read.
