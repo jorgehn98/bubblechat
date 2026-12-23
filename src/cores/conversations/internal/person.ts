@@ -21,8 +21,9 @@ const MAX_PHONE_DIGITS = 20;
  * The characters an address continues with. An email is found only between characters that are not one of
  * these, so `ana@x.com` is not inside `juana@x.com`, `ana@x.com.mx` or `x.ana@x.com`. A dot right after
  * the address, at the end of a sentence, does not continue it: `ana@x.com.` is the address, `ana@x.com.mx` is not.
+ * Only Latin letters without accents count: Chinese or Japanese is written against the address with no space.
  */
-const ADDRESS_CHARS = "[:alnum:]_.%+-";
+const ADDRESS_CHARS = "A-Za-z0-9_.%+-";
 
 /** Escapes what a regular expression reads as syntax, so the email is matched as the characters it is. */
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -142,7 +143,7 @@ export async function findPerson(scope: Scope, input: FindPersonInput, options: 
 
     if (email !== undefined) {
       // ILIKE first, as a CASE so the order is guaranteed: the regular expression only runs on messages that contain the text at all.
-      const bounded = `(^|[^${ADDRESS_CHARS}])${escapeRegex(email)}($|[^${ADDRESS_CHARS}]|[.]($|[^[:alnum:]_%+-]))`;
+      const bounded = `(^|[^${ADDRESS_CHARS}])${escapeRegex(email)}($|[^${ADDRESS_CHARS}]|[.]($|[^A-Za-z0-9_%+-]))`;
       const result = await searchText(sql`case when m.text ilike ${containsPattern(email)} then m.text ~* ${bounded} else false end`, timeoutMs);
       truncated ||= result.timedOut;
       add(result.rows, "email");
