@@ -2308,6 +2308,7 @@ export const es: Messages = {
           category: "Categoría",
           none: "Ninguna",
           duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
+          hidden: "{column} (oculta al agente)",
         },
         reference: "Referencia",
         help: [

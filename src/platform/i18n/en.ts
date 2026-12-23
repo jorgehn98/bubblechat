@@ -2306,6 +2306,7 @@ export const en = {
           category: "Category",
           none: "None",
           duplicate: "This column is chosen for two roles: choose another one in one of them.",
+          hidden: "{column} (hidden from the agent)",
         },
         reference: "Reference",
         help: [

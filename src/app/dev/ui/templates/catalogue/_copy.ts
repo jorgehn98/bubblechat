@@ -68,6 +68,7 @@ const es = {
         category: "Categoría",
         none: "Ninguna",
         duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
+        hidden: "{column} (oculta al agente)",
       },
       reference: "Referencia",
       help: [
@@ -165,6 +166,7 @@ const en: typeof es = {
         category: "Category",
         none: "None",
         duplicate: "This column is chosen for two roles: choose another one in one of them.",
+        hidden: "{column} (hidden from the agent)",
       },
       reference: "Reference",
       help: [

@@ -31,8 +31,8 @@ export type ColumnsDialogTexts = {
   /** Accessible names per row: "Nombre de {column}", "{column}: visible para el agente"… */
   a11y: { label: string; agentVisible: string; searchable: string; inList: string; remove: string };
   /** The selects under the table: which column holds the name, the price and the category, or none. */
-  /** `duplicate` is the error under a column chosen for two roles. */
-  roles: { legend: string; none: string; duplicate: string } & Record<ColumnRole, string>;
+  /** `duplicate` is the error under a column chosen for two roles; `hidden` names a chosen one the agent does not see. */
+  roles: { legend: string; none: string; duplicate: string; hidden: string } & Record<ColumnRole, string>;
   /** Pill on the reference column. */
   reference: string;
   /** What each option means, and why the reference has none. Shown under the table. */
@@ -190,12 +190,13 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                   // that one: keyed by it, the select mounts again with what was submitted (checkboxes follow defaultChecked).
                   <Select {...p} key={chosen} name={`role.${role}`} defaultValue={encodeKey(chosen)}>
                     <option value="">{texts.roles.none}</option>
-                    {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered. */}
+                    {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered, unless it
+                        already has the role: without its option the select would post none, and saving would take it away. */}
                     {columns
-                      .filter((column) => column.key !== refKey && column.agentVisible)
+                      .filter((column) => column.key !== refKey && (column.agentVisible || column.key === chosen))
                       .map((column) => (
                         <option key={column.key} value={encodeKey(column.key)}>
-                          {column.label}
+                          {column.agentVisible ? column.label : fill(texts.roles.hidden, { column: column.label })}
                         </option>
                       ))}
                   </Select>
