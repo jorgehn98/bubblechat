@@ -50,6 +50,8 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
   const [open, setOpen] = useState(false);
   // The page's methods may run twice before a render: they read this, not `open`.
   const openRef = useRef(false);
+  // Taken away by the page: a config that arrives later starts no chat.
+  useLayoutEffect(() => () => void (openRef.current = false), []);
   // A message the page sent while the chat was starting; it goes out once the chat is ready.
   const queuedRef = useRef<string | null>(null);
   // Set when the first open starts the chat: `chat.phase` is still idle until the next render, and the page
