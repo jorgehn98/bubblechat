@@ -28,6 +28,9 @@ export type BotAgentState = {
 
 const FIELDS = ["systemPrompt", "model", "fallbackModels", "provider", "imageHosts", "reasoningEffort", ...LIMIT_FIELDS] as const;
 
+/** "1,000" or "1.000": a thousand for some and one for others. A decimal starting with zero, or a fourth decimal, is clear. */
+const LOOKS_LIKE_THOUSANDS = /^[1-9]\d{0,2}[.,]\d{3}$/;
+
 /**
  * The cap of the Ajustes tab: the amount comes as typed ("12,5" is 12.5) and goes to the core as text. The
  * client of the bot is read from the bot, never from the form.
@@ -36,6 +39,7 @@ async function spendAction(scope: Scope, m: Messages, botId: string, intent: "ca
   const bot = await getBot(scope, botId);
   if (bot === null) return { intent, spend: { notice: { tone: "danger", text: m.errors.notFound } } };
   const typed = String(formData.get("monthlyUsd") ?? "");
+  if (intent === "cap-save" && LOOKS_LIKE_THOUSANDS.test(typed.trim())) return { intent, spend: { value: typed, error: m.errors.fields.monthlyUsd.thousands } };
   try {
     await setBotSpendCap(scope, { clientId: bot.clientId, botId: bot.id, monthlyUsd: intent === "cap-remove" ? null : typed.trim().replace(",", ".") });
   } catch (error) {

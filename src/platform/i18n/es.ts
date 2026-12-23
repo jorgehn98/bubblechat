@@ -90,7 +90,10 @@ export const es: Messages = {
         kind_not_railway: "Para vincular proyectos, elige «Railway» como fuente.",
       },
       name: { too_long: "Usa como máximo 120 caracteres." },
-      monthlyUsd: { invalid: "Escribe un importe mayor que cero, como 25 o 12,50, con como mucho cuatro decimales. Para quitar el tope, usa «Quitar el tope»." },
+      monthlyUsd: {
+        invalid: "Escribe un importe mayor que cero, como 25 o 12,50, con como mucho cuatro decimales. Para quitar el tope, usa «Quitar el tope».",
+        thousands: "Escribe el importe sin separador de miles: 1000. Si son decimales, usa dos o cuatro cifras: 12,50.",
+      },
       workspaceId: { invalid: "Usa el id del workspace tal como lo muestra OpenRouter: letras, números, - _ y ." },
       key: {
         too_short: "Es demasiado corta para ser una clave de OpenRouter: cópiala entera.",
