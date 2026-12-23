@@ -198,7 +198,8 @@ function Fields({
   errors?: Partial<Record<string, string>>;
   texts: LeadFormTexts["form"];
 }) {
-  // Email first and only once, whatever the stored order. Ids are row identities for React keys and focus.
+  // Email first and only once, whatever the stored order. Ids are row identities for React keys, focus and errors: a
+  // result mounts the form again, so the id of a row is the place it was posted in, and stays when another is removed.
   const [rows, setRows] = useState<FieldRow[]>(() => {
     const email: LeadField = { key: "email", labels: initial.find((f) => f.key === "email")?.labels ?? {}, type: "email", required: true };
     return [email, ...initial.filter((f) => f.key !== "email")].map((f, id) => ({ ...f, id }));
@@ -221,7 +222,7 @@ function Fields({
       {locales.map((l) => {
         const name = `fields.${i}.labels.${l.code}`;
         return (
-          <Field key={l.code} label={fill(t.label, { lang: l.label })} error={errors?.[name]}>
+          <Field key={l.code} label={fill(t.label, { lang: l.label })} error={errors?.[`fields.${row.id}.labels.${l.code}`]}>
             {(p) => (
               <Input
                 {...p}
@@ -263,7 +264,7 @@ function Fields({
             <li key={row.id} className={styles.item}>
               <fieldset className={styles.row}>
                 <legend className="bc-sr-only">{`${t.field} ${i + 1}`}</legend>
-                <Field className={styles.cell} label={t.key} error={errors?.[`fields.${i}.key`]}>
+                <Field className={styles.cell} label={t.key} error={errors?.[`fields.${row.id}.key`]}>
                   {(p) => (
                     <Input
                       {...p}
@@ -351,6 +352,7 @@ export function Headers({
   texts: HeadersTexts;
   prefix?: string;
 }) {
+  // Errors go by row id, the place the row was posted in: each result mounts the form again (see Fields).
   // A saved secret starts with an empty value: its stored value never reaches the browser.
   // A pending secret (typed, then refused) is not stored: it starts empty, to be typed again, still a secret.
   const [rows, setRows] = useState<HeaderRow[]>(() =>
@@ -405,7 +407,7 @@ export function Headers({
                       <input type="hidden" name={`${base}.name`} value={row.name} />
                     </div>
                   ) : (
-                    <Field className={styles.cell} label={t.name} error={errors?.[`${base}.name`]}>
+                    <Field className={styles.cell} label={t.name} error={errors?.[`${prefix}.${row.id}.name`]}>
                       {(p) => (
                         <Input
                           {...p}
@@ -441,7 +443,7 @@ export function Headers({
                       <input type="hidden" name={`${base}.keep`} value="1" />
                     </div>
                   ) : (
-                    <Field className={styles.cell} label={t.value} error={errors?.[`${base}.value`]}>
+                    <Field className={styles.cell} label={t.value} error={errors?.[`${prefix}.${row.id}.value`]}>
                       {(p) => (
                         <span className={styles.valueRow}>
                           <Input

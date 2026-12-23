@@ -68,6 +68,8 @@ const q = <T extends Element>(selector: string) => {
   if (!found) throw new Error(`no ${selector}`);
   return found;
 };
+const marked = () => [...(host?.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]') ?? [])].map((input) => input.value);
+const remove = (template: string, name: string) => act(async () => q<HTMLElement>(`[aria-label="${template.replace("{name}", name)}"]`).click());
 const has = (selector: string) => host?.querySelector(selector) != null;
 
 function type(element: HTMLInputElement, value: string) {
@@ -131,6 +133,29 @@ describe("WebhookEditorTemplate", () => {
     expect(value.value).toBe("");
     expect(q<HTMLInputElement>('input[name="headers.0.secret"]').checked).toBe(true);
     expect(host?.textContent).toContain("type the value again");
+  });
+
+  it("keeps each refusal with its row when another one is removed, and takes it away with its own", async () => {
+    const refused: WebhookFormState = {
+      errors: { "headers.1.name": "bad header", "context.1.key": "bad key" },
+      notice: { tone: "danger", text: "Not saved." },
+      values: {
+        ...saved,
+        headers: ["X-One", "Host", "X-Three"].map((name) => ({ name, secret: false, value: "v" })),
+        context: ["one", "Bad Key", "three"].map((key) => ({ key, source: newTool.context[0]?.source ?? "conversation_id" })),
+      },
+    };
+    await render(saved, async () => refused);
+    await act(async () => q<HTMLFormElement>("form").requestSubmit(q<HTMLButtonElement>('form button[type="submit"]')));
+    expect(marked()).toEqual(["Host", "Bad Key"]);
+
+    await remove(texts.headers.remove, "X-One");
+    await remove(texts.context.remove, "one");
+    expect(marked()).toEqual(["Host", "Bad Key"]);
+
+    await remove(texts.headers.remove, "Host");
+    await remove(texts.context.remove, "Bad Key");
+    expect(marked()).toEqual([]);
   });
 
   it("leaves the validation of the form to the panel, so its own es/en refusals show and not the browser's bubbles", async () => {
