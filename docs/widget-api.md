@@ -251,7 +251,7 @@ type TurnRequest = {
 
 - An attempt is used up when it is accepted, also if it then fails or says nothing; a copy never spends a turn of the session. One refused by a limit (`429`) or the bot's status (`not_active`) is not: the same `attempt` works later.
 - An incomplete answer stays until another attempt has text, and is then replaced, even by another incomplete one: it gets a new `ref` and loses its rating, and the old `ref` is unknown to `/feedback`. A whole answer is never replaced.
-- With `epilogue: true`, U+001E is removed from a repeated answer, and from `answer.text`, as from the original.
+- The body of a send never has U+0000 or U+001E of the model's, with `epilogue` or without it, the original, its repetitions and `answer.text` alike. An answer with no text once they are removed is a failed attempt (`500`) and is not stored.
 - Without `sendId` nothing of this applies: every request is a new message, and one sent while a turn runs, or in the milliseconds a send is being looked up, gets `429`. A server that predates the fields ignores them.
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
@@ -266,7 +266,7 @@ Thanks, I have your details.\u001E{"contact":"created"}
 
 - With nothing to say, nothing is written, not even the separator. An answer that ends in error (see below) never has one, even if the contact was created in that turn.
 - When the epilogue is asked for, the server removes every U+001E the model writes from the body, so the only one there starts the epilogue; an answer left with no text once they are removed is treated like one without any text, never closed cleanly. The stored answer, and what `history` returns, keep the model's text as written.
-- Without `epilogue: true` the body is exactly the answer, with no separator and nothing removed. A server that predates the field ignores it and never sends one.
+- Without `epilogue: true` there is no separator, and nothing is removed from the body unless the request has a `sendId` (see [Repeating a send](#post-apiwidgetturn)). A server that predates the field ignores it and never sends one.
 - The epilogue is a signal for the client, never part of the answer: a client that asks for it must cut it off before it renders, announces or keeps anything, and must ignore the keys it does not know, so later versions can add their own.
 
 If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. It treats the same way a `200` whose stream ends without any text or with only spaces, and stores no answer for it. It does not cut a reply that is slow or goes quiet: a model that reasons can take minutes before its first word, and the widget waits for it (owner decision of 2026-12-10, which replaces the earlier cut after 30 seconds without text). Only a failed request or a broken stream ends a turn, and the visitor can always leave a hung reply with «New conversation». The server always stores the visitor's message before answering, so a failed turn never loses it, and it stores the answer so far (incomplete) when the connection breaks.

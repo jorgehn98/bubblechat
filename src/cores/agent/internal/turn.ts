@@ -93,14 +93,17 @@ function sendOf({ sendId, attempt }: TurnInput): Send | null | undefined {
   return { sendId, attempt };
 }
 
-/** The text of an answer as a body carries it: without U+001E when the epilogue was asked for (AGT-D20). */
-const bodyText = (text: string, epilogue: boolean) => (epilogue ? text.replaceAll(EPILOGUE_SEPARATOR, "") : text);
+/**
+ * The text of a send's answer as every body carries it, the original's and its repetitions': without NUL, which is never
+ * stored, nor U+001E, asked for an epilogue or not. So whether it has any text does not depend on which request asks.
+ */
+const sendText = (text: string) => text.replaceAll("\u0000", "").replaceAll(EPILOGUE_SEPARATOR, "");
 
 /** What a send already stored gets instead of a turn, or null when this attempt may generate (AGT-D22). */
-function settledSend(state: SendState | null, attempt: number, text: string, epilogue: boolean): TurnResult | null {
+function settledSend(state: SendState | null, attempt: number, text: string): TurnResult | null {
   if (state === null) return null;
   if (state.text !== text) return { kind: "invalid" };
-  const answer = state.answer && { text: bodyText(state.answer.text, epilogue), ref: state.answer.ref };
+  const answer = state.answer && { text: sendText(state.answer.text), ref: state.answer.ref };
   if (answer && state.answer?.complete) {
     const stream = new ReadableStream<string>({
       start(controller) {
@@ -112,7 +115,7 @@ function settledSend(state: SendState | null, attempt: number, text: string, epi
   }
   if (state.superseded) return { kind: "superseded" };
   if (attempt > state.attempt) return null;
-  return { kind: "retry_required", attempt: state.attempt, ...(answer && answer.text.trim() !== "" ? { answer } : {}) };
+  return { kind: "retry_required", attempt: state.attempt, ...(answer ? { answer } : {}) };
 }
 
 const milliseconds = (seconds: number | null) => (seconds === null ? undefined : seconds * 1000);
@@ -172,7 +175,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
       if (held === null) return { kind: "in_progress" };
       lock = held;
       // With the lock held no turn can start or end between this read and what is done about it.
-      const settled = settledSend(await sendState({ conversationId, sendId: send.sendId }), send.attempt, trimmed, input.epilogue === true);
+      const settled = settledSend(await sendState({ conversationId, sendId: send.sendId }), send.attempt, trimmed);
       if (settled !== null) return settled;
     }
 
@@ -363,7 +366,8 @@ async function noteRepairs(turn: { conversationId: string; clientId: string; bot
  *
  * With `epilogue` (the widget asked for it), a whole answer is followed by U+001E and the JSON it gives, when it gives
  * one, and the model's own U+001E never reach the body, so the only one there is the epilogue's (AGT-D20). The stored
- * text is not filtered, but a send whose answer is left with none stores nothing (AGT-D22). Without it, the body is the model's text and nothing else.
+ * text is not filtered. The body of a send never has them, epilogue or not, and an answer left with no text is not stored
+ * (AGT-D22). Without either, the body is the model's text and nothing else.
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
@@ -384,8 +388,10 @@ async function openAnswer(
   const messageRef = randomBytes(24).toString("base64url");
   // A URL the model miscopied goes out, and is stored, as a tool gave it (AGT-D19).
   const reader = turn.urls.stream(chat.textStream).getReader();
-  // A send is repeated from what is stored, which has no NUL: without them here too, both agree on whether it has any text.
-  const sent = (text: string) => bodyText(turn.sendId === undefined ? text : text.replaceAll("\u0000", ""), epilogue !== undefined);
+  const sent = (text: string) => {
+    if (turn.sendId !== undefined) return sendText(text);
+    return epilogue === undefined ? text : text.replaceAll(EPILOGUE_SEPARATOR, "");
+  };
 
   let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>

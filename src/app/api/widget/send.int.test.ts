@@ -183,13 +183,11 @@ describe("a send that has its whole answer", () => {
     expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "ok" });
   });
 
-  it("has the model's U+001E removed when the epilogue is asked for, as the original, and never an epilogue", async () => {
+  it("has the model's U+001E removed, as the original, whichever of them asks for the epilogue, and never an epilogue", async () => {
     const c = await open();
     const sendId = newSend();
     fake.answer = answerWith(["Fi\u001Ene"]);
-    expect(await readBody(await send(c, sendId, 1, "Question", { epilogue: true }))).toEqual({ text: "Fine" });
-    expect(await readBody(await send(c, sendId, 1, "Question", { epilogue: true }))).toEqual({ text: "Fine" });
-    expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "Fi\u001Ene" });
+    for (const extra of [{}, { epilogue: true }, {}]) expect(await readBody(await send(c, sendId, 1, "Question", extra))).toEqual({ text: "Fine" });
   });
 
   it("refuses another text under the same id, and takes the same one with other spaces around", async () => {
@@ -436,12 +434,17 @@ describe("a send without a whole answer", () => {
     await setBotFeedbackEnabled(admin, c.botId, true);
     const { sendId, ref } = await cutSend(c);
     await feedbackPost(widgetRequest("POST", "feedback", { origin: ORIGIN, ip: freshIp(), token: c.token, body: { ref, value: "positive" } }));
-    // With the epilogue asked for, U+001E never reaches the body, and NUL is never stored: whole or cut, these have no text.
-    const blanks = ["\u001E", "\u0000\u001E", "\u0000"].flatMap((text) => [answerWith([text]), cut(text)]);
-    for (const [index, answer] of blanks.entries()) {
+    // Neither U+001E nor NUL reaches the body: whole or cut, with the epilogue asked for or not, these have no text.
+    const blanks = ["\u001E", "\u0000\u001E", "\u0000"].flatMap((text) =>
+      [true, false].flatMap((epilogue) => [
+        { epilogue, answer: answerWith([text]) },
+        { epilogue, answer: cut(text) },
+      ]),
+    );
+    for (const [index, { epilogue, answer }] of blanks.entries()) {
       const attempt = index + 2;
       fake.answer = answer;
-      expect((await quietly(() => send(c, sendId, attempt, "Question", { epilogue: true }))).status).toBe(500);
+      expect((await quietly(() => send(c, sendId, attempt, "Question", { epilogue }))).status).toBe(500);
       const again = await send(c, sendId, attempt, "Question", { epilogue: true });
       expect(await refusal(again)).toEqual([409, { error: { code: "retry_required" }, attempt, answer: { text: "Half", ref } }]);
       expect((await history(c))[1]).toMatchObject({ text: "Half", ref, feedback: "positive" });
