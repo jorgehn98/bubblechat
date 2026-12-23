@@ -200,6 +200,9 @@ describe("toolSummary", () => {
     const said = (c: Partial<Call>) => toolSummary(call(c), es);
     expect(said({ input: { query: "cargador negro" } })).toBe("Buscó en el catálogo: “cargador negro”");
     expect(said({ name: "search_knowledge", input: { query: "envío a Canarias" } })).toBe("Consultó el conocimiento: “envío a Canarias”");
+    expect(said({ name: "get_catalogue_item", input: { references: ["DL-100"] } })).toBe("Consultó una referencia del catálogo: “DL-100”");
+    expect(said({ name: "get_catalogue_item", input: { references: ["DL-100", "DL-200"], columns: ["price"] } })).toBe("Consultó varias referencias del catálogo: “DL-100, DL-200”");
+    // As recorded before 1.0.6.
     expect(said({ name: "get_catalogue_item", input: { reference: "DL-100" } })).toBe("Consultó una referencia del catálogo: “DL-100”");
     expect(said({ name: "begin_contact" })).toBe("Mostró el aviso de privacidad y pidió los datos de contacto");
     expect(said({ name: "save_contact", input: { fields: ["email"] }, resultCount: 1 })).toBe("Registró un contacto");
@@ -222,8 +225,11 @@ describe("toolSummary", () => {
   it("reads a failed call as a failed attempt, in every case", () => {
     expect(toolSummary(call({ status: "error", input: { query: "cargador negro" } }), es)).toBe("No pudo buscar en el catálogo: “cargador negro”");
     expect(toolSummary(call({ name: "search_knowledge", status: "error" }), es)).toBe("No pudo consultar el conocimiento");
-    expect(toolSummary(call({ name: "get_catalogue_item", status: "error", input: { reference: "X" } }), es)).toBe(
+    expect(toolSummary(call({ name: "get_catalogue_item", status: "error", input: { references: ["X"] } }), es)).toBe(
       "No pudo consultar la referencia del catálogo: “X”",
+    );
+    expect(toolSummary(call({ name: "get_catalogue_item", status: "error", input: { references: ["X", "Y"] } }), en)).toBe(
+      "Could not look up several catalogue references: “X, Y”",
     );
     expect(toolSummary(call({ name: "begin_contact", status: "error" }), es)).toBe("No pudo mostrar el aviso de privacidad ni pedir los datos de contacto");
     expect(toolSummary(call({ name: "save_contact", status: "error", resultCount: 1 }), es)).toBe("No pudo registrar el contacto");
@@ -243,7 +249,9 @@ describe("toolSummary", () => {
   it("leaves the quote out when the recorded value is not usable text", () => {
     const inputs: unknown[] = [null, undefined, {}, [], "cargador", 5, { query: 5 }, { query: null }, { query: { a: 1 } }, { query: "  \n " }, { omitted: "too_long" }, { reference: "x" }];
     for (const input of inputs) expect(toolSummary(call({ input }), es)).toBe("Buscó en el catálogo");
-    expect(toolSummary(call({ name: "get_catalogue_item", input: { query: "x" } }), es)).toBe("Consultó una referencia del catálogo");
+    for (const input of [{ query: "x" }, { omitted: "too_long" }, { references: [] }, { references: [5, null] }, { reference: 5 }]) {
+      expect(toolSummary(call({ name: "get_catalogue_item", input }), es)).toBe("Consultó una referencia del catálogo");
+    }
   });
 
   it("trims the value, collapses its whitespace and shortens it to 120 characters with an ellipsis", () => {

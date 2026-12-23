@@ -901,6 +901,7 @@ export const en = {
         searchKnowledge: { done: "Looked up the knowledge", failed: "Could not look up the knowledge" },
         searchCatalogue: { done: "Searched the catalogue", failed: "Could not search the catalogue" },
         getCatalogueItem: { done: "Looked up a catalogue reference", failed: "Could not look up the catalogue reference" },
+        getCatalogueItems: { done: "Looked up several catalogue references", failed: "Could not look up several catalogue references" },
         beginContact: {
           done: "Showed the privacy notice and asked for contact details",
           failed: "Could not show the privacy notice or ask for contact details",
