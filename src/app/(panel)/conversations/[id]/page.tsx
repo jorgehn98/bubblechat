@@ -77,6 +77,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       id: conversation.id,
       lastMessageAt: conversation.lastMessageAt,
       answered: messages.some((message) => message.role === "user") && messages.some((message) => message.role === "assistant"),
+      test: conversation.test,
     },
     locale,
     c.analysis,

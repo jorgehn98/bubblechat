@@ -16,7 +16,7 @@ import { transcriptAnalysis } from "./_analysis";
 const admin: Scope = { kind: "admin", userId: "u0" };
 const client: Scope = { kind: "client", userId: "u1", clientId: "c1" };
 const now = new Date("2026-12-09T12:00:00Z");
-const recent = { id: "v1", lastMessageAt: new Date("2026-12-08T10:00:00Z"), answered: true };
+const recent = { id: "v1", lastMessageAt: new Date("2026-12-08T10:00:00Z"), answered: true, test: false };
 const read = (scope: Scope, locale: "es" | "en" = "es", subject = recent) =>
   transcriptAnalysis(scope, subject, locale, dictionary(locale).conversations.analysis, now);
 
@@ -71,6 +71,13 @@ describe("a conversation's analysis", () => {
     expect((await read(client, "es", { ...recent, lastMessageAt: edge })).block?.view.state).toBe("pending");
     expect((await read(client, "es", { ...recent, lastMessageAt: new Date(edge.getTime() - 1) })).block).toBeUndefined();
     expect((await read(client, "es", { ...recent, answered: false })).block).toBeUndefined();
+  });
+
+  it("says nothing of a test conversation, which is never analysed, with the analysis on or off", async () => {
+    for (const enabled of [true, false]) {
+      analytics.analyticsStatus.mockResolvedValue({ enabled, idleMinutes: 45 });
+      for (const scope of [admin, client]) expect((await read(scope, "es", { ...recent, test: true })).block).toBeUndefined();
+    }
   });
 
   it.each(["conversationAnalyses", "analyticsStatus"] as const)("goes without the block when %s fails, logging only the code", async (name) => {

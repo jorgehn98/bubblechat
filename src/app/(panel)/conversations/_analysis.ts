@@ -68,6 +68,8 @@ export type AnalysedSubject = {
   lastMessageAt: Date;
   /** It has a visitor message and an answer. */
   answered: boolean;
+  /** Of the panel's «Probar» view: the job never takes it (CNV-D18). */
+  test: boolean;
 };
 
 /**
@@ -83,6 +85,7 @@ const eligible = ({ answered, lastMessageAt }: AnalysedSubject, now: Date): bool
  * Undefined (no card) when it never will, or when the status could not be read.
  */
 async function waiting(scope: Scope, subject: AnalysedSubject, locale: Locale, words: Words, now: Date): Promise<TranscriptAnalysisProps | undefined> {
+  if (subject.test) return undefined;
   const status = await readStatus(scope);
   if (status === null) return undefined;
   if (!status.enabled) {
