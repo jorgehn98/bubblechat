@@ -1572,6 +1572,67 @@ describe("conversation", () => {
     expect(ownMessages()).toEqual(["Tú: Hola", "Tú: ¿Precio?"]);
   });
 
+  it("ignores what the history of a conversation the visitor left says when it arrives late", async () => {
+    let answerLate: ((response: Response) => void) | undefined;
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = [
+      () => json({ error: { code: "internal" } }, 500),
+      () => json({ error: { code: "internal" } }, 500),
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+    ];
+    routes["GET history"] = [
+      () => new Promise<Response>((resolve) => (answerLate = resolve)),
+      () => json({ error: { code: "internal" } }, 500),
+      () => activeHistory([asked("Sí", 9), answered("¿Quieres también el casco?", 8, TURN_REF)]),
+    ];
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(answerLate).toBeDefined());
+    activate(newButton());
+    await vi.waitFor(() => expect(storedEntry().token).toBe("tok_2"));
+    await sendMessage("Sí");
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    answerLate?.(activeHistory([asked("Hola", 60)]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    await sendMessage("Sí");
+
+    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 30 s."));
+    expect(text()).not.toContain("¿Quieres también el casco?");
+    expect(buttonNamed("Reintentar")).toBeDefined();
+  });
+
+  it("asks again when the only answer in the history is not the one the broken turn named", async () => {
+    await askAndLoseTheConnection();
+    routes["POST turn"] = replyWith("El casco urbano sirve para la ciudad.", "u".repeat(32));
+    routes["GET history"] = () => activeHistory([answered("La respuesta a otra pestaña", 0, "v".repeat(32))]);
+
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad."));
+    expect(callsTo("POST turn")).toHaveLength(2);
+    expect(text()).not.toContain("La respuesta a otra pestaña");
+  });
+
+  it("leaves a message in doubt when a turn still running refuses it and the history does not have it yet", async () => {
+    const question = asked("Sí", 9);
+    routes["POST turn"] = [
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "2" }),
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+    ];
+    routes["GET history"] = [() => activeHistory([]), () => activeHistory([question, answered("¿Quieres también el casco?", 8, TURN_REF)])];
+    await openWidget();
+    await sendMessage("Sí");
+    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 2 s."));
+    expect(ownMessages()).toEqual(["Tú: Sí"]);
+
+    await sendMessage("Sí");
+
+    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 30 s."));
+    expect(ownMessages()).toEqual(["Tú: Sí", "Tú: Sí"]);
+    expect(text()).not.toContain("¿Quieres también el casco?");
+  });
+
   it("does not count the messages of an expired conversation as held by the new one", async () => {
     routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
     routes["POST turn"] = [

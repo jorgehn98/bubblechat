@@ -61,6 +61,12 @@ type Options = {
 
 class StreamError extends Error {}
 
+/**
+ * The server refuses a turn with this `Retry-After` while another of the conversation runs (docs/widget-api.md). That one
+ * may be this very message, sent by a request the browser repeated, and not be stored yet.
+ */
+const RUNNING_TURN_WAIT = 2;
+
 let nextId = 0;
 const newId = () => ++nextId;
 
@@ -281,12 +287,15 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
    * message is looked for among what the history has after the last message known to be earlier.
    */
   async function readStored({ text, of, after, doubt, ref }: Retry, liveRef?: string): Promise<{ sent: boolean; answer?: HistoryMessage } | undefined> {
+    const epoch = epochRef.current;
     let messages: HistoryMessage[];
     try {
       ({ messages } = await api.history(tokenRef.current ?? ""));
     } catch {
       return undefined;
     }
+    // Late, for a conversation the visitor left: it says nothing of the one on screen.
+    if (epochRef.current !== epoch) return undefined;
     markRead(messages);
     const named = messages.find((message) => message.ref !== undefined && message.ref === (liveRef ?? ref));
     if (liveRef !== undefined || named?.complete) return { sent: true, answer: named };
@@ -305,10 +314,11 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     const [first] = messages;
     // The history leaves out what does not fit its size, oldest first: with nothing known in it, the message may be out.
     if (first && since.length === messages.length && (first.role === "assistant" || after !== "" || shown.length > 0)) {
-      // An answer too long to carry its question comes alone; it is this one's if no earlier message waits for one.
+      // An answer too long to carry its question comes alone; it is this one's if no earlier message waits for one
+      // and this one's had no other name.
       const last = earlier.at(-1);
       const waiting = last !== undefined && !(last.kind === "assistant" && last.ref !== undefined);
-      return messages.length === 1 && first.role === "assistant" && !waiting ? { sent: true, answer: first } : undefined;
+      return messages.length === 1 && first.role === "assistant" && !waiting && ref === undefined ? { sent: true, answer: first } : undefined;
     }
     return { sent: false };
   }
@@ -426,14 +436,18 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       // Even a refusal: a browser may repeat a request whose connection dropped, and the first one is then the one refused for.
       const stored = await readStored(message, liveRef);
       if (epochRef.current !== activeEpoch) return;
-      sent = sent || stored?.sent;
+      const refused = error instanceof ApiError && error.httpStatus === 429;
+      if (stored?.sent === false && refused && (error.retryAfter ?? 0) <= RUNNING_TURN_WAIT) {
+        // It may be stored any moment now: still in doubt, for this message and for the next ones.
+        readRef.current.posted.push(text);
+      } else sent = sent || stored?.sent;
       markSent();
       // Never offer to pay twice for an answer that is stored. After a retry, a cut one without this turn's name may be the
       // one the visitor asked to replace.
       if (stored?.answer && (stored.answer.complete || !retried || liveRef !== undefined)) return showStored(stored.answer);
       const partial = replyText(received).trim() ? replyText(received) : "";
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
-      const reason = error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : sent === false ? t.error : t.noAnswer;
+      const reason = refused ? t.rateLimited(error.retryAfter) : sent === false ? t.error : t.noAnswer;
       setItems((list) => [...list, { id: newId(), kind: "error", text: reason, retry: { ...message, ref: liveRef ?? message.ref } }]);
       announce(partial ? `${t.incomplete}. ${reason}` : reason);
     } finally {
