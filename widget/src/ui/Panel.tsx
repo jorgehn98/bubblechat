@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { MAX_TURN_CHARS, type FeedbackValue, type PublicConfig } from "../api/types";
-import { type Chat, type ChatItem, type Notice, type Retry, startFailureText } from "../chat/use-chat";
+import { type Chat, type ChatItem, type Notice, startFailureText } from "../chat/use-chat";
 import { type Messages, statusMessage } from "../i18n/messages";
 import { renderMarkdown } from "../../../src/markdown/render";
 import { httpsUrl, imageUrl, useFullScreen } from "./appearance";
@@ -89,8 +89,8 @@ export function Panel({ config, apiOrigin, chat, t, draft, setDraft, onClose, on
   }, [chat.items]);
 
   /** Sends and leaves the focus on `next`: the button used is about to be disabled or removed. */
-  const send = (text: string, retry?: Retry, next: HTMLElement | null = inputRef.current): boolean => {
-    if (!chat.send(text, retry)) return false;
+  const send = (text: string, retryOf?: number, next: HTMLElement | null = inputRef.current): boolean => {
+    if (!chat.send(text, retryOf)) return false;
     followRef.current = true;
     next?.focus();
     return true;
@@ -260,7 +260,7 @@ export function Panel({ config, apiOrigin, chat, t, draft, setDraft, onClose, on
                   imageHosts={imageHosts}
                   feedbackEnabled={config.feedbackEnabled === true}
                   t={t}
-                  onRetry={(retry) => send(retry.text, retry)}
+                  onRetry={(text) => send(text, item.id)}
                   onRate={(id, value) => void chat.rate(id, value)}
                 />
               ))}
@@ -367,7 +367,7 @@ function Item({
   imageHosts: string[];
   feedbackEnabled: boolean;
   t: Messages;
-  onRetry: (retry: Retry) => void;
+  onRetry: (text: string) => void;
   onRate: (id: number, value: FeedbackValue) => void;
 }) {
   if (item.kind === "user") {
@@ -375,7 +375,6 @@ function Item({
       <p class="msg msg-me">
         <Speaker name={t.you} />
         {item.text}
-        {item.sent === false && <span class="w-note">{t.unsent}</span>}
       </p>
     );
   }

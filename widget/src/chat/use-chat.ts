@@ -6,16 +6,8 @@ import { type Messages, messagesFor, statusMessage } from "../i18n/messages";
 import { replyEpilogue, replyText } from "./epilogue";
 import type { SessionStore } from "./session-store";
 
-/**
- * A failed turn to send again: its text and the visitor's bubble (`of`), with what finds it in the history.
- * `after`: the `at` of the last message known to be stored before it was first sent, or "" (an identity, never compared
- * with a clock). `doubt`: how many other sends of the same text since then may be stored too. `ref`: its answer's, once named.
- */
-export type Retry = { text: string; of: number; after: string; doubt: number; ref?: string };
-
 export type ChatItem =
-  /** `sent`: whether the server holds it; absent while nobody knows, which is never shown as not sent. */
-  | { id: number; kind: "user"; text: string; sent?: boolean }
+  | { id: number; kind: "user"; text: string }
   | {
       id: number;
       kind: "assistant";
@@ -28,8 +20,8 @@ export type ChatItem =
       feedbackSaving?: boolean;
       feedbackError?: "retry" | "unavailable";
     }
-  /** A failure, with its `retry` when there is something to send again. Gone with the next turn. */
-  | { id: number; kind: "error"; text: string; retry?: Retry };
+  /** A failure; `retry` is the visitor text to send again, when there is one. Gone with the next turn. */
+  | { id: number; kind: "error"; text: string; retry?: string };
 
 /**
  * idle: never opened in this page. status: the bot is not active (message, no field).
@@ -61,18 +53,15 @@ type Options = {
 
 class StreamError extends Error {}
 
-/**
- * The server refuses a turn with this `Retry-After` while another of the conversation runs (docs/widget-api.md). That one
- * may be this very message, sent by a request the browser repeated, and not be stored yet.
- */
-const RUNNING_TURN_WAIT = 2;
+/** How far the visitor's clock may run ahead of the server's before a stored message no longer reads as this turn's. */
+const CLOCK_SKEW_MS = 60_000;
 
 let nextId = 0;
 const newId = () => ++nextId;
 
 const fromHistory = (message: HistoryMessage): ChatItem =>
   message.role === "user"
-    ? { id: newId(), kind: "user", text: message.text, sent: true }
+    ? { id: newId(), kind: "user", text: message.text }
     : {
         id: newId(),
         kind: "assistant",
@@ -104,11 +93,6 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   const busyRef = useRef(false);
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
-  // How far this tab has read the conversation's history: its last message, and the texts sent since.
-  const readRef = useRef<{ at: string; posted: string[] }>({ at: "", posted: [] });
-  const markRead = (messages: HistoryMessage[]) => {
-    readRef.current = { at: messages.at(-1)?.at ?? "", posted: [] };
-  };
   const stopTurnRef = useRef<(() => void) | null>(null);
   // True while the pending start must open a new conversation: a failed fresh start or renewal retries
   // in clean, never reading another tab's remembered conversation.
@@ -150,20 +134,6 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     announce(startFailureText(reason, words));
   }
 
-  const announceAnswer = ({ text, complete }: HistoryMessage) => announce(complete ? markdownText(text) : t.incomplete);
-
-  /** Paints the conversation as the server holds it; a last question nobody answered gets its notice and its retry. */
-  function showHistory(messages: HistoryMessage[], words = t): void {
-    markRead(messages);
-    const list = messages.map(fromHistory);
-    const last = list.at(-1);
-    if (last?.kind === "user") {
-      list.push({ id: newId(), kind: "error", text: words.noAnswer, retry: { text: last.text, of: last.id, after: messages.at(-2)?.at ?? "", doubt: 0 } });
-      announce(words.noAnswer);
-    }
-    setItems(list);
-  }
-
   const patch = (id: number, change: (item: ChatItem) => ChatItem | null) =>
     setItems((list) => list.flatMap((item) => (item.id === id ? (change(item) ?? []) : [item])));
 
@@ -179,7 +149,6 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       return false;
     }
     tokenRef.current = session.token;
-    markRead([]);
     startedRef.current = false;
     contactRef.current = false;
     store.write({ token: session.token, expiresAt: session.expiresAt });
@@ -213,7 +182,14 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
               showStatus(history.status, words);
               return false;
             }
-            showHistory(history.messages, words);
+            const list = history.messages.map(fromHistory);
+            const last = list.at(-1);
+            // A last question nobody answered gets its notice and its retry.
+            if (last?.kind === "user") {
+              list.push({ id: newId(), kind: "error", text: words.noAnswer, retry: last.text });
+              announce(words.noAnswer);
+            }
+            setItems(list);
             // Any message means it started: an answer too long for the history comes back without its question.
             startedRef.current = history.messages.length > 0;
             contactRef.current = false;
@@ -280,66 +256,32 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   }
 
   /**
-   * What the server holds of a message: whether it was sent, and its answer if one was stored. Undefined when that
-   * cannot be told. The server stores the message before it answers, and the answer even when the connection broke,
-   * so a failed turn says nothing about either.
-   * With `liveRef` (the server took this turn and named its answer) only that answer is this turn's. Without it, the
-   * message is looked for among what the history has after the last message known to be earlier.
+   * What the server holds after a broken turn: the visitor's message, and its answer if one was stored.
+   * Undefined when the history cannot be read. The server stores the message before it answers, and
+   * the answer even when the connection broke, so a broken stream says nothing about either.
+   * Once the server named the answer (`liveRef`), only that one is this turn's. Before, only what it stored since
+   * `sentAt` counts, and no answer already on screen: the same text sent before is not this turn.
    */
-  async function readStored({ text, of, after, doubt, ref }: Retry, liveRef?: string): Promise<{ sent: boolean; answer?: HistoryMessage } | undefined> {
-    const epoch = epochRef.current;
-    let messages: HistoryMessage[];
+  async function readStored(text: string, sentAt: number, liveRef?: string): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
+    const fresh = ({ at, ref }: HistoryMessage) =>
+      Date.parse(at) >= sentAt - CLOCK_SKEW_MS && !itemsRef.current.some((item) => item.kind === "assistant" && item.ref !== undefined && item.ref === ref);
     try {
-      ({ messages } = await api.history(tokenRef.current ?? ""));
+      const { messages } = await api.history(tokenRef.current ?? "");
+      if (liveRef !== undefined) return { visitor: true, answer: messages.find((message) => message.ref === liveRef) };
+      const [visitor, answer] = messages.slice(-2);
+      if (answer?.role === "assistant" && fresh(answer) && visitor?.role === "user" && visitor.text === text && fresh(visitor)) return { visitor: true, answer };
+      const last = messages.at(-1);
+      // An answer too long for the history to carry the question with it is the only message returned.
+      if (messages.length === 1 && last?.role === "assistant" && fresh(last)) return { visitor: true, answer: last };
+      return { visitor: last?.role === "user" && last.text === text && fresh(last) };
     } catch {
       return undefined;
     }
-    // Late, for a conversation the visitor left: it says nothing of the one on screen.
-    if (epochRef.current !== epoch) return undefined;
-    markRead(messages);
-    const named = messages.find((message) => message.ref !== undefined && message.ref === (liveRef ?? ref));
-    if (liveRef !== undefined || named?.complete) return { sent: true, answer: named };
-
-    const earlier = itemsRef.current.filter((item) => item.id < of && !(item.kind === "user" && item.sent === false));
-    const shown = earlier.flatMap((item) => (item.kind === "assistant" && item.ref !== undefined ? [item.ref] : []));
-    const isEarlier = (message: HistoryMessage) => message.at === after || (message.ref !== undefined && shown.includes(message.ref));
-    const since = messages.slice(messages.map(isEarlier).lastIndexOf(true) + 1);
-    const isIt = (message: HistoryMessage) => message.role === "user" && message.text === text;
-    const held = since.filter(isIt).length;
-    if (held > doubt) {
-      const next = since[since.map(isIt).lastIndexOf(true) + 1];
-      return { sent: true, answer: next?.role === "assistant" ? next : undefined };
-    }
-    if (held > 0) return undefined;
-    const [first] = messages;
-    // The history leaves out what does not fit its size, oldest first: with nothing known in it, the message may be out.
-    if (first && since.length === messages.length && (first.role === "assistant" || after !== "" || shown.length > 0)) {
-      // An answer too long to carry its question comes alone; it is this one's if no earlier message waits for one
-      // and this one's had no other name.
-      const last = earlier.at(-1);
-      const waiting = last !== undefined && !(last.kind === "assistant" && last.ref !== undefined);
-      return messages.length === 1 && first.role === "assistant" && !waiting && ref === undefined ? { sent: true, answer: first } : undefined;
-    }
-    return { sent: false };
   }
 
-  async function runTurn(message: Retry, replyId: number, epoch: number, retried: boolean): Promise<void> {
-    const { text, of } = message;
+  async function runTurn(text: string, replyId: number, epoch: number): Promise<void> {
     let received = "";
-    // Once the server is known to hold the message, a later failure does not make it doubtful.
-    let sent: boolean | undefined;
-    if (itemsRef.current.some((item) => item.id === of && item.kind === "user" && item.sent)) sent = true;
-    const markSent = () => patch(of, (item) => (item.kind === "user" ? { ...item, sent } : item));
-    /** Shows a stored answer as the history would. A whole one takes the place of what earlier attempts left cut. */
-    const showStored = (answer: HistoryMessage) => {
-      setItems((list) =>
-        list.flatMap((item) => {
-          if (item.id === replyId) return [{ ...fromHistory(answer), id: replyId }];
-          return answer.complete && item.kind === "assistant" && item.id > of ? [] : [item];
-        }),
-      );
-      announceAnswer(answer);
-    };
+    const sentAt = Date.now();
     const abort = new AbortController();
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const stop = () => {
@@ -348,33 +290,18 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     };
     stopTurnRef.current = stop;
     let activeEpoch = epoch;
-    const turn = () => {
-      readRef.current.posted.push(text);
-      return api.turn(tokenRef.current ?? "", { text, language, epilogue: true }, abort.signal);
-    };
+    const turn = () => api.turn(tokenRef.current ?? "", { text, language, epilogue: true }, abort.signal);
     let liveRef: string | undefined;
     const begin = async (): Promise<ReadableStream<Uint8Array>> => {
       const started = await turn();
       if (started.ref) {
         const ref = started.ref;
         liveRef = ref;
-        // The server stores the message before it names the answer.
-        sent = true;
         patch(replyId, (item) => (item.kind === "assistant" ? { ...item, ref } : item));
       }
       return started.stream;
     };
     try {
-      if (retried) {
-        // The answer may have been stored since the notice: a whole one is shown, not paid for twice; a cut one is asked again.
-        const stored = await readStored(message);
-        if (epochRef.current !== activeEpoch) return;
-        if (stored?.sent) sent = true;
-        if (stored?.answer?.complete) {
-          markSent();
-          return showStored(stored.answer);
-        }
-      }
       let body: ReadableStream<Uint8Array>;
       try {
         body = await begin();
@@ -389,9 +316,6 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         const renewed = await renewSession(failedToken, true);
         if (!renewed.ok) return patch(replyId, () => null);
         activeEpoch = renewed.epoch;
-        // The new conversation does not hold what the expired one did.
-        sent = undefined;
-        message = { text, of, after: "", doubt: 0 };
         body = await begin();
       }
       // The 200 is the server taking the message: the conversation exists for the page from here on.
@@ -415,10 +339,6 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
       // A clean end with no text is a failed generation, not an empty answer.
       if (!reply.trim()) throw new StreamError("empty reply");
       patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply, ...(liveRef === undefined ? {} : { ref: liveRef }) }));
-      sent = true;
-      markSent();
-      // Its reference marks the place in the history: nothing sent before it is in doubt.
-      if (liveRef !== undefined) readRef.current.posted = [];
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
       // Read only now: a body that broke may hold half an epilogue.
@@ -433,23 +353,29 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         patch(replyId, () => null);
         return showStatus(inactive);
       }
-      // Even a refusal: a browser may repeat a request whose connection dropped, and the first one is then the one refused for.
-      const stored = await readStored(message, liveRef);
+      // Refused before the visitor's message was stored: nothing to look up.
+      const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
+      const stored = refused ? { visitor: false } : await readStored(text, sentAt, liveRef);
       if (epochRef.current !== activeEpoch) return;
-      const refused = error instanceof ApiError && error.httpStatus === 429;
-      if (stored?.sent === false && refused && (error.retryAfter ?? 0) <= RUNNING_TURN_WAIT) {
-        // It may be stored any moment now: still in doubt, for this message and for the next ones.
-        readRef.current.posted.push(text);
-      } else sent = sent || stored?.sent;
-      markSent();
-      // Never offer to pay twice for an answer that is stored. After a retry, a cut one without this turn's name may be the
-      // one the visitor asked to replace.
-      if (stored?.answer && (stored.answer.complete || !retried || liveRef !== undefined)) return showStored(stored.answer);
-      const partial = replyText(received).trim() ? replyText(received) : "";
+      if (stored?.answer) {
+        // Stored already: show it as the history would, and never offer to pay for it twice.
+        const { text: answer, complete, ref, feedback } = stored.answer;
+        patch(replyId, () => ({
+          id: replyId,
+          kind: "assistant",
+          text: answer,
+          ...(complete ? {} : { incomplete: true }),
+          ...(ref === undefined ? {} : { ref }),
+          feedback: feedback ?? null,
+        }));
+        return announce(complete ? markdownText(answer) : t.incomplete);
+      }
+      const partial = replyText(received).trim() && replyText(received);
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
-      const reason = refused ? t.rateLimited(error.retryAfter) : sent === false ? t.error : t.noAnswer;
-      setItems((list) => [...list, { id: newId(), kind: "error", text: reason, retry: { ...message, ref: liveRef ?? message.ref } }]);
-      announce(partial ? `${t.incomplete}. ${reason}` : reason);
+      const message =
+        error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
+      setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
+      announce(partial ? `${t.incomplete}. ${message}` : message);
     } finally {
       if (stopTurnRef.current === stop) {
         stopTurnRef.current = null;
@@ -513,26 +439,23 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
 
   /**
    * Sends a visitor message; false if it was not accepted (empty, too long or a
-   * reply in progress). A `retry` does not repeat the visitor's bubble.
+   * reply in progress). A retry (`retryOf`) does not repeat the visitor's bubble.
    */
-  function send(raw: string, retry?: Retry): boolean {
+  function send(raw: string, retryOf?: number): boolean {
     const text = raw.trim();
     if (!text || text.length > MAX_TURN_CHARS || busyRef.current || phase !== "ready") return false;
     busyRef.current = true;
     setBusy(true);
     announce(t.typing);
-    // Its bubble first: ids follow the order on screen.
-    const { at, posted } = readRef.current;
-    const message: Retry = retry ?? { text, of: newId(), after: at, doubt: posted.filter((other) => other === text).length };
     const replyId = newId();
     const reply: ChatItem = { id: replyId, kind: "assistant", text: "", streaming: true };
-    // Older failures go away with the new turn: their retry would resend stale text. An unsent message keeps its mark.
+    // Older failures go away with the new turn: their retry would resend stale text.
     setItems((list) => {
       const kept = list.filter((item) => item.kind !== "error");
-      if (!retry) return [...kept, { id: message.of, kind: "user", text }, reply];
-      return [...kept.map((item) => (item.id === retry.of && item.kind === "user" ? { ...item, sent: item.sent || undefined } : item)), reply];
+      return retryOf === undefined ? [...kept, { id: newId(), kind: "user", text }, reply] : [...kept, reply];
     });
-    void runTurn(message, replyId, epochRef.current, retry !== undefined);
+    const epoch = epochRef.current;
+    void runTurn(text, replyId, epoch);
     return true;
   }
 

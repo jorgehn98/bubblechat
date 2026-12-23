@@ -359,8 +359,6 @@
 .w-status { display: block; color: var(--w-text-2); }
 .w-note { color: var(--w-text-3); font-size: var(--bc-text-sm); }
 .msg .w-note { display: block; }
-/* On the bubble's own fill, whose ink is the only colour sure to be read. */
-.msg-me .w-note { color: inherit; }
 
 .msg {
   max-width: calc(100% - var(--bc-space-7));
