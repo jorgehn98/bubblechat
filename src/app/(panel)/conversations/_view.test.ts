@@ -229,7 +229,7 @@ describe("toolSummary", () => {
       "No pudo consultar la referencia del catálogo: “X”",
     );
     expect(toolSummary(call({ name: "get_catalogue_item", status: "error", input: { references: ["X", "Y"] } }), en)).toBe(
-      "Could not look up several catalogue references: “X, Y”",
+      "Could not look up the catalogue references: “X, Y”",
     );
     expect(toolSummary(call({ name: "begin_contact", status: "error" }), es)).toBe("No pudo mostrar el aviso de privacidad ni pedir los datos de contacto");
     expect(toolSummary(call({ name: "save_contact", status: "error", resultCount: 1 }), es)).toBe("No pudo registrar el contacto");
