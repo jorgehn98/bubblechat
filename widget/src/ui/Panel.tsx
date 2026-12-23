@@ -375,7 +375,7 @@ function Item({
       <p class="msg msg-me">
         <Speaker name={t.you} />
         {item.text}
-        {item.unsent && <span class="w-note">{t.unsent}</span>}
+        {item.sent === false && <span class="w-note">{t.unsent}</span>}
       </p>
     );
   }

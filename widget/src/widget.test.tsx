@@ -1169,22 +1169,17 @@ describe("conversation", () => {
     await vi.waitFor(() => expect(announced()).toBe("Hola, ¿qué tal?"));
   });
 
-  it("does not take the answer to an earlier, identical message for the answer to this one", async () => {
+  it("does not take the answer to an earlier, identical message for the answer to this one, not even one without a reference", async () => {
+    resumable();
     routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
-    routes["GET history"] = () =>
-      json({
-        messages: [
-          { role: "user", text: "Hola", at: stamp(3600), complete: true },
-          { role: "assistant", text: "Hola, ¿qué tal?", at: stamp(3599), complete: true },
-        ],
-        status: { state: "active" },
-      });
+    routes["GET history"] = () => activeHistory([asked("Hola"), answered("Hola, ¿qué tal?")]);
     await openWidget();
+    await vi.waitFor(() => expect(text()).toContain("Hola, ¿qué tal?"));
 
     await sendMessage("Hola");
 
     await vi.waitFor(() => expect(text()).toContain("No se ha podido enviar el mensaje."));
-    expect(text()).not.toContain("Hola, ¿qué tal?");
+    expect(text().split("Hola, ¿qué tal?")).toHaveLength(2);
     expect(buttonNamed("Reintentar")).toBeDefined();
   });
 
@@ -1371,6 +1366,133 @@ describe("conversation", () => {
     expect(ownMessages()).toEqual(["Tú: ¿Precio?"]);
     expect(buttonNamed("Reintentar")).toBeUndefined();
     await waitForField();
+  });
+
+  const cutAnswer = { ...answered("El casco urbano", 0, TURN_REF), complete: false };
+
+  /** Asks, and loses the connection with part of the answer on screen, before the server stores that part. */
+  async function askAndLoseTheConnection() {
+    const stream = controlledStream(TURN_REF);
+    routes["POST turn"] = [() => stream.response()];
+    routes["GET history"] = [() => activeHistory([asked("Cuéntame más")])];
+    await openWidget();
+    await sendMessage("Cuéntame más");
+    stream.push("El casco urbano");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano"));
+    stream.fail();
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+  }
+
+  it("asks again when the answer stored meanwhile is a cut one", async () => {
+    await askAndLoseTheConnection();
+    routes["POST turn"] = replyWith("El casco urbano sirve para la ciudad.", "u".repeat(32));
+    routes["GET history"] = () => activeHistory([asked("Cuéntame más"), cutAnswer]);
+
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad."));
+    expect(callsTo("POST turn")).toHaveLength(2);
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+  });
+
+  it("keeps the retry when it fails and only the cut answer is stored", async () => {
+    await askAndLoseTheConnection();
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () => activeHistory([asked("Cuéntame más"), cutAnswer]);
+
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(callsTo("GET history")).toHaveLength(3));
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    expect(text()).toContain("No se ha podido obtener la respuesta.");
+    expect(ownMessages()).toEqual(["Tú: Cuéntame más"]);
+  });
+
+  it("puts the whole answer stored meanwhile in the place of the cut one", async () => {
+    await askAndLoseTheConnection();
+    routes["GET history"] = () => activeHistory([asked("Cuéntame más"), answered("El casco urbano sirve para la ciudad.", 0, TURN_REF)]);
+
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad."));
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(text().split("El casco urbano")).toHaveLength(2);
+  });
+
+  it.each([
+    ["ahead", 120],
+    ["behind", -120],
+  ])("finds the message stored by a turn that failed before its first text with the visitor's clock %s", async (_, secondsAgo) => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () => activeHistory([asked("¿Precio?", secondsAgo)]);
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(ownMessages()).toEqual(["Tú: ¿Precio?"]);
+  });
+
+  it("does not call a message unsent when it is refused because its first request is still being answered", async () => {
+    routes["POST turn"] = () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "5" });
+    routes["GET history"] = [
+      () => activeHistory([asked("¿Precio?")]),
+      () => activeHistory([asked("¿Precio?"), answered("Son 20 €.", 0, TURN_REF)]),
+    ];
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 5 s."));
+    expect(ownMessages()).toEqual(["Tú: ¿Precio?"]);
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("Son 20 €."));
+    expect(callsTo("POST turn")).toHaveLength(1);
+  });
+
+  it("does not call a refused message unsent when the history cannot be read", async () => {
+    routes["POST turn"] = () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "5" });
+    routes["GET history"] = () => json({ error: { code: "rate_limited" } }, 429);
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("Vuelve a intentarlo en 5 s."));
+    expect(ownMessages()).toEqual(["Tú: ¿Precio?"]);
+  });
+
+  it("does not call the second of two identical messages unsent when the history holds one and either may be it", async () => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = [() => json({ error: { code: "internal" } }, 500), () => activeHistory([asked("Sí")])];
+    await openWidget();
+    await sendMessage("Sí");
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+
+    await sendMessage("Sí");
+
+    await vi.waitFor(() => expect(callsTo("GET history")).toHaveLength(2));
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    expect(ownMessages()).toEqual(["Tú: Sí", "Tú: Sí"]);
+  });
+
+  it("does not count the messages of an expired conversation as held by the new one", async () => {
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = [
+      () => json({ error: { code: "internal" } }, 500),
+      () => json({ error: { code: "unauthorized" } }, 401),
+      () => json({ error: { code: "internal" } }, 500),
+    ];
+    routes["GET history"] = () => activeHistory([asked("Sí")]);
+    await openWidget();
+    await sendMessage("Sí");
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+
+    await sendMessage("Sí");
+
+    await vi.waitFor(() => expect(callsTo("GET history").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_2"]));
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(ownMessages()).toEqual(["Tú: Sí", "Tú: Sí"]);
   });
 
   it("does not call a stored question unsent when its retry is refused", async () => {
