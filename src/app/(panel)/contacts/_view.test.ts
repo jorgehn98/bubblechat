@@ -38,7 +38,7 @@ describe("detailFields", () => {
   });
 
   it("shows no value for a field named like a property every object has", () => {
-    expect(detailFields([email, field("constructor", "text", "Constructora")], { email: "a@x.test" }, "es")).toStrictEqual([{ label: "Constructora", value: undefined }]);
+    expect(detailFields([email, field("constructor", "Constructora")], { email: "a@x.test" }, "es")).toStrictEqual([{ label: "Constructora", value: undefined }]);
   });
 });
 
