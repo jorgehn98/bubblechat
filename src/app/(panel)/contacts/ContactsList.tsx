@@ -61,7 +61,7 @@ export async function ContactsList({ scope, bot, query }: { scope: Scope; bot?: 
       bot: names.bots.get(lead.botId)?.name ?? c.unknownBot,
       appearance: { name: appearance?.name ?? c.unknownAppearance, coat: appearance?.accent ?? "" },
       email: lead.email,
-      fields: Object.fromEntries(columns.map((column) => [column.key, clip(lead.data[column.key])])),
+      fields: Object.fromEntries(columns.map((column) => [column.key, Object.hasOwn(lead.data, column.key) ? clip(lead.data[column.key]) : undefined])),
       delivery: lead.delivery,
       // A client user's lead never carries the code (the core does not read it).
       deliveryError: admin ? (lead.lastErrorCode ?? undefined) : undefined,

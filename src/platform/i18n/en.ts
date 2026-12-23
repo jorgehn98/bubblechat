@@ -207,7 +207,7 @@ export const en = {
           "0.0.0.0, ::, 169.254.x.x and metadata.google.internal cannot be internal hosts: they point to this machine or to the cloud metadata service. Remove that line.",
       },
       leadKey: {
-        invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”.",
+        invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”. “constructor” cannot be used.",
         duplicate: "Another field already has this key: choose a different one.",
       },
       languages: {

@@ -385,7 +385,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
       if (!last) return;
       yield toCsvRecords(
         batch.map((row) => [
-          ...[...columns.keys()].map((key) => row.data[key] ?? ""),
+          ...[...columns.keys()].map((key) => (Object.hasOwn(row.data, key) ? row.data[key]! : "")),
           row.createdAt.toISOString(),
           botNames.get(row.botId) ?? "",
           row.conversationId,

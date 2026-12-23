@@ -77,7 +77,7 @@ export function detailFields(form: readonly LabeledField[], data: Record<string,
   const removed = Object.keys(data)
     .filter((key) => key !== "email" && !known.some((field) => field.key === key))
     .map((key) => ({ key, label: key }));
-  return [...known, ...removed].map(({ key, label }) => ({ label, value: data[key] || undefined }));
+  return [...known, ...removed].map(({ key, label }) => ({ label, value: (Object.hasOwn(data, key) && data[key]) || undefined }));
 }
 
 /**

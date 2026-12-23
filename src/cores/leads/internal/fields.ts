@@ -61,7 +61,8 @@ const labelSchema = z
   .refine((label) => !/\p{Cc}/u.test(label) && label.isWellFormed(), "invalid");
 
 const fieldSchema = z.strictObject({
-  key: z.string().regex(FIELD_KEY, "invalid"),
+  // `constructor` fits the pattern, but every object has one: a contact without the field would seem to have it.
+  key: z.string().regex(FIELD_KEY, "invalid").refine((key) => !(key in Object.prototype), "invalid"),
   // One entry per panel locale: a missing locale is a missing label, not a fallback. The other visitor languages are
   // optional here; `defineForm` requires those the bot offers.
   labels: z.strictObject({

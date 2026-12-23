@@ -36,6 +36,10 @@ describe("detailFields", () => {
       { label: "old_field", value: "kept" },
     ]);
   });
+
+  it("shows no value for a field named like a property every object has", () => {
+    expect(detailFields([email, field("constructor", "text", "Constructora")], { email: "a@x.test" }, "es")).toStrictEqual([{ label: "Constructora", value: undefined }]);
+  });
 });
 
 describe("deliveryDetails", () => {

@@ -204,7 +204,7 @@ export const es: Messages = {
           "No se puede usar 0.0.0.0, ::, 169.254.x.x ni metadata.google.internal como host interno: apuntan a esta máquina o al servicio de metadatos de la nube. Quita esa línea.",
       },
       leadKey: {
-        invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa».",
+        invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa». «constructor» no se puede usar.",
         duplicate: "Otro campo ya tiene esta clave: elige otra.",
       },
       languages: {
