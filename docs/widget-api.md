@@ -237,7 +237,7 @@ type TurnRequest = {
 
 | The send | Answer |
 | --- | --- |
-| Another turn of the conversation is running, of this send or not | `409 in_progress` with `Retry-After: 2` |
+| Another turn of the conversation is running, of this send or not, or a copy of a send is being looked up at that very moment | `409 in_progress` with `Retry-After: 2` |
 | It was stored with another `text` (compared after `trim()`) | `400 invalid` |
 | It has its whole answer, whatever the `attempt` | `200` with the stored answer and its `X-BubbleChat-Message-Ref`, without an epilogue. It spends no turn, and works with the bot paused or at its cap |
 | The conversation does not have it | Stores the question with that `attempt` and answers |
@@ -249,7 +249,7 @@ type TurnRequest = {
 { "error": { "code": "retry_required" }, "attempt": 1, "answer": { "text": "We open at", "ref": "…" } }
 ```
 
-- An attempt is used up when it is accepted, also if it then fails or says nothing. One refused by a limit (`429`) or the bot's status (`not_active`) is not: the same `attempt` works later.
+- An attempt is used up when it is accepted, also if it then fails or says nothing; a copy never spends a turn of the session. One refused by a limit (`429`) or the bot's status (`not_active`) is not: the same `attempt` works later.
 - An incomplete answer stays until another attempt has text, and is then replaced, even by another incomplete one: it gets a new `ref` and loses its rating, and the old `ref` is unknown to `/feedback`. A whole answer is never replaced.
 - With `epilogue: true`, U+001E is removed from a repeated answer, and from `answer.text`, as from the original.
 - Without `sendId` nothing of this applies: every request is a new message, and one sent while a turn runs gets `429`. A server that predates the fields ignores them.

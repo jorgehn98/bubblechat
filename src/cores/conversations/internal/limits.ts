@@ -22,11 +22,16 @@ export type Admission =
   | { ok: true; release(): void }
   | { ok: false; retryAfterSeconds: number; limit: RateLimit };
 
-/** A turn's admission: the lock it holds lasts `IN_FLIGHT_TTL_MS` from the last `renew()`, so a turn with no time limit keeps it while it lives. */
+/** The session's one turn in flight. It lasts `IN_FLIGHT_TTL_MS` from the last `renew()`, so a turn with no time limit keeps it while it lives. */
+export interface TurnLock {
+  release(): void;
+  renew(): void;
+}
+
+/** A turn's admission, with the lock it holds. */
 export type TurnAdmission =
-  | { ok: true; release(): void; renew(): void }
-  /** `in_flight`: another turn of the session holds the lock, whatever its counters say. */
-  | { ok: false; retryAfterSeconds: number; limit: RateLimit | "in_flight" };
+  | ({ ok: true } & TurnLock)
+  | { ok: false; retryAfterSeconds: number; limit: RateLimit };
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -56,7 +61,7 @@ const PERSONAL_TOOL_CALLS_PER_IP = { max: 100, windowMs: HOUR };
 const PERSONAL_TOOL_CALLS_PER_NET48 = { max: 500, windowMs: HOUR };
 
 // A second turn of a session while one is running gets this retry-after.
-const IN_FLIGHT_RETRY_SECONDS = 2;
+const IN_FLIGHT_RETRY_MS = 2_000;
 // A turn that neither released nor renewed its lock by then is ignored, so a missed release cannot block a session for good.
 // A turn has no time limit (AGT-D4): it renews the lock while it runs, well within this time.
 const IN_FLIGHT_TTL_MS = 5 * MINUTE;
@@ -78,8 +83,8 @@ interface Window {
 interface Block<L extends string = RateLimit> {
   limit: L;
   resetAt: number;
-  /** The window that is exhausted. */
-  window: Window;
+  /** The window that is exhausted; absent for a turn in flight, which records no event. */
+  window?: Window;
 }
 
 /**
@@ -188,13 +193,14 @@ export interface Limiter {
   /** Before opening a session: sessions per IP and per IPv6 /48. A rejected request consumes nothing. */
   admitSession(input: { ip: string; clientId: string; botId: string }): Promise<Admission>;
   /**
-   * Before a turn: turns per IP, per IPv6 /48 and per session, and one turn in flight per session, which is checked
-   * first and, refused, spends nothing. Call `release()` when the turn ends, in a `finally`, and `renew()` at least
-   * every minute while it runs: a lock that is not renewed stops counting after 5 minutes.
+   * Before a turn: turns per IP, per IPv6 /48 and per session, and
+   * one turn in flight per session. Call `release()` when the turn ends, in a `finally`, and `renew()` at least every
+   * minute while it runs: a lock that is not renewed stops counting after 5 minutes.
+   * With the `lock` that `lockTurn` gave, only the counters are checked; a refusal leaves it to the caller to release.
    */
-  admitTurn(input: { ip: string; clientId: string; botId: string; conversationId: string }): Promise<TurnAdmission>;
-  /** Whether a turn of the session is running now: the lock `admitTurn` would meet. Spends nothing and records nothing. */
-  turnInFlight(conversationId: string): boolean;
+  admitTurn(input: { ip: string; clientId: string; botId: string; conversationId: string; lock?: TurnLock | undefined }): Promise<TurnAdmission>;
+  /** Takes the session's turn in flight without spending any counter, or null if there is one already. */
+  lockTurn(conversationId: string): TurnLock | null;
   /**
    * Before a cheap read (the widget's config and history): reads per IP and per IPv6 /48.
    * There is no client attribution, so a rejection records no event, and nothing to release.
@@ -235,8 +241,8 @@ const ipHits = <L extends string>(ip: string, perIp: Counter<L>, perNet48: Count
  * Checks every counter first and hits them all only if every one fits. So an
  * exhausted /48 or bot never adds keys to the narrower maps.
  */
-function admit<L extends string>(hits: Hit<L>[], at: number): Block<L>[] {
-  const blocks = hits.flatMap(([counter, key]) => counter.check(key, at) ?? []);
+function admit<L extends string>(hits: Hit<L>[], extra: Block<L>[], at: number): Block<L>[] {
+  const blocks = [...hits.flatMap(([counter, key]) => counter.check(key, at) ?? []), ...extra];
   if (blocks.length === 0) for (const [counter, key] of hits) counter.hit(key, at);
   return blocks;
 }
@@ -285,11 +291,28 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys }:
     lastInFlightSweep = at;
   };
   const isRunning = (conversationId: string, at: number) => (inFlight.get(conversationId)?.until ?? 0) > at;
+  const take = (conversationId: string, at: number): TurnLock => {
+    const lock = { until: at + IN_FLIGHT_TTL_MS };
+    inFlight.set(conversationId, lock);
+    let released = false;
+    return {
+      renew() {
+        // Not after a release, nor if a later turn holds the lock now because this one outlived its TTL.
+        if (!released && inFlight.get(conversationId) === lock) lock.until = now() + IN_FLIGHT_TTL_MS;
+      },
+      release() {
+        if (released) return;
+        released = true;
+        // A later turn may hold the lock now if this one outlived its TTL.
+        if (inFlight.get(conversationId) === lock) inFlight.delete(conversationId);
+      },
+    };
+  };
 
   /** Records one event per window that has none yet for its rejections. */
   async function notify(blocks: Block<string>[], attribution: { clientId: string; botId: string }, code: "conversations.rate_limited" | "conversations.tool_rate_limited"): Promise<void> {
     // Marked before any await, so concurrent rejections record each window once.
-    const fresh = blocks.filter(({ window }) => !window.notified);
+    const fresh = blocks.flatMap(({ window, limit }) => (window && !window.notified ? [{ window, limit }] : []));
     for (const { window } of fresh) window.notified = true;
     for (const { limit } of fresh) {
       const event = {
@@ -319,42 +342,34 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys }:
     async admitSession(input) {
       const { ip, clientId, botId } = parseRecord(sessionInputSchema, input, "session admission");
       const at = now();
-      const blocks = admit(ipHits(ip, sessionsPerIp, sessionsPerNet48), at);
+      const blocks = admit(ipHits(ip, sessionsPerIp, sessionsPerNet48), [], at);
       return blocks.length === 0 ? { ok: true, release: noop } : reject(blocks, at, { clientId, botId });
     },
 
-    async admitTurn(input) {
+    async admitTurn({ lock, ...input }) {
       const { ip, clientId, botId, conversationId } = parseRecord(turnInputSchema, input, "turn admission");
       const at = now();
       sweepInFlight(at);
-      if (isRunning(conversationId, at)) return { ok: false, limit: "in_flight", retryAfterSeconds: IN_FLIGHT_RETRY_SECONDS };
-      const blocks = admit([...ipHits(ip, turnsPerIp, turnsPerNet48), [turnsPerSession, conversationId]], at);
+      const running = lock === undefined && isRunning(conversationId, at);
+      const blocks = admit(
+        [...ipHits(ip, turnsPerIp, turnsPerNet48), [turnsPerSession, conversationId]],
+        running ? [{ limit: "session", resetAt: at + IN_FLIGHT_RETRY_MS }] : [],
+        at,
+      );
       if (blocks.length > 0) return reject(blocks, at, { clientId, botId });
-
-      const lock = { until: at + IN_FLIGHT_TTL_MS };
-      inFlight.set(conversationId, lock);
-      let released = false;
-      return {
-        ok: true,
-        renew() {
-          // Not after a release, nor if a later turn holds the lock now because this one outlived its TTL.
-          if (!released && inFlight.get(conversationId) === lock) lock.until = now() + IN_FLIGHT_TTL_MS;
-        },
-        release() {
-          if (released) return;
-          released = true;
-          // A later turn may hold the lock now if this one outlived its TTL.
-          if (inFlight.get(conversationId) === lock) inFlight.delete(conversationId);
-        },
-      };
+      return { ok: true, ...(lock ?? take(conversationId, at)) };
     },
 
-    turnInFlight: (conversationId) => isRunning(conversationId, now()),
+    lockTurn(conversationId) {
+      const at = now();
+      sweepInFlight(at);
+      return isRunning(conversationId, at) ? null : take(conversationId, at);
+    },
 
     async admitRead(input) {
       const { ip } = parseRecord(readInputSchema, input, "read admission");
       const at = now();
-      const blocks = admit(ipHits(ip, readsPerIp, readsPerNet48), at);
+      const blocks = admit(ipHits(ip, readsPerIp, readsPerNet48), [], at);
       if (blocks.length === 0) return { ok: true, release: noop };
       const latest = blocks.reduce((a, b) => (b.resetAt > a.resetAt ? b : a));
       return { ok: false, limit: latest.limit, retryAfterSeconds: Math.max(1, Math.ceil((latest.resetAt - at) / 1000)) };
@@ -370,7 +385,7 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys }:
           ? [[personalToolCallsPerSession, conversationId] as Hit<ToolRateLimit>, ...ipHits<ToolRateLimit>(ip, personalToolCallsPerIp, personalToolCallsPerNet48)]
           : []),
       ];
-      const blocks = admit(hits, at);
+      const blocks = admit(hits, [], at);
       const [first] = blocks;
       if (first === undefined) return { ok: true };
       await notify(blocks, { clientId, botId }, "conversations.tool_rate_limited");
@@ -387,7 +402,7 @@ let shared: Limiter = createLimiter();
 
 export const admitSession: Limiter["admitSession"] = (input) => shared.admitSession(input);
 export const admitTurn: Limiter["admitTurn"] = (input) => shared.admitTurn(input);
-export const turnInFlight: Limiter["turnInFlight"] = (conversationId) => shared.turnInFlight(conversationId);
+export const lockTurn: Limiter["lockTurn"] = (conversationId) => shared.lockTurn(conversationId);
 export const admitRead: Limiter["admitRead"] = (input) => shared.admitRead(input);
 export const admitToolCall: Limiter["admitToolCall"] = (input) => shared.admitToolCall(input);
 

@@ -6,7 +6,6 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { setAdminStatus, setBotFeedbackEnabled, updateAgentConfig } from "@/cores/bots";
-import type * as Conversations from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
 import { defineForm } from "@/cores/leads";
 import { setBotSpendCap } from "@/cores/models";
@@ -21,13 +20,6 @@ import { POST as turnPost } from "./turn/route";
 
 // What a repeated send gets (AGT-D22): the widget repeats a request it does not know the end of, so the answer has to be
 // what really happened, and no repetition may pay for an answer, or run a tool, a second time.
-
-// Passes through to the real core; `missed` looks see no turn running, as when it starts right after them.
-const looks = vi.hoisted(() => ({ missed: 0 }));
-vi.mock("@/cores/conversations", async (original) => {
-  const real = await original<typeof Conversations>();
-  return { ...real, turnInFlight: (id: string) => (looks.missed > 0 ? ((looks.missed -= 1), false) : real.turnInFlight(id)) };
-});
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 4 });
@@ -48,7 +40,8 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  fake.answer = answerWith(["ok"]);
+  // A new generation id for each call, as OpenRouter gives them.
+  fake.answer = (res, request) => answerWith(["ok"])(res, request);
 });
 
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
@@ -94,6 +87,14 @@ async function cutSend(c: Conversation, text = "Question") {
   expect((await readBody(response)).error).toBeDefined();
   fake.answer = answerWith(["Whole"]);
   return { sendId, ref: refOf(response) };
+}
+
+/** Leaves the bot over its spend cap. */
+async function reachCap(c: Conversation): Promise<void> {
+  await setBotSpendCap(admin, { clientId: c.clientId, botId: c.botId, monthlyUsd: "1" });
+  await db.execute(sql`
+    insert into mdl_calls (turn_id, step, client_id, bot_id, purpose, key_mode, model_requested, outcome, cost_state, cost_usd)
+    values (gen_random_uuid(), 0, ${c.clientId}, ${c.botId}, 'chat', 'instance', 'openai/gpt-x', 'completed', 'known', 2)`);
 }
 
 /** Runs what fails on purpose without its log lines, and checks none has the visitor's text or the answer's. */
@@ -177,8 +178,8 @@ describe("a send that has its whole answer", () => {
     await setAdminStatus(admin, c.botId, "paused");
     expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "ok" });
     await setAdminStatus(admin, c.botId, "active");
-    await setBotSpendCap(admin, { clientId: c.clientId, botId: c.botId, monthlyUsd: "0.01" });
-    await db.execute(sql`update mdl_calls set cost_usd = 1 where bot_id = ${c.botId}`);
+    await reachCap(c);
+    expect(await refusal(await send(c, newSend(), 1, "Next"))).toMatchObject([409, { status: { state: "limit_reached" } }]);
     expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "ok" });
   });
 
@@ -237,15 +238,15 @@ describe("a send while a turn runs", () => {
     expect(running.status).toBe(200);
     // The cap has no room for another turn while this one runs.
     expect(await refusal(await send(await visit(c), newSend(), 1))).toMatchObject([409, { error: { code: "not_active" }, status: { state: "limit_reached" } }]);
+    // As before the fields existed, a request without them waits for what lasts longest and leaves its event.
+    await setBotSpendCap(admin, { clientId: c.clientId, botId: c.botId, monthlyUsd: null });
+    const old = await post(c, { text: "Another" });
+    expect(old.status).toBe(429);
+    expect(Number(old.headers.get("retry-after"))).toBeGreaterThan(500);
+    expect(await rows(sql`select data from plt_events where code = 'conversations.rate_limited' and client_id = ${c.clientId}`)).toEqual([{ data: { limit: "session" } }]);
     const again = await send(c, sendId, 1);
     expect(again.headers.get("retry-after")).toBe("2");
     expect(await refusal(again)).toEqual([409, { error: { code: "in_progress" } }]);
-    // The turn starts right after the first look: its question has no answer yet, and it has taken the cap's room.
-    for (const id of [sendId, newSend()]) {
-      looks.missed = 1;
-      expect(await refusal(await send(c, id, 1))).toEqual([409, { error: { code: "in_progress" } }]);
-      expect(looks.missed).toBe(0);
-    }
     slow.release();
     await readBody(running);
   });
@@ -268,6 +269,60 @@ describe("a send while a turn runs", () => {
       ["user", "Question", true, 1],
       ["assistant", "Once", true, null],
     ]);
+  });
+});
+
+/** Runs `during` with one request held where it first reads `table`, and returns that request's response. */
+async function heldAt(table: string, request: () => Promise<Response>, during: () => Promise<void>): Promise<Response> {
+  let held!: Promise<Response>;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql.raw(`lock table ${table} in access exclusive mode`));
+    held = request();
+    await vi.waitFor(async () => expect(await rows(sql`select 1 from pg_locks where relation = ${table}::regclass and not granted`)).toHaveLength(1));
+    await during();
+  });
+  return held;
+}
+
+describe("copies of a send that meet before its turn has started", () => {
+  // The first reads what the send is, the second reserves its place in the spend cap.
+  it.each(["cnv_messages", "mdl_client_accounts"])("tells the copy it is in progress while the original waits at %s, and spends no turn of the session on it", async (table) => {
+    const c = await open();
+    for (let turn = 1; turn < 19; turn++) await readBody(await send(c, newSend(), 1, `Question ${turn}`));
+    const sendId = newSend();
+    const requests = fake.requests.length;
+    const original = await heldAt(table, () => send(c, sendId, 1), async () => {
+      for (let copy = 0; copy < 3; copy++) expect(await refusal(await send(c, sendId, 1))).toEqual([409, { error: { code: "in_progress" } }]);
+    });
+    expect(await readBody(original)).toEqual({ text: "ok" });
+    expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "ok" });
+    expect(fake.requests).toHaveLength(requests + 1);
+    // That was the 19th turn: there is room for one more, and then only for what is stored.
+    expect((await readBody(await send(c, newSend(), 1, "The 20th"))).text).toBe("ok");
+    expect((await send(c, newSend(), 1, "The 21st")).status).toBe(429);
+    expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "ok" });
+  });
+
+  it("gives the copy the stored answer when the original took the last turn and the last of the bot's cap", async () => {
+    const c = await open();
+    for (let turn = 1; turn < 20; turn++) await readBody(await send(c, newSend(), 1, `Question ${turn}`));
+    const sendId = newSend();
+    await readBody(await heldAt("mdl_client_accounts", () => send(c, sendId, 1), async () => expect((await send(c, sendId, 1)).status).toBe(409)));
+    await reachCap(c);
+    expect(await readBody(await send(c, sendId, 1))).toEqual({ text: "ok" });
+    expect(await refusal(await send(c, newSend(), 1, "Next"))).toMatchObject([409, { error: { code: "not_active" }, status: { state: "limit_reached" } }]);
+  });
+
+  it("frees the session when it refuses or repeats: nothing is left in flight", async () => {
+    const c = await open();
+    const { sendId } = await cutSend(c);
+    expect((await send(c, sendId, 1)).status).toBe(409);
+    expect((await send(c, sendId, 2, "Something else")).status).toBe(400);
+    await setAdminStatus(admin, c.botId, "paused");
+    expect(await refusal(await send(c, sendId, 2))).toMatchObject([409, { error: { code: "not_active" } }]);
+    await setAdminStatus(admin, c.botId, "active");
+    expect(await readBody(await send(c, sendId, 2))).toEqual({ text: "Whole" });
+    expect(await readBody(await post(c, { text: "Without a send" }))).toEqual({ text: "Whole" });
   });
 });
 
@@ -376,22 +431,19 @@ describe("a send without a whole answer", () => {
     expect(await readBody(await send(paused, other.sendId, 2))).toEqual({ text: "Whole" });
   });
 
-  it("gives the stored answer, and generates nothing, when it was completed between the first look and the lock", async () => {
+  it("keeps the partial answer, its ref and its rating when a retry says nothing the visitor can see", async () => {
     const c = await open();
-    const { sendId } = await cutSend(c);
-    const requests = fake.requests.length;
-    let running!: Promise<Response>;
-    await db.transaction(async (tx) => {
-      // The reservation of the spend cap reads this table: the request has seen the send by then, and has no lock yet.
-      await tx.execute(sql`lock table mdl_client_accounts in access exclusive mode`);
-      running = send(c, sendId, 2);
-      await vi.waitFor(async () => expect(await rows(sql`select 1 from pg_locks where relation = 'mdl_client_accounts'::regclass and not granted`)).toHaveLength(1));
-      await tx.execute(sql`update cnv_messages set text = 'From the other tab', complete = true where conversation_id = ${c.id} and role = 'assistant'`);
-    });
-    expect(await readBody(await running)).toEqual({ text: "From the other tab" });
-    expect(fake.requests).toHaveLength(requests);
-    // The lock was given back.
-    expect((await send(c, newSend(), 1, "Next")).status).toBe(200);
+    await setBotFeedbackEnabled(admin, c.botId, true);
+    const { sendId, ref } = await cutSend(c);
+    await feedbackPost(widgetRequest("POST", "feedback", { origin: ORIGIN, ip: freshIp(), token: c.token, body: { ref, value: "positive" } }));
+    // With the epilogue asked for, U+001E never reaches the body: whole or cut, this is an answer with no text.
+    for (const [attempt, answer] of [[2, answerWith(["\u001E"])], [3, cut("\u001E")]] as const) {
+      fake.answer = answer;
+      expect((await quietly(() => send(c, sendId, attempt, "Question", { epilogue: true }))).status).toBe(500);
+      const again = await send(c, sendId, attempt, "Question", { epilogue: true });
+      expect(await refusal(again)).toEqual([409, { error: { code: "retry_required" }, attempt, answer: { text: "Half", ref } }]);
+      expect((await history(c))[1]).toMatchObject({ text: "Half", ref, feedback: "positive" });
+    }
   });
 
   it("keeps the attempt used when the answer was paid for and could not be stored", async () => {

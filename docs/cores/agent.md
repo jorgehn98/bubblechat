@@ -8,7 +8,7 @@ Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bot
 
 ## AGT-D2. Orden del turno: no hay llamada al modelo si no pasa todo lo anterior
 
-`runTurn({ token, origin, ip, text, language, signal })` devuelve `invalid`, `unauthorized`, `not_active` (con el estado), `rate_limited` (con `retryAfterSeconds`), `failed` o `stream`. Una petición con `sendId` y `attempt` pasa además por el estado de su envío, entre los pasos 2 y 3 y otra vez con el candado tomado, y puede recibir `in_progress`, `retry_required` o `superseded` (AGT-D22):
+`runTurn({ token, origin, ip, text, language, signal })` devuelve `invalid`, `unauthorized`, `not_active` (con el estado), `rate_limited` (con `retryAfterSeconds`), `failed` o `stream`. Una petición con `sendId` y `attempt` toma el candado y mira el estado de su envío entre los pasos 2 y 3 (en el 5 solo se cuentan los límites), y puede recibir `in_progress`, `retry_required` o `superseded` (AGT-D22):
 
 1. `text` es un string que tras `trim()` tiene entre 1 y 2000 unidades UTF-16 (`MAX_VISITOR_TEXT_LENGTH`) y `language` es un string de hasta 35 caracteres. Si no, `invalid`, sin tocar la base de datos.
 2. `bindSession`; `null` es `unauthorized`.
@@ -263,11 +263,11 @@ Lo primero que se cumpla, en esta conversación:
 | El intento no es mayor que el último aceptado | `retry_required`, con ese intento y la respuesta parcial si la hay |
 | El intento es mayor | Lo acepta y genera sin repetir la pregunta |
 
-- **Antes que el gasto y los límites.** El estado se mira justo después de `bindSession`: ni un bot en pausa, ni su tope, ni el límite de turnos de la sesión dicen nada de una respuesta que ya existe o que viene en camino. Mirarlo después haría que el duplicado de un turno que llena el tope recibiera `limit_reached`.
-- **Dos veces.** Se vuelve a mirar con el candado tomado, porque otra pestaña puede haber terminado el envío entre la primera lectura y el candado. Ese caso devuelve la respuesta guardada sin llamar al modelo y libera la reserva, pero ya ha contado como un turno en los límites del visitante: devolverlo exigiría descontar de un contador contra abuso, y no compensa para una carrera de milisegundos.
-- **Turno que empieza durante la lectura.** Su pregunta está guardada y aún sin respuesta, igual que la de uno que falló. Por eso, antes de contestar `retry_required` o `superseded`, se vuelve a preguntar si hay un turno en marcha. Lo mismo si la reserva de gasto se rechaza.
+- **Primero el candado, luego el estado, y después el gasto y los límites.** El candado se toma justo después de `bindSession` y sin contar un turno (`conversations.lockTurn`, CNV-D5); quien no lo consigue recibe `in_progress`. Con él tomado, ningún turno empieza ni acaba entre leer el estado y decidir, así que basta una lectura. La reserva y los contadores van detrás: ni un bot en pausa, ni su tope, ni el límite de turnos dicen nada de una respuesta que ya existe o que viene en camino, y una copia nunca gasta un turno.
+- **Dos copias a la vez.** El candado se retiene también mientras se lee el estado, unos milisegundos. Dos copias que coincidan ahí reciben una el estado y la otra `in_progress`, aunque no se esté generando nada; al repetir, 2 s después, recibe el estado.
+- **Sin identificador** el orden sigue siendo reserva y `admitTurn`, con el 429 y la espera de antes.
 - **Cuándo se gasta un intento.** Al aceptarlo, después de la reserva y de la admisión: un 429 o un tope no lo consumen. Si después falla, acaba sin texto o no se puede guardar la respuesta, queda consumido, porque el modelo pudo cobrarse y una herramienta pudo actuar.
-- **La parcial.** No la lee el modelo ni la cuenta la ventana del bot. Se conserva hasta que el reintento tenga texto, y entonces se sustituye aunque la nueva también quede cortada. Una completa nunca se pisa; llegar tarde a ella no registra `agent.answer_not_stored`.
+- **La parcial.** No la lee el modelo ni la cuenta la ventana del bot. Se conserva, con su `ref` y su valoración, hasta que el reintento tenga texto que el visitante pueda ver (con el epílogo pedido, una respuesta de solo U+001E no lo tiene y no se guarda), y entonces se sustituye aunque la nueva también quede cortada. Una completa nunca se pisa; llegar tarde a ella no registra `agent.answer_not_stored`.
 - **Lo que se repite sale como el original:** sin U+001E si se pidió el epílogo (AGT-D20), también en la parcial de `retry_required`. Una respuesta repetida nunca lleva epílogo: el contacto se anunció, o se perdió, en el turno que lo creó.
 - **Límites aceptados.** Un reintento pedido por el visitante puede repetir una acción externa que el intento cortado ya hizo; las llamadas y los costes de todos los intentos quedan en la transcripción. El candado sigue en memoria (CNV-D5): durante un despliegue con dos procesos se pueden pagar dos respuestas, y se guarda una.
 - Ningún registro ni evento lleva el texto.

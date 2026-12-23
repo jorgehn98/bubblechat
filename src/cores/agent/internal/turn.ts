@@ -10,16 +10,17 @@ import {
   ConversationsStoreError,
   conversationMessages,
   InvalidMessageError,
+  lockTurn,
   markContactNotice,
   MAX_SEND_ATTEMPT,
   MAX_VISITOR_TEXT_LENGTH,
   SEND_ID_PATTERN,
   sendState,
-  turnInFlight,
   type SendState,
+  type TurnLock,
 } from "@/cores/conversations";
 import { streamChat, type CallOutcome, type CallResult } from "@/cores/models";
-import { admitPublicTurn, type PublicStatus } from "@/cores/publication";
+import { admitPublicTurn, type PublicStatus, type TurnStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
 import { drainSignal } from "@/platform/http";
@@ -129,7 +130,8 @@ export const runTurn = (input: TurnInput): Promise<TurnResult> => runTurnWith(in
  * Runs one visitor turn. No model call happens unless every step before it passes: the input is
  * valid, the token and origin are bound, the appearance is active and the turn is admitted.
  * After admission the visitor's message is stored first, so a failed turn never loses it.
- * A request that names its send (AGT-D22) is first told what became of it, and generates only if its attempt is new.
+ * A request that names its send (AGT-D22) takes the lock first and is told what became of it, before the status, the
+ * spend cap and the counters, which say nothing about an answer that exists; it generates only if its attempt is new.
  * The in-flight lock is released exactly once, when the turn is over: after the answer is stored,
  * or at once if the turn fails before streaming.
  */
@@ -147,46 +149,40 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
   if (session === null) return { kind: "unauthorized" };
   const { conversationId, clientId, botId, appearanceId, test } = session;
 
-  const settled = async () =>
-    send && settledSend(await sendState({ conversationId, sendId: send.sendId }), send.attempt, trimmed, input.epilogue === true);
-  // Before the status, the spend cap and the counters: none of them says anything about an answer that exists or is on its way.
-  if (send !== null) {
-    if (turnInFlight(conversationId)) return { kind: "in_progress" };
-    const result = await settled();
-    // A turn that started meanwhile has its question stored and no answer yet, which reads like one that failed.
-    if (result !== null) return result.kind !== "stream" && turnInFlight(conversationId) ? { kind: "in_progress" } : result;
-  }
-
-  const brand = await brandFor(appearanceId, language);
-  if (brand === null) return { kind: "unauthorized" };
-  const { status, reservation } = await admitPublicTurn({ appearanceId, language: brand.language });
-  // The room this send lacks may be the one its own duplicate has just taken.
-  if (reservation === undefined) return send !== null && turnInFlight(conversationId) ? { kind: "in_progress" } : { kind: "not_active", status };
-
-  const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId });
-  if (!admission.ok) {
-    reservation.release();
-    if (send !== null && admission.limit === "in_flight") return { kind: "in_progress" };
-    return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
-  }
-
-  // From here the lock and the place in the bot's spend cap are ours: released in the finally, unless the answer took
+  // The lock and the place in the bot's spend cap, once they are ours: released in the finally, unless the answer took
   // them over. Both are kept while the turn runs.
-  const renewing = setInterval(() => {
-    admission.renew();
-    reservation.renew();
-  }, timing.lockRenewMs);
-  renewing.unref();
+  let lock: TurnLock | undefined;
+  let reservation: TurnStatus["reservation"];
+  let renewing: NodeJS.Timeout | undefined;
   const release = () => {
     clearInterval(renewing);
-    admission.release();
-    reservation.release();
+    lock?.release();
+    reservation?.release();
   };
   let handedOver = false;
   try {
-    // Again with the lock held, so nothing changes it until this turn ends: another tab may have finished the send meanwhile.
-    const result = await settled();
-    if (result !== null) return result;
+    if (send !== null) {
+      const held = lockTurn(conversationId);
+      if (held === null) return { kind: "in_progress" };
+      lock = held;
+      // With the lock held no turn can start or end between this read and what is done about it.
+      const settled = settledSend(await sendState({ conversationId, sendId: send.sendId }), send.attempt, trimmed, input.epilogue === true);
+      if (settled !== null) return settled;
+    }
+
+    const brand = await brandFor(appearanceId, language);
+    if (brand === null) return { kind: "unauthorized" };
+    const place = await admitPublicTurn({ appearanceId, language: brand.language });
+    reservation = place.reservation;
+    if (reservation === undefined) return { kind: "not_active", status: place.status };
+    const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId, lock });
+    if (!admission.ok) return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
+    lock = admission;
+    renewing = setInterval(() => {
+      lock?.renew();
+      reservation?.renew();
+    }, timing.lockRenewMs);
+    renewing.unref();
 
     const config = await agentConfig(botId);
     if (config === null) return fail(conversationId, "bot_missing");
@@ -269,7 +265,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
 
     handedOver = true;
     // The call is recorded by now, so its place in the cap is free: the lock waits for the answer to be stored.
-    void chat.done.then(() => reservation.release());
+    void chat.done.then(() => reservation?.release());
     const epilogue = input.epilogue === true ? () => (contactCreated?.() === true ? { contact: "created" } : null) : undefined;
     return await openAnswer(chat, { conversationId, clientId, botId, sendId: send?.sendId, model: config.model, release, noticeAppended: notice?.appended, urls, epilogue });
   } finally {
@@ -400,7 +396,9 @@ async function openAnswer(
         const answer = answerOutcome(seen);
         if (answer === "cut" || answer === "empty") await noteIncomplete(seen, turn);
         try {
-          const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed", ref: messageRef, sendId: turn.sendId });
+          // What the body leaves with no text must not replace the cut answer its send already has (AGT-D22).
+          const unseen = turn.sendId !== undefined && seen.text.trim() === "";
+          const stored = unseen ? null : await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed", ref: messageRef, sendId: turn.sendId });
           await noteRepairs(turn);
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
           // checked on the stored text, which the store may have cut.

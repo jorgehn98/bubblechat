@@ -293,6 +293,7 @@
         { "name": "idleForAnalysis", "consumers": ["analytics"] },
         "InvalidMessageError",
         "listConversations",
+        { "name": "lockTurn", "consumers": ["agent"] },
         "markContactNotice",
         { "name": "MAX_SEND_ATTEMPT", "consumers": ["agent"] },
         "MAX_VISITOR_TEXT_LENGTH",
@@ -307,8 +308,7 @@
         "setRetention",
         "setSessionExpiry",
         "toolUses",
-        "transcript",
-        { "name": "turnInFlight", "consumers": ["agent"] }
+        "transcript"
       ]
     },
     "leads": {
