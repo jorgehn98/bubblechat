@@ -49,7 +49,7 @@ Se piden cinco medidas: `CPU_USAGE` (vCPU·minuto), `MEMORY_USAGE_GB`, `DISK_USA
 
 `inf_client_links` es único por `(project_id, service_id)`, con `''` para el proyecto entero. `linkClient` **reemplaza** los vínculos del cliente, en una transacción que bloquea con `for update` primero la fila de `inf_connection` y después las filas de `inf_projects` de los proyectos implicados, en orden de id, antes de leer los vínculos de los demás: así dos vínculos concurrentes se ordenan y el segundo ve el primero. `connectRailway` y `refreshProjects` toman también primero la fila de la conexión antes de sustituir la caché, con el mismo orden para todos: ni se esperan en círculo (deadlock) ni un vínculo ve la caché a medio sustituir (un `unknown_project` espurio). Reglas, con su error en `links.<i>.projectId` o `links.<i>.serviceId`:
 
-- el proyecto debe estar en la caché (`unknown_project`) y el servicio en su lista (`unknown_service`);
+- el proyecto de un vínculo **nuevo** debe estar en la caché (`unknown_project`) y el servicio en su lista (`unknown_service`). Uno que el cliente ya tiene se acepta aunque Railway haya dejado de listarlo: si hubiera que quitarlo para guardar otro cambio, `dailyCost` dejaría de contar su uso de los meses sin cerrar. Las demás reglas le valen igual;
 - un proyecto entero de un cliente excluye que otro cliente vincule el proyecto o cualquier servicio suyo (`project_taken`), y al revés; un servicio no va a dos clientes (`service_taken`);
 - **dentro del mismo cliente** tampoco se mezclan un proyecto entero y un servicio suyo (`mixed`), ni se repite un vínculo (`duplicate`): el SQL de `dailyCost` uniría dos veces las filas de ese servicio. La spec solo habla de otros clientes; esto es lo mínimo para que la suma no se duplique.
 

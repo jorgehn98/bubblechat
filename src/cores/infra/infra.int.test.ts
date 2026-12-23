@@ -738,6 +738,31 @@ describe("infra: where a client's cost comes from", () => {
     });
     await expect(linkClient(admin, { clientId: randomUUID(), links: [] })).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it("keeps what the client already has linked when Railway no longer lists it, and takes nothing new that is unknown", async () => {
+    await connect();
+    const [client, other] = [await newClient(), await newClient()];
+    for (const id of [client, other]) await setClientSource(admin, { clientId: id, kind: "railway" });
+    const gone = [{ projectId: "proj-a", serviceId: "svc-a-web" }, { projectId: "proj-b" }];
+    await linkClient(admin, { clientId: client, links: gone });
+    // Railway drops the service from its project, and the other project altogether.
+    await getDb().execute(sql`update inf_projects set services = '[{"id":"svc-new","name":"new","deleted":false}]'::jsonb where project_id = 'proj-a'`);
+    await getDb().execute(sql`delete from inf_projects where project_id = 'proj-b'`);
+
+    await linkClient(admin, { clientId: client, links: gone });
+    await linkClient(admin, { clientId: client, links: [...gone, { projectId: "proj-a", serviceId: "svc-new" }] });
+    expect((await sources(admin)).find((source) => source.clientId === client)?.links).toEqual([
+      { projectId: "proj-a", serviceId: "svc-a-web" },
+      { projectId: "proj-a", serviceId: "svc-new" },
+      { projectId: "proj-b", serviceId: "" },
+    ]);
+
+    expect(await fieldsOf(linkClient(admin, { clientId: other, links: gone }))).toEqual({
+      "links.0.serviceId": "unknown_service",
+      "links.1.projectId": "unknown_project",
+    });
+    expect(await fieldsOf(linkClient(admin, { clientId: other, links: [{ projectId: "proj-a" }] }))).toEqual({ "links.0.projectId": "project_taken" });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------- prices

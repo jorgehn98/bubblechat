@@ -83,7 +83,8 @@ const linksSchema = z.strictObject({
 /**
  * Replaces the projects and services a client's Railway cost is made of. Nothing is billed twice: a service belongs to
  * one client, and a project linked whole excludes linking its services to anyone, itself included (so does the
- * reverse). The project must be in the cache and the service in its list. In one transaction that locks the cache rows
+ * reverse). A new link's project must be in the cache and its service in the list; one the client already has may be gone
+ * from Railway, so its cost so far is not lost to add another. In one transaction that locks the cache rows
  * of the projects involved, so two links made at once are ordered and the second sees the first. The errors are on
  * `links.<i>.projectId` (`unknown_project`, `project_taken`, `duplicate`, `mixed`) and `links.<i>.serviceId`
  * (`unknown_service`, `service_taken`); the client's source must be `railway` (`source: not_railway`). Admin only.
@@ -110,6 +111,8 @@ export async function linkClient(scope: Scope, input: ClientLinksInput): Promise
     // Shared, so that `setClientSource` to `manual` waits for this command and then drops what it linked.
     const [source] = await tx.select({ kind: infClientSources.kind }).from(infClientSources).where(eq(infClientSources.clientId, wanted.clientId)).for("share");
     if (source?.kind !== "railway") throw new InvalidInputError({ source: "not_railway" });
+    const current = await tx.select({ projectId: infClientLinks.projectId, serviceId: infClientLinks.serviceId }).from(infClientLinks).where(eq(infClientLinks.clientId, wanted.clientId));
+    const before = new Set(current.map(key));
     const projectIds = [...new Set(links.map((link) => link.projectId))].toSorted();
     if (projectIds.length > 0) {
       // In id order, so two commands locking the same projects never wait for each other in a circle.
@@ -121,14 +124,15 @@ export async function linkClient(scope: Scope, input: ClientLinksInput): Promise
         .where(and(inArray(infClientLinks.projectId, projectIds), ne(infClientLinks.clientId, wanted.clientId)));
       links.forEach((link, index) => {
         const services = known.get(link.projectId);
-        if (!services) {
+        const kept = before.has(key(link));
+        if (!services && !kept) {
           errors[`links.${index}.projectId`] = "unknown_project";
           return;
         }
         const theirs = others.filter((other) => other.projectId === link.projectId);
         if (link.serviceId === "") {
           if (theirs.length > 0) errors[`links.${index}.projectId`] = "project_taken";
-        } else if (!services.has(link.serviceId)) {
+        } else if (!kept && !services?.has(link.serviceId)) {
           errors[`links.${index}.serviceId`] = "unknown_service";
         } else if (theirs.some((other) => other.serviceId === "")) {
           errors[`links.${index}.projectId`] = "project_taken";
@@ -138,8 +142,6 @@ export async function linkClient(scope: Scope, input: ClientLinksInput): Promise
       });
       if (Object.keys(errors).length > 0) throw new InvalidInputError(errors);
     }
-    const current = await tx.select({ projectId: infClientLinks.projectId, serviceId: infClientLinks.serviceId }).from(infClientLinks).where(eq(infClientLinks.clientId, wanted.clientId));
-    const before = new Set(current.map(key));
     if (before.size === links.length && links.every((link) => before.has(key(link)))) return;
     await tx.delete(infClientLinks).where(eq(infClientLinks.clientId, wanted.clientId));
     if (links.length > 0) await tx.insert(infClientLinks).values(links.map((link) => ({ clientId: wanted.clientId, ...link })));
