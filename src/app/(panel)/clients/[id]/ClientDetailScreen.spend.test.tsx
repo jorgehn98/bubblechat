@@ -20,19 +20,16 @@ const spendAction = vi.fn<(previous: SpendState, formData: FormData) => Promise<
 
 let root: Root;
 let host: HTMLElement;
-beforeEach(async () => {
-  spendAction.mockReset().mockResolvedValue(SAVED);
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () =>
+/** The page as the server renders it: the Gasto tab's props only while it is the section. */
+const render = (section: "spend" | "users") =>
+  act(async () =>
     root.render(
       <ClientDetailScreen
         texts={c.detail}
         intros={{ created: c.created, reset: c.reset }}
         renameHref="#rename"
         client={{ name: "Ciclos Alameda (muestra)", coat: "", status: "active", subtitle: "" }}
-        section="spend"
+        section={section}
         tabs={{ users: "/c", bots: "/c?tab=bots", spend: "/c?tab=spend" }}
         openrouter={{ source: "instance", status: null, workspace: null, keyLabel: null, error: null, managementAvailable: false }}
         users={[]}
@@ -40,11 +37,17 @@ beforeEach(async () => {
         action={async () => ({})}
         alertAction={async () => ({})}
         ingestAction={async () => ({})}
-        spend={{ texts: m.spend, ...spendSample("es", "spend-no-source", { retry: "#", action: "#", settings: "#", hidden: {} }) }}
+        spend={section === "spend" ? { texts: m.spend, ...spendSample("es", "spend-no-source", { retry: "#", action: "#", settings: "#", hidden: {} }) } : undefined}
         spendAction={spendAction}
       />,
     ),
   );
+beforeEach(async () => {
+  spendAction.mockReset().mockResolvedValue(SAVED);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await render("spend");
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -87,5 +90,17 @@ describe("the forms of the Gasto tab", () => {
 
     await submit(fee().form);
     expect(fee().value).toBe("100.00");
+  });
+
+  it("forget a refused price on leaving the tab, so it does not come back looking like the stored one", async () => {
+    spendAction.mockResolvedValueOnce({ pricing: { fee: "80,505", margin: "20", errors: { monthlyFee: "Dos decimales como mucho." } } });
+    await submit(fee().form);
+    await submit(refresh());
+    expect(fee().value).toBe("80,505");
+
+    await render("users");
+    await render("spend");
+    expect(fee().value).toBe("100.00");
+    expect(spendAction).toHaveBeenCalledTimes(2);
   });
 });

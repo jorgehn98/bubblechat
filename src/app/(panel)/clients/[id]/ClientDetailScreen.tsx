@@ -97,7 +97,8 @@ export function ClientDetailScreen({
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
   // A refused price or source stays in its form while the other commands answer, without its errors: they are not
   // this result's, and the focus would go to them.
-  const [spendState, spendDispatch] = useFormAction<SpendResult, FormData>(async (previous, formData) => {
+  const [spendState, spendDispatch] = useFormAction<SpendResult, FormData | null>(async (previous, formData) => {
+    if (formData === null) return {};
     const intent = formData.get("intent");
     const { pricing, source } = previous;
     return {
@@ -107,6 +108,11 @@ export function ClientDetailScreen({
       intent,
     };
   }, {});
+  // What was refused is forgotten on leaving the tab: without its error, it would come back looking like what is stored.
+  const leftSpend = template.section !== "spend" && (spendState.pricing ?? spendState.source) !== undefined;
+  useEffect(() => {
+    if (leftSpend) startTransition(() => spendDispatch(null));
+  }, [leftSpend, spendDispatch]);
   // The alerts action is not given the previous result: it can hold the new key, which must not travel back.
   // null is no request: it empties the result, the key with it.
   const [alertState, alertDispatch] = useFormAction<AlertKeyState, FormData | null>(
