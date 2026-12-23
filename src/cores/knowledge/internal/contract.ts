@@ -9,7 +9,7 @@ export type DocumentType = "text" | "txt" | "md" | "pdf" | "docx";
  * no longer answers (a reindex running or failed) with a new version processing shows as `processing`.
  */
 export type DocumentStatus = "queued" | "processing" | "ready" | "failed" | "replacing";
-export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
+export type DocumentWarning = "tables_lost" | "images_lost" | "content_lost" | "hidden_text" | "truncated";
 
 /** Why addText/addFile refused a document; nothing is stored. */
 export type AddDocumentErrorCode =

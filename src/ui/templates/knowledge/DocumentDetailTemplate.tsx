@@ -14,8 +14,8 @@ import type { DocumentStatus, DocumentTexts, DocumentType } from "./DocumentStat
 import styles from "./knowledge.module.css";
 import { ActionForm } from "../ActionForm";
 
-/** What the extraction could not keep (kno_documents warnings). */
-export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
+/** What to know of the extracted text: what could not be kept, or was hidden in the file (kno_documents warnings). */
+export type DocumentWarning = "tables_lost" | "images_lost" | "content_lost" | "hidden_text" | "truncated";
 
 export type DocumentDetailTexts = {
   document: DocumentTexts;

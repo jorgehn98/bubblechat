@@ -1158,6 +1158,8 @@ export const en = {
         warnings: {
           tables_lost: "It had tables: their content was extracted as loose text and may have lost the order of rows and columns.",
           images_lost: "It had images: they were dropped, and any text inside them is missing.",
+          content_lost: "It had equations, certain Word fields or text with a forced direction that cannot be read: their content is missing. If you need it, write it as plain text in the document and upload it again.",
+          hidden_text: "It has text marked as hidden in Word: it was extracted like the rest and the assistant can use it to answer. If nobody should know it, delete it from the document and upload it again.",
           truncated: "The text was longer than the limit and was cut: what remains at the end is not used.",
         },
         queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",

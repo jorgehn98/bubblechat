@@ -407,6 +407,13 @@
       "when": 1797977970084,
       "tag": "0057_catalogue_price_version",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797985880773,
+      "tag": "0058_knowledge_document_warnings",
+      "breakpoints": true
     }
   ]
 }

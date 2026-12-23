@@ -1159,6 +1159,8 @@ export const es: Messages = {
         warnings: {
           tables_lost: "Tenía tablas: su contenido se ha extraído como texto suelto y puede haber perdido el orden de filas y columnas.",
           images_lost: "Tenía imágenes: se han descartado, y el texto que hubiera dentro de ellas no está.",
+          content_lost: "Tenía ecuaciones, ciertos campos de Word o texto con la dirección forzada que no se pueden leer: su contenido no está. Si hace falta, escríbelo como texto normal en el documento y vuelve a subirlo.",
+          hidden_text: "Tiene texto marcado como oculto en Word: se ha extraído como el resto y el asistente puede usarlo al responder. Si no debe conocerse, bórralo del documento y vuelve a subirlo.",
           truncated: "El texto era más largo que el límite y se ha recortado: lo que queda al final no se usa.",
         },
         queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
