@@ -113,7 +113,7 @@ A client user never receives the data of other clients or the admin-only fields:
 
 1. **Clients → New client**: a name, unique whatever the capitals. The client page renames or archives it.
 2. On the client's page, **Users → New user** (email and name). The panel generates a temporary password and shows it once: copy it now. The user changes it when they first sign in. **Assign temporary password** replaces a lost one; **Deactivate** ends their sessions. There is no recovery by email.
-3. **Archive client** blocks all its users and ends their sessions; nothing is deleted and **Restore** reverses it.
+3. **Archive client** blocks all its users and ends their sessions, its bots stop answering on their websites, and its API and alerts keys are refused; nothing is deleted and **Restore** reverses it.
 
 ### Bots
 
