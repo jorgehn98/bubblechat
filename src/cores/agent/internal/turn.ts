@@ -161,6 +161,12 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
   };
   let handedOver = false;
   try {
+    // From the start: a send holds the lock while it waits for its state and its place, which have no time limit either.
+    renewing = setInterval(() => {
+      lock?.renew();
+      reservation?.renew();
+    }, timing.lockRenewMs);
+    renewing.unref();
     if (send !== null) {
       const held = lockTurn(conversationId);
       if (held === null) return { kind: "in_progress" };
@@ -178,11 +184,6 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId, lock });
     if (!admission.ok) return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
     lock = admission;
-    renewing = setInterval(() => {
-      lock?.renew();
-      reservation?.renew();
-    }, timing.lockRenewMs);
-    renewing.unref();
 
     const config = await agentConfig(botId);
     if (config === null) return fail(conversationId, "bot_missing");
@@ -362,7 +363,7 @@ async function noteRepairs(turn: { conversationId: string; clientId: string; bot
  *
  * With `epilogue` (the widget asked for it), a whole answer is followed by U+001E and the JSON it gives, when it gives
  * one, and the model's own U+001E never reach the body, so the only one there is the epilogue's (AGT-D20). The stored
- * text is not filtered. Without it, the body is the model's text and nothing else.
+ * text is not filtered, but a send whose answer is left with none stores nothing (AGT-D22). Without it, the body is the model's text and nothing else.
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
@@ -383,7 +384,8 @@ async function openAnswer(
   const messageRef = randomBytes(24).toString("base64url");
   // A URL the model miscopied goes out, and is stored, as a tool gave it (AGT-D19).
   const reader = turn.urls.stream(chat.textStream).getReader();
-  const sent = (text: string) => bodyText(text, epilogue !== undefined);
+  // A send is repeated from what is stored, which has no NUL: without them here too, both agree on whether it has any text.
+  const sent = (text: string) => bodyText(turn.sendId === undefined ? text : text.replaceAll("\u0000", ""), epilogue !== undefined);
 
   let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>
@@ -391,7 +393,7 @@ async function openAnswer(
       try {
         const result = await chat.done;
         // Judged on what the body carries: with the epilogue asked for, an answer of nothing but U+001E reaches the
-        // visitor as no text at all, so it is `empty` (AGT-D20). What is stored is still the model's text.
+        // visitor as no text at all, so it is `empty` (AGT-D20). What is stored, if anything, is still the model's text.
         const seen = { ...result, text: sent(result.text) };
         const answer = answerOutcome(seen);
         if (answer === "cut" || answer === "empty") await noteIncomplete(seen, turn);

@@ -252,7 +252,7 @@ type TurnRequest = {
 - An attempt is used up when it is accepted, also if it then fails or says nothing; a copy never spends a turn of the session. One refused by a limit (`429`) or the bot's status (`not_active`) is not: the same `attempt` works later.
 - An incomplete answer stays until another attempt has text, and is then replaced, even by another incomplete one: it gets a new `ref` and loses its rating, and the old `ref` is unknown to `/feedback`. A whole answer is never replaced.
 - With `epilogue: true`, U+001E is removed from a repeated answer, and from `answer.text`, as from the original.
-- Without `sendId` nothing of this applies: every request is a new message, and one sent while a turn runs gets `429`. A server that predates the fields ignores them.
+- Without `sendId` nothing of this applies: every request is a new message, and one sent while a turn runs, or in the milliseconds a send is being looked up, gets `429`. A server that predates the fields ignores them.
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
 

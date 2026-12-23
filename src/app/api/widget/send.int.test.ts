@@ -238,15 +238,15 @@ describe("a send while a turn runs", () => {
     expect(running.status).toBe(200);
     // The cap has no room for another turn while this one runs.
     expect(await refusal(await send(await visit(c), newSend(), 1))).toMatchObject([409, { error: { code: "not_active" }, status: { state: "limit_reached" } }]);
+    const again = await send(c, sendId, 1);
+    expect(again.headers.get("retry-after")).toBe("2");
+    expect(await refusal(again)).toEqual([409, { error: { code: "in_progress" } }]);
     // As before the fields existed, a request without them waits for what lasts longest and leaves its event.
     await setBotSpendCap(admin, { clientId: c.clientId, botId: c.botId, monthlyUsd: null });
     const old = await post(c, { text: "Another" });
     expect(old.status).toBe(429);
     expect(Number(old.headers.get("retry-after"))).toBeGreaterThan(500);
     expect(await rows(sql`select data from plt_events where code = 'conversations.rate_limited' and client_id = ${c.clientId}`)).toEqual([{ data: { limit: "session" } }]);
-    const again = await send(c, sendId, 1);
-    expect(again.headers.get("retry-after")).toBe("2");
-    expect(await refusal(again)).toEqual([409, { error: { code: "in_progress" } }]);
     slow.release();
     await readBody(running);
   });
@@ -436,8 +436,10 @@ describe("a send without a whole answer", () => {
     await setBotFeedbackEnabled(admin, c.botId, true);
     const { sendId, ref } = await cutSend(c);
     await feedbackPost(widgetRequest("POST", "feedback", { origin: ORIGIN, ip: freshIp(), token: c.token, body: { ref, value: "positive" } }));
-    // With the epilogue asked for, U+001E never reaches the body: whole or cut, this is an answer with no text.
-    for (const [attempt, answer] of [[2, answerWith(["\u001E"])], [3, cut("\u001E")]] as const) {
+    // With the epilogue asked for, U+001E never reaches the body, and NUL is never stored: whole or cut, these have no text.
+    const blanks = ["\u001E", "\u0000\u001E", "\u0000"].flatMap((text) => [answerWith([text]), cut(text)]);
+    for (const [index, answer] of blanks.entries()) {
+      const attempt = index + 2;
       fake.answer = answer;
       expect((await quietly(() => send(c, sendId, attempt, "Question", { epilogue: true }))).status).toBe(500);
       const again = await send(c, sendId, attempt, "Question", { epilogue: true });
