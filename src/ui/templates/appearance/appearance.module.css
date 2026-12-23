@@ -274,6 +274,17 @@
   /* As wide as its text, and the button takes the rest. */
   .footer > .confirmation {
     flex: 1 1 auto;
+    overflow-wrap: anywhere;
+  }
+
+  /* Beside the button there is room for two short lines and no icon. */
+  .footer .confirmation > * {
+    padding: var(--bc-space-1) var(--bc-space-2);
+    line-height: var(--bc-leading-snug);
+  }
+
+  .footer .confirmation svg {
+    display: none;
   }
 
   .pair,
