@@ -212,6 +212,31 @@ describe("knowledge.requeue-stuck", () => {
     expect(await rows(sql`select 1 from kno_uploads where document_id = ${spent}`)).toEqual([]);
   });
 
+  it("fails a file and drops its bytes together: if the bytes cannot go, the file stays queued for the next sweep", async () => {
+    const botId = await seedBot();
+    const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("./fixtures/normal.pdf", import.meta.url))));
+    const { id } = await addFile(admin, { botId, file: { name: "cut.pdf", bytes: pdf } });
+    await age(id, 31, INGEST_ATTEMPTS);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await db.execute(sql.raw(`create function kno_test_cut() returns trigger language plpgsql as $$ begin raise exception 'cut'; end $$`));
+    await db.execute(sql.raw("create trigger kno_test_cut before delete on kno_uploads for each row execute function kno_test_cut()"));
+    try {
+      await expect(requeueStuck()).rejects.toMatchObject({ cause: { code: "P0001" } });
+    } finally {
+      await db.execute(sql.raw("drop trigger kno_test_cut on kno_uploads"));
+      await db.execute(sql.raw("drop function kno_test_cut()"));
+    }
+    expect(await stateOf(id)).toMatchObject({ status: "queued", error_code: null });
+    expect(await failedEvents(id)).toEqual([]);
+
+    await age(id, 31, INGEST_ATTEMPTS);
+    expect(await requeueStuck()).toEqual({ requeued: 0, failed: 1 });
+    warn.mockRestore();
+    expect(await stateOf(id)).toMatchObject({ status: "failed", error_code: "extraction_failed" });
+    expect(await rows(sql`select 1 from kno_uploads where document_id = ${id}`)).toEqual([]);
+    expect(await failedEvents(id)).toEqual([{ data: { botId, errorCode: "extraction_failed" } }]);
+  });
+
   it("does not queue a second extraction for a file that is only waiting its turn, however many sweeps pass", async () => {
     const botId = await seedBot();
     const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("./fixtures/normal.pdf", import.meta.url))));

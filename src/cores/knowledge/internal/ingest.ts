@@ -57,28 +57,34 @@ export async function queueIngest(documentId: string): Promise<void> {
   if (!(await sendIngest(documentId))) await markFailed(getDb(), documentId, "ingest_not_queued");
 }
 
-/** Fails a document that is queued or processing; the sweep's `stuck` is the one that may find it still queued. */
+/**
+ * Fails a document that is queued or processing; the sweep's `stuck` is the one that may find it still queued. One
+ * transaction with the loss of its file and the event: cut half-way, the document stays as it was, for the sweep.
+ */
 export async function markFailed(db: Executor, documentId: string, code: IngestErrorCode | ExtractionErrorCode): Promise<boolean> {
-  const failed = await db
-    .update(knoDocuments)
-    .set({ status: "failed", errorCode: code, updatedAt: sql`now()` })
-    .where(and(eq(knoDocuments.id, documentId), inArray(knoDocuments.status, ["queued", "processing"])))
-    .returning({ botId: knoDocuments.botId, clientId: knoDocuments.clientId });
-  const [row] = failed;
-  if (row) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(knoDocuments)
+      .set({ status: "failed", errorCode: code, updatedAt: sql`now()` })
+      .where(and(eq(knoDocuments.id, documentId), inArray(knoDocuments.status, ["queued", "processing"])))
+      .returning({ botId: knoDocuments.botId, clientId: knoDocuments.clientId });
+    if (!row) return false;
     // A file still waiting to be read is of no use to a failed document.
-    await db.delete(knoUploads).where(eq(knoUploads.documentId, documentId));
+    await tx.delete(knoUploads).where(eq(knoUploads.documentId, documentId));
     // Ids and a code only (KNO-D4).
-    await record({
-      level: "error",
-      code: "knowledge.ingest_failed",
-      clientId: row.clientId,
-      subjectType: "knowledge_document",
-      subjectId: documentId,
-      data: { botId: row.botId, errorCode: code },
-    });
-  }
-  return row !== undefined;
+    await record(
+      {
+        level: "error",
+        code: "knowledge.ingest_failed",
+        clientId: row.clientId,
+        subjectType: "knowledge_document",
+        subjectId: documentId,
+        data: { botId: row.botId, errorCode: code },
+      },
+      tx,
+    );
+    return true;
+  });
 }
 
 interface Pending {
