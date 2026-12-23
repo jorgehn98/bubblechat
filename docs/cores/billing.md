@@ -125,7 +125,7 @@ Se leen el mes UTC en curso y los 12 anteriores; fuera de eso es `month: out_of_
 
 Del mes abierto se lee una vez desde el menor entre el día 1 y hoy − 14. La ventana son los 14 días completos anteriores a hoy (`forecastWindow`, cruzando de mes), **los días sin gasto incluidos**, y cada componente toma la suya (issue #18):
 
-- **IA:** los días de la ventana desde que se creó el cliente (día UTC de `createdAt`, de `clients.getClient` o `getClients`). Un cliente creado hoy no tiene historial de IA.
+- **IA:** los días de la ventana desde que se creó el cliente (día UTC de `createdAt`, de `clients.getClient` o `getClients`). Un cliente creado hoy no tiene historial de IA. Un cliente **archivado** ya no gasta IA (sus bots no responden y su clave se apaga), así que esos días cuentan 0: la previsión se queda en la IA que lleva hasta hoy. No se vacía el historial, porque sin Railway daría `no_history` y un guion. Su infraestructura se sigue previendo, porque puede seguir costando. Al restaurarlo vuelve el cálculo normal.
 - **Infraestructura de Railway:** esos mismos días más los anteriores a la creación que Railway cubre (`coveredFrom` no nulo y día ≥ `coveredFrom`): el uso del proyecto vinculado se conoce desde antes de que existiera el cliente. Un día anterior a la creación y a `coveredFrom` simplemente no entra; no cuenta como no cubierto. Un día posterior a la creación y anterior a `coveredFrom` sí deja la previsión nula con `infra_uncovered`, como antes, y un día sin precio dentro de la ventana de la infraestructura la deja nula con `infra_unpriced`.
 - **Manual o sin fuente:** sin historial de infraestructura; el manual cuenta entero una vez.
 
