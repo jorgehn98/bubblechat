@@ -623,6 +623,8 @@ describe("streamChat", () => {
 const toolPrompt = (tools: ToolSpec[], maxSteps?: number) => chatInput({ tools, ...(maxSteps === undefined ? {} : { maxSteps }) });
 const requestBody = (index: number) => JSON.stringify(chatRequests.at(index)?.body);
 
+const asksForLookup = (id: string, text?: string) => answerWithTools({ id, ...(text === undefined ? {} : { text }), calls: [{ id: "call_none", name: "lookup", args: { q: "x" } }] });
+
 describe("streamChat with tools", () => {
   const lookupInput = z.object({ q: z.string() });
   const lookupSpec = (execute: ToolSpec<typeof lookupInput>["execute"]): ToolSpec<typeof lookupInput> => ({
@@ -798,6 +800,31 @@ describe("streamChat with tools", () => {
     const call = await startChat(input, { db, transport });
     expect(await call.done).toMatchObject({ outcome: "completed", text: "Sin más datos." });
     expect(chatRequests.slice(capped).map(({ body }) => body.tool_choice)).toEqual(["auto", "auto", "auto", "none"]);
+  });
+
+  describe("when the model asks for a tool in a step that must answer in text", () => {
+    it.each(["step limit", "spend cap"])("keeps the answer written in that step and records the refused call: %s", async (limit) => {
+      const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))], limit === "step limit" ? 2 : undefined);
+      if (limit === "spend cap") await db.insert(mdlBotCaps).values({ botId: input.botId, clientId: input.clientId, monthlyUsd: "0.0005", updatedBy: "admin_test" });
+      answerInOrder([asksForLookup(`gen-none-1-${limit}`), asksForLookup(`gen-none-2-${limit}`, "Cuesta 10 €.")]);
+      const { value: result } = await capturingLogs(async () => {
+        const call = await startChat(input, { db, transport });
+        expect(await readAll(call.textStream)).toEqual(["Cuesta 10 €."]);
+        return call.done;
+      });
+      expect(chatRequests.at(-1)?.body.tool_choice).toBe("none");
+      expect(result).toMatchObject({ outcome: "completed", text: "Cuesta 10 €.", finishReason: "tool-calls" });
+      expect(await callRows(result.turnId)).toMatchObject([{ outcome: "completed" }, { outcome: "completed", errorCode: null, costState: "known" }]);
+      expect((await events(input.clientId)).map(({ code, data }) => [code, data])).toEqual([["models.tool_call_rejected", { botId: input.botId, step: 1 }]]);
+    });
+
+    it("still fails when that step wrote nothing, whatever an earlier one said", async () => {
+      const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))], 2);
+      answerInOrder([asksForLookup("gen-none-3", "Voy a mirar."), asksForLookup("gen-none-4", "\n")]);
+      const { value: result } = await capturingLogs(async () => (await startChat(input, { db, transport })).done);
+      expect(result).toMatchObject({ outcome: "failed" });
+      expect((await events(input.clientId)).map(({ code }) => code)).toEqual(["models.call_failed"]);
+    });
   });
 
   it("starts the text of a step after a tool step on its own paragraph even when no tool added text", async () => {

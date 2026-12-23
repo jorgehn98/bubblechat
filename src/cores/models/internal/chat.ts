@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { stepCountIs, streamText, wrapLanguageModel, type FinishReason } from "ai";
+import { stepCountIs, streamText, ToolChoiceViolationError, wrapLanguageModel, type FinishReason } from "ai";
 
 import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
@@ -65,7 +65,7 @@ interface LiveStep {
   error?: unknown;
 }
 
-/** A tool call the SDK refused before it reached the spec: unknown tool or input that fails its schema. */
+/** A tool call the SDK refused before it reached the spec: unknown tool, input that fails its schema, or a step told to use none. */
 interface RejectedCall {
   step: number;
   toolName?: string;
@@ -254,6 +254,9 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     // Tool calls of the running step in call order, and whether model text must start after a blank line.
     let stepCalls: string[] = [];
     let separateNextText = false;
+    // Of the running step: whether the model wrote something, and whether it also asked for a tool it was told not to.
+    let stepHasText = false;
+    let refusedCall = false;
     // The text tools asked to append goes after everything the model said in that step, in call order.
     const appendStepText = () => {
       const calls = stepCalls;
@@ -272,11 +275,16 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
           if (part.text === "") continue;
           const stepNumber = steps.length;
           if (!stepFirstTokens.has(stepNumber)) stepFirstTokens.set(stepNumber, now());
+          stepHasText ||= part.text.trim() !== "";
           emit(separateNextText ? `\n\n${part.text}` : part.text);
           separateNextText = false;
         } else if (part.type === "tool-call") stepCalls.push(part.toolCallId);
         else if (part.type === "tool-error" && !toolRuntime?.wasRun(part.toolCallId)) {
           rejected.push({ step: steps.length, ...(TOOL_NAME.test(part.toolName) ? { toolName: part.toolName } : {}) });
+        } else if (part.type === "error" && stepHasText && ToolChoiceViolationError.isInstance(part.error)) {
+          // The step was told to answer in text, did, and asked for a tool as well: the SDK ran nothing and the answer stands (MDL-D9).
+          refusedCall = true;
+          rejected.push({ step: steps.length });
         } else if (part.type === "error") {
           live.error ??= part.error;
           firstError ??= part.error;
@@ -288,6 +296,10 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
           // The provider's SDK gives `other` both to OpenRouter's `error` and to a stream that ended
           // without a reason: neither finished. A reason of a model's own (`eos`…) stays `other`.
           finishReason = part.finishReason === "other" && (part.rawFinishReason ?? "error") === "error" ? "error" : part.finishReason;
+          // The SDK says `error` for a refused call. Only a step that ended by itself is whole: `length`, say, stays a cut.
+          if (refusedCall && (part.rawFinishReason === "tool_calls" || part.rawFinishReason === "stop")) finishReason = "tool-calls";
+          refusedCall = false;
+          stepHasText = false;
           model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
           const stepNumber = steps.length;
