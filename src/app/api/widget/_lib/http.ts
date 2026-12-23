@@ -2,7 +2,7 @@ import type { PublicStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 
 // Mirrors ApiErrorCode of widget/src/api/types.ts (tests/unit/public-config-contract.test.ts compares them).
-export type ErrorCode = "origin_denied" | "forbidden" | "not_found" | "unauthorized" | "not_active" | "rate_limited" | "invalid" | "internal";
+export type ErrorCode = "origin_denied" | "forbidden" | "not_found" | "unauthorized" | "not_active" | "in_progress" | "retry_required" | "superseded" | "rate_limited" | "invalid" | "internal";
 
 const STATUS: Record<ErrorCode, number> = {
   invalid: 400,
@@ -11,6 +11,9 @@ const STATUS: Record<ErrorCode, number> = {
   forbidden: 403,
   not_found: 404,
   not_active: 409,
+  in_progress: 409,
+  retry_required: 409,
+  superseded: 409,
   rate_limited: 429,
   internal: 500,
 };
@@ -40,9 +43,9 @@ export function json(body: unknown, { status = 200, cors = null, headers = {} }:
 
 export function apiError(
   code: ErrorCode,
-  { cors = null, retryAfterSeconds, status }: { cors?: Cors; retryAfterSeconds?: number; status?: PublicStatus } = {},
+  { cors = null, retryAfterSeconds, ...details }: { cors?: Cors; retryAfterSeconds?: number; status?: PublicStatus; attempt?: number; answer?: { text: string; ref?: string } } = {},
 ): Response {
-  return json(status ? { error: { code }, status } : { error: { code } }, {
+  return json({ error: { code }, ...details }, {
     status: STATUS[code],
     cors,
     headers: retryAfterSeconds === undefined ? {} : { "Retry-After": String(retryAfterSeconds) },
@@ -58,7 +61,7 @@ export function notFound(): Response {
 export const originOf = (request: Request): string | null => request.headers.get("origin") || null;
 
 /** Response of a turn that streams: plain text, never buffered or transformed by a proxy. */
-export function textStream(body: ReadableStream<Uint8Array>, cors: Cors, messageRef: string): Response {
+export function textStream(body: ReadableStream<Uint8Array>, cors: Cors, messageRef: string | null): Response {
   return new Response(body, {
     status: 200,
     headers: {
@@ -66,7 +69,7 @@ export function textStream(body: ReadableStream<Uint8Array>, cors: Cors, message
       "Cache-Control": "no-store, no-transform",
       "X-Accel-Buffering": "no",
       Vary: "Origin",
-      [MESSAGE_REF_HEADER]: messageRef,
+      ...(messageRef === null ? {} : { [MESSAGE_REF_HEADER]: messageRef }),
       ...corsHeaders(cors),
     },
   });

@@ -8,7 +8,7 @@ Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bot
 
 ## AGT-D2. Orden del turno: no hay llamada al modelo si no pasa todo lo anterior
 
-`runTurn({ token, origin, ip, text, language, signal })` devuelve `invalid`, `unauthorized`, `not_active` (con el estado), `rate_limited` (con `retryAfterSeconds`), `failed` o `stream`:
+`runTurn({ token, origin, ip, text, language, signal })` devuelve `invalid`, `unauthorized`, `not_active` (con el estado), `rate_limited` (con `retryAfterSeconds`), `failed` o `stream`. Una petición con `sendId` y `attempt` pasa además por el estado de su envío, entre los pasos 2 y 3 y otra vez con el candado tomado, y puede recibir `in_progress`, `retry_required` o `superseded` (AGT-D22):
 
 1. `text` es un string que tras `trim()` tiene entre 1 y 2000 unidades UTF-16 (`MAX_VISITOR_TEXT_LENGTH`) y `language` es un string de hasta 35 caracteres. Si no, `invalid`, sin tocar la base de datos.
 2. `bindSession`; `null` es `unauthorized`.
@@ -246,6 +246,33 @@ Tests: `src/app/api/widget/turn.int.test.ts` (epílogo solo con petición, `comp
 ## AGT-D21. Referencia opaca del mensaje para la valoración
 
 `openAnswer` genera una vez por turno una referencia aleatoria de 24 bytes en base64url (32 caracteres) y la devuelve en `TurnResult` (`kind: "stream"`, campo `messageRef`). `appendAssistantMessage` la guarda en `cnv_messages.ref` de la fila que crea al terminar, en la misma escritura que ya existía; el mensaje no se preinserta ni se reserva su id. La ruta del widget la pone en la cabecera `X-BubbleChat-Message-Ref` de la respuesta en streaming, que sigue siendo `text/plain`. Si el turno falla antes del stream o la respuesta no se guarda, la referencia no llega a una fila y el endpoint de valoración responde `404`. No se añade ninguna lectura por turno y el prompt de chat no cambia (`conversationMessages` no lee `ref` ni `feedback`). Tests: `src/app/api/widget/turn.int.test.ts`, `feedback.int.test.ts` y `src/cores/conversations/feedback.int.test.ts`.
+
+## AGT-D22. Repetir un envío devuelve su estado, y un intento genera una sola vez
+
+El navegador, una espera u otra pestaña pueden repetir un `POST /turn`. Con `sendId` y `attempt` (CNV-D21; juntos o ninguno, si no `invalid`), la repetición recibe lo que pasó de verdad y solo un intento nuevo, que el widget estrena cuando el visitante pulsa «Reintentar», vuelve a llamar al modelo y a las herramientas. Sin ellos el turno es el de siempre, con su 429 si hay otro en marcha.
+
+Lo primero que se cumpla, en esta conversación:
+
+| Estado del envío | Resultado |
+|---|---|
+| Hay un turno en marcha, sea o no de este envío | `in_progress` (409, `Retry-After: 2`) |
+| La pregunta guardada tiene otro texto tras `trim()` | `invalid` |
+| Tiene respuesta completa | `stream` con el texto guardado y su `ref` |
+| No existe | Guarda la pregunta con ese intento y genera |
+| Hay una pregunta posterior | `superseded` |
+| El intento no es mayor que el último aceptado | `retry_required`, con ese intento y la respuesta parcial si la hay |
+| El intento es mayor | Lo acepta y genera sin repetir la pregunta |
+
+- **Antes que el gasto y los límites.** El estado se mira justo después de `bindSession`: ni un bot en pausa, ni su tope, ni el límite de turnos de la sesión dicen nada de una respuesta que ya existe o que viene en camino. Mirarlo después haría que el duplicado de un turno que llena el tope recibiera `limit_reached`.
+- **Dos veces.** Se vuelve a mirar con el candado tomado, porque otra pestaña puede haber terminado el envío entre la primera lectura y el candado. Ese caso devuelve la respuesta guardada sin llamar al modelo y libera la reserva, pero ya ha contado como un turno en los límites del visitante: devolverlo exigiría descontar de un contador contra abuso, y no compensa para una carrera de milisegundos.
+- **Turno que empieza durante la lectura.** Su pregunta está guardada y aún sin respuesta, igual que la de uno que falló. Por eso, antes de contestar `retry_required` o `superseded`, se vuelve a preguntar si hay un turno en marcha. Lo mismo si la reserva de gasto se rechaza.
+- **Cuándo se gasta un intento.** Al aceptarlo, después de la reserva y de la admisión: un 429 o un tope no lo consumen. Si después falla, acaba sin texto o no se puede guardar la respuesta, queda consumido, porque el modelo pudo cobrarse y una herramienta pudo actuar.
+- **La parcial.** No la lee el modelo ni la cuenta la ventana del bot. Se conserva hasta que el reintento tenga texto, y entonces se sustituye aunque la nueva también quede cortada. Una completa nunca se pisa; llegar tarde a ella no registra `agent.answer_not_stored`.
+- **Lo que se repite sale como el original:** sin U+001E si se pidió el epílogo (AGT-D20), también en la parcial de `retry_required`. Una respuesta repetida nunca lleva epílogo: el contacto se anunció, o se perdió, en el turno que lo creó.
+- **Límites aceptados.** Un reintento pedido por el visitante puede repetir una acción externa que el intento cortado ya hizo; las llamadas y los costes de todos los intentos quedan en la transcripción. El candado sigue en memoria (CNV-D5): durante un despliegue con dos procesos se pueden pagar dos respuestas, y se guarda una.
+- Ningún registro ni evento lleva el texto.
+
+Tests: `src/app/api/widget/send.int.test.ts`.
 
 ## Fuera de alcance ahora
 

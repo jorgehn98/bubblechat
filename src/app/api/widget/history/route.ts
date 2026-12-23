@@ -35,13 +35,15 @@ export function GET(request: Request): Promise<Response> {
     const status = await publicStatus({ appearanceId: session.appearanceId, language });
     return json(
       {
-        messages: messages.map(({ role, text, at, complete, ref, feedback }) => ({
+        messages: messages.map(({ role, text, at, complete, ref, feedback, sendId, attempt }) => ({
           role,
           text,
           at: at.toISOString(),
           complete,
           ...(ref === null ? {} : { ref }),
           ...(feedback === null ? {} : { feedback }),
+          ...(sendId === null ? {} : { sendId }),
+          ...(attempt === null ? {} : { attempt }),
         })),
         status,
       },

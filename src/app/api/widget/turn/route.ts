@@ -8,6 +8,9 @@ import { bearerToken, readJsonObject } from "../_lib/request";
 
 export const OPTIONS = preflight;
 
+/** How long the widget waits before it asks again for a send whose turn is running. */
+const IN_PROGRESS_RETRY_SECONDS = 2;
+
 export function POST(request: Request): Promise<Response> {
   return route(async (context) => {
     const origin = requestOrigin(request);
@@ -25,7 +28,8 @@ export function POST(request: Request): Promise<Response> {
     if (body === null) return apiError("invalid", { cors: origin });
 
     const panel = await panelCaller(request, origin);
-    const result = await runTurn({ token, origin, panel, ip, text: body.text, language: body.language, epilogue: body.epilogue === true, signal: request.signal });
+    const { text, language, sendId, attempt } = body;
+    const result = await runTurn({ token, origin, panel, ip, text, language, sendId, attempt, epilogue: body.epilogue === true, signal: request.signal });
     switch (result.kind) {
       case "invalid":
         return apiError("invalid", { cors: origin });
@@ -35,6 +39,18 @@ export function POST(request: Request): Promise<Response> {
         return apiError("not_active", { cors: origin, status: result.status });
       case "rate_limited":
         return apiError("rate_limited", { cors: origin, retryAfterSeconds: result.retryAfterSeconds });
+      case "in_progress":
+        return apiError("in_progress", { cors: origin, retryAfterSeconds: IN_PROGRESS_RETRY_SECONDS });
+      case "retry_required": {
+        const { attempt: accepted, answer } = result;
+        return apiError("retry_required", {
+          cors: origin,
+          attempt: accepted,
+          ...(answer ? { answer: { text: answer.text, ...(answer.ref === null ? {} : { ref: answer.ref }) } } : {}),
+        });
+      }
+      case "superseded":
+        return apiError("superseded", { cors: origin });
       case "failed":
         return apiError("internal", { cors: origin });
       case "stream":

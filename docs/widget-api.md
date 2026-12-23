@@ -102,6 +102,8 @@ Every error is JSON:
 type ApiErrorBody = {
   error: { code: ApiErrorCode; message?: string };
   status?: PublicStatus; // only on not_active (409)
+  attempt?: number; // only on retry_required (409): the last attempt accepted
+  answer?: { text: string; ref?: string }; // only on retry_required, when an incomplete answer is stored
 };
 ```
 
@@ -113,6 +115,9 @@ type ApiErrorBody = {
 | `forbidden` | 403 | The authenticated operation is not allowed for this session or appearance (for example, asking to extend persistence for a test session or an appearance without the option). Carries the CORS headers of the authenticated route. |
 | `not_found` | 404 | Unknown route, or a resource behind a valid token. |
 | `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
+| `in_progress` | 409 | Only for a `turn` with `sendId`: another turn of the conversation is running, of this send or of another. `Retry-After: 2`. |
+| `retry_required` | 409 | Only for a `turn` with `sendId`: this attempt was accepted before and left no whole answer. `attempt` and, if there is one, `answer` sit next to `error`. |
+| `superseded` | 409 | Only for a `turn` with `sendId`: the send has no whole answer and the visitor has asked something else since. |
 | `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
 | `internal` | 500 | Unexpected server error. |
 
@@ -205,12 +210,14 @@ type HistoryResponse = {
     complete: boolean;
     ref?: string; // opaque reference of a stored assistant answer (rating it); absent for visitor messages and older answers
     feedback?: "positive" | "negative"; // the visitor's current rating; absent when there is none
+    sendId?: string; // the send a question and its answer belong to; absent for messages sent without one
+    attempt?: number; // only on the question of a send: the last attempt accepted
   }[];
   status: PublicStatus;
 };
 ```
 
-`complete` is `false` for an assistant answer that was stored cut short (the failures listed under `turn`), and `true` for every other message. The widget marks an incomplete answer on reload exactly as it does live, and it re-reads this route after a broken turn to learn whether the answer was stored. When the last message is the visitor's, the answer never came (the page was left before its first word) or is still on its way for another tab: the widget says the reply could not be produced and offers the retry described under `turn`. `ref` and `feedback` are additive: clients that do not know them ignore them.
+`complete` is `false` for an assistant answer that was stored cut short (the failures listed under `turn`), and `true` for every other message. The widget marks an incomplete answer on reload exactly as it does live, and it re-reads this route after a broken turn to learn whether the answer was stored. When the last message is the visitor's, the answer never came (the page was left before its first word) or is still on its way for another tab: the widget says the reply could not be produced and offers the retry described under `turn`. `ref`, `feedback`, `sendId` and `attempt` are additive: clients that do not know them ignore them. The list holds the newest messages, up to 100 and 100,000 characters; when the last one is an incomplete answer that fills it alone, the question of its send comes too, so the send can be retried.
 
 ### `POST /api/widget/turn`
 
@@ -221,8 +228,31 @@ type TurnRequest = {
   text: string;      // 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
   language: string;
   epilogue?: true;   // ask for the epilogue at the end of a whole answer (below); any other value is not asking
+  sendId?: string;   // 32 lowercase hexadecimal characters, new for each message of the visitor
+  attempt?: number;  // from 1; goes with sendId, both or neither
 };
 ```
+
+**Repeating a send.** A client that does not know how a request ended repeats it with the same `sendId` and `attempt`, and gets what happened to it. Repeating never stores the question twice and never generates a second answer; only a higher `attempt` does, so send one only when the visitor asks for it. An `attempt` or a `sendId` that is malformed, or that comes alone, is `400 invalid`. The first row that applies, for this conversation:
+
+| The send | Answer |
+| --- | --- |
+| Another turn of the conversation is running, of this send or not | `409 in_progress` with `Retry-After: 2` |
+| It was stored with another `text` (compared after `trim()`) | `400 invalid` |
+| It has its whole answer, whatever the `attempt` | `200` with the stored answer and its `X-BubbleChat-Message-Ref`, without an epilogue. It spends no turn, and works with the bot paused or at its cap |
+| The conversation does not have it | Stores the question with that `attempt` and answers |
+| No answer or an incomplete one, and the visitor has asked something else since | `409 superseded` |
+| No answer or an incomplete one, and the `attempt` is not higher than the last one accepted | `409 retry_required`, which spends nothing |
+| No answer or an incomplete one, and a higher `attempt` | Accepts the attempt and answers, without storing the question again |
+
+```json
+{ "error": { "code": "retry_required" }, "attempt": 1, "answer": { "text": "We open at", "ref": "…" } }
+```
+
+- An attempt is used up when it is accepted, also if it then fails or says nothing. One refused by a limit (`429`) or the bot's status (`not_active`) is not: the same `attempt` works later.
+- An incomplete answer stays until another attempt has text, and is then replaced, even by another incomplete one: it gets a new `ref` and loses its rating, and the old `ref` is unknown to `/feedback`. A whole answer is never replaced.
+- With `epilogue: true`, U+001E is removed from a repeated answer, and from `answer.text`, as from the original.
+- Without `sendId` nothing of this applies: every request is a new message, and one sent while a turn runs gets `429`. A server that predates the fields ignores them.
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
 
@@ -256,7 +286,7 @@ Rates one stored assistant message of the token's conversation, identified by th
 
 ## Server limits
 
-The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to these routes also spends one read, before its body is read), and a session accepts one turn at a time and a limited number per ten minutes. A bot has no ceiling of its own, so many visitors at once never take each other's turn. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
+The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to these routes also spends one read, before its body is read), and a session accepts one turn at a time (a second one gets `429`, or `409 in_progress` if it has a `sendId`) and a limited number per ten minutes. A bot has no ceiling of its own, so many visitors at once never take each other's turn. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
 
 ## Widget rules
 
