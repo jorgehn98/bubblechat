@@ -1,7 +1,7 @@
 import { defaultTexts, statusMessages } from "@/cores/appearances";
 import { botStatus } from "@/cores/bots";
 import { clientStatus } from "@/cores/clients";
-import { checkBudget } from "@/cores/models";
+import { checkBudget, reserveTurn, type BudgetDecision, type TurnReservation } from "@/cores/models";
 
 /**
  * What the widget sees of an appearance's availability. It mirrors `PublicStatus` of
@@ -29,17 +29,31 @@ function unknownAppearanceMessage(requested: string): string {
  * reason behind `unavailable` is never revealed: an archived client, a missing one and an unknown
  * appearance all get the same answer.
  */
-export async function publicStatus(input: { appearanceId: string; language: string }): Promise<PublicStatus> {
+export const publicStatus = async (input: { appearanceId: string; language: string }): Promise<PublicStatus> => (await statusWith(input, checkBudget)).status;
+
+/** The status a turn starts with, and, only when it is active, the turn's place in the bot's spend cap: release it once the model call is recorded, or if there is none. */
+export type TurnStatus = { status: PublicStatus; reservation?: TurnReservation };
+
+/** `publicStatus` for a visitor's turn: the budget is read fresh and counts the bot's turns that are still running (`models.reserveTurn`). */
+export async function admitPublicTurn(input: { appearanceId: string; language: string }): Promise<TurnStatus> {
+  const { status, budget } = await statusWith(input, reserveTurn);
+  return budget?.allowed ? { status, reservation: budget } : { status };
+}
+
+async function statusWith<B extends BudgetDecision>(
+  input: { appearanceId: string; language: string },
+  budgetOf: (bot: { clientId: string; botId: string }) => Promise<B>,
+): Promise<{ status: PublicStatus; budget?: B }> {
   const found = await statusMessages(input.appearanceId, input.language);
-  if (found === null) return { state: "unavailable", message: unknownAppearanceMessage(input.language) };
+  if (found === null) return { status: { state: "unavailable", message: unknownAppearanceMessage(input.language) } };
   const { botId, clientId, messages } = found;
-  if ((await clientStatus(clientId)) !== "active") return { state: "unavailable", message: messages.unavailable };
+  if ((await clientStatus(clientId)) !== "active") return { status: { state: "unavailable", message: messages.unavailable } };
   const bot = await botStatus(botId);
-  if (bot === null) return { state: "unavailable", message: messages.unavailable };
-  if (bot.status === "paused") return { state: "paused", message: messages.paused };
-  const budget = await checkBudget({ clientId, botId });
+  if (bot === null) return { status: { state: "unavailable", message: messages.unavailable } };
+  if (bot.status === "paused") return { status: { state: "paused", message: messages.paused } };
+  const budget = await budgetOf({ clientId, botId });
   // A client account that is not ready is not the visitor's business and not a limit: the bot just is
   // not there (PUB-D2).
-  if (!budget.allowed) return budget.reason === "account" ? { state: "unavailable", message: messages.unavailable } : { state: "limit_reached", message: messages.limit_reached };
-  return { state: "active" };
+  if (!budget.allowed) return { status: budget.reason === "account" ? { state: "unavailable", message: messages.unavailable } : { state: "limit_reached", message: messages.limit_reached } };
+  return { status: { state: "active" }, budget };
 }

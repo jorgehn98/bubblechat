@@ -34,7 +34,7 @@ export interface DeliveredLead {
   deliveredAt: Date;
 }
 
-/** A lead whose delivery was running when it was erased: it may have reached the receiver. */
+/** A lead whose delivery was attempted and never confirmed: it may have reached the receiver. */
 export interface PossiblyDeliveredLead {
   leadId: string;
   lastAttemptAt: Date;

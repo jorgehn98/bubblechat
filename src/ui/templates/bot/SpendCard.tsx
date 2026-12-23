@@ -1,4 +1,3 @@
-import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Card } from "../../data/Card";
@@ -7,6 +6,7 @@ import { StatusSlot } from "../../feedback/StatusSlot";
 import { StatusPill } from "../../feedback/StatusPill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
+import { RemoveCapButton } from "./RemoveCapButton";
 import styles from "./spend.module.css";
 
 /** none: no cap. near: 80 % of it or more. reached: the bot is blocked now (monthly cap or hourly ceiling). */
@@ -68,11 +68,7 @@ export function SpendCard({ state, value, figures, percent, pendingNote, save, r
           // and that must never be the removal. The row is reversed to keep Remove on the left.
           <div className={styles.actions}>
             <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
-            {capped && (
-              <Button type="submit" formAction={remove}>
-                {texts.remove}
-              </Button>
-            )}
+            {capped && <RemoveCapButton remove={remove}>{texts.remove}</RemoveCapButton>}
           </div>
         }
       >

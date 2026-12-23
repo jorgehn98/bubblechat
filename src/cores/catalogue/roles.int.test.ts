@@ -9,7 +9,7 @@ import { toCsv } from "@/platform/csv";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
-import { agentStatus, applyImport, assignRoles, getByRefs, getCatalogue, previewImport, search, updateColumns } from ".";
+import { agentStatus, applyImport, assignRoles, getByRefs, getCatalogue, previewImport, search, updateColumns, upsertRow } from ".";
 import { lockBot, lockWait } from "./internal/store";
 
 // Roles of the columns (CAT-D19): what the first import proposes, the price and category read from them, and the
@@ -336,7 +336,7 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     expect(await derivedIsCurrent()).toBe(true);
   });
 
-  it("makes the words of a catalogue again after a release that does not know them wrote it, and only them", async () => {
+  it("makes the words of a catalogue again after a release that does not know them wrote it", async () => {
     const botId = await shop();
     const db = getDb();
     // «Lampra» is close to «lámpara», a word of the catalogue, and no row contains it.
@@ -347,10 +347,40 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     await db.execute(sql`update cat_catalogues set version = version + 1, derived_version = version + 1 where bot_id = ${botId}`);
     // «Plafonn» is close to «plafon», which only the new row holds: not a word of the catalogue yet.
     expect(await search(botId, "plafonn")).toMatchObject({ total: 0, missingWords: ["plafonn"] });
-    expect((await assignRoles()).words).toBeGreaterThanOrEqual(1);
+    expect((await assignRoles()).derived).toBeGreaterThanOrEqual(1);
     expect(refs(await search(botId, "plafonn"))).toEqual(["P-1"]);
     const [versions] = await db.execute<{ ok: boolean }>(sql`select words_version = version and derived_version = version as ok from cat_catalogues where bot_id = ${botId}`);
     expect(versions?.ok).toBe(true);
+  });
+
+  it("reads every stored price again when an older release read it, an edit or its own mark of being current notwithstanding", async () => {
+    const botId = await shop([
+      ["D-1", "Taza", "Menaje", "34.000000", "", ""],
+      ["D-2", "Plato", "Menaje", "12.9900", "", ""],
+      ["D-3", "Olla", "Menaje", "1299.0000", "", ""],
+    ]);
+    const db = getDb();
+    const cheap = async () => refs(await search(botId, "", { maxPrice: 50, sort: "price_asc" }));
+    /** 1.1.0 stored these prices, and takes its rows for derived and their words for made. */
+    const writtenBefore = async () => {
+      await db.execute(sql`update cat_rows set price = case ref when 'D-1' then 34000 when 'D-2' then 12990 when 'D-3' then 1299 else 2500 end where bot_id = ${botId}`);
+      await db.execute(sql`update cat_catalogues set version = version + 1, derived_version = version + 1, words_version = version + 1 where bot_id = ${botId}`);
+    };
+    await writtenBefore();
+    expect(await cheap()).toEqual([]);
+    // An edit before the job runs corrects its own row only: the others still wait for the job.
+    await upsertRow(admin, { botId, values: { Referencia: "D-4", Nombre: "Vaso", PVP: "2.500000" } });
+    expect(await cheap()).toEqual(["D-4"]);
+    const version = (await getCatalogue(admin, botId))!.version;
+    expect((await assignRoles()).derived).toBeGreaterThanOrEqual(1);
+    expect(await cheap()).toEqual(["D-4", "D-2", "D-1"]);
+    expect((await getCatalogue(admin, botId))!.version).toBe(version);
+    expect(await assignRoles()).toEqual({ assigned: 0, derived: 0, words: 0 });
+    // The same after going back to 1.1.0, which writes again, and forward.
+    await writtenBefore();
+    expect(await cheap()).toEqual([]);
+    await assignRoles();
+    expect(await cheap()).toEqual(["D-4", "D-2", "D-1"]);
   });
 
   it("does not read the words again for a change of columns that changes no row, nor take stale words for current", async () => {
@@ -363,7 +393,7 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     await db.execute(sql`update cat_catalogues set version = version + 1, derived_version = version + 1 where bot_id = ${botId}`);
     await edit(botId, (column) => (column.key === "Descripción" ? { label: "Notas" } : {}));
     expect(await wordsCurrent()).toBe(false);
-    expect((await assignRoles()).words).toBeGreaterThanOrEqual(1);
+    expect((await assignRoles()).derived).toBeGreaterThanOrEqual(1);
     expect(await wordsCurrent()).toBe(true);
   });
 

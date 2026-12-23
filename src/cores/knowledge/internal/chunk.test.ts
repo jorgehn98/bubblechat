@@ -4,6 +4,8 @@ import { CHUNK_MAX, CHUNK_OVERLAP, CHUNK_TARGET, chunkDocument, embeddingInput }
 
 const words = (count: number, prefix = "w") => Array.from({ length: count }, (_unused, index) => `${prefix}${index}`).join(" ");
 const md = { pageStarts: null, markdown: true } as const;
+const pathsAndContent = (text: string) => chunkDocument(text, md).map((c) => [c.headingPath, c.content]);
+const question = (index: number) => `## Question number ${index}, about an order?\n\nThe short answer to it is number ${index}.\n\n`;
 
 describe("chunkDocument on hostile runs of spaces", () => {
   it.each([200_000, 2_000_000])("takes linear time for a heading line followed by %i spaces, and does not read it as a heading", (spaces) => {
@@ -111,6 +113,55 @@ describe("chunkDocument", () => {
     expect(chunkDocument(text, md).every((c) => c.page === null)).toBe(true);
   });
 
+  it("keeps the text of a heading that has nothing under it", () => {
+    expect(pathsAndContent("# Hours: Monday to Saturday, 9 to 20\n# Phone: 555 0100")).toEqual([
+      [["Hours: Monday to Saturday, 9 to 20"], "# Hours: Monday to Saturday, 9 to 20"],
+      [["Phone: 555 0100"], "# Phone: 555 0100"],
+    ]);
+    expect(pathsAndContent("## Islands: 5 days\n## Mainland: 24 h\n\nIt costs 4 euros")).toEqual([
+      [["Islands: 5 days"], "## Islands: 5 days"],
+      [["Mainland: 24 h"], "It costs 4 euros"],
+    ]);
+    // An empty heading carries no title of its own, so the one above it still needs a chunk.
+    expect(pathsAndContent("# A\n## \n# B\n\nbody")).toEqual([
+      [["A"], "# A"],
+      [["B"], "body"],
+    ]);
+    expect(pathsAndContent("# A\n# \n## C\n\nbody")).toEqual([
+      [["A"], "# A"],
+      [["C"], "body"],
+    ]);
+  });
+
+  it("keeps the whole text of a heading that is cut in the heading path", () => {
+    const title = `${words(60)} the last words`;
+    const [withBody] = chunkDocument(`# ${title}\n\nbody`, md);
+    expect(withBody?.headingPath[0]?.length).toBeLessThanOrEqual(200);
+    expect(withBody?.content).toBe(`# ${title}\n\nbody`);
+    expect(chunkDocument(`# ${title}\n\n## Sub\n\nbody`, md).map((c) => c.content)).toEqual([`# ${title}`, "body"]);
+  });
+
+  it("keeps one chunk per question in a long FAQ of short answers", () => {
+    const chunks = chunkDocument(`# FAQ\n\n${Array.from({ length: 10_500 }, (_unused, index) => question(index)).join("")}`, md);
+    expect(chunks).toHaveLength(10_500);
+    expect(chunks[7]).toMatchObject({ headingPath: ["FAQ", "Question number 7, about an order?"], content: "The short answer to it is number 7." });
+  });
+
+  it("groups the small sections of a document with a huge number of them, with their headings in the content", () => {
+    const tiny = chunkDocument("# a\nb\n".repeat(166_000), md);
+    expect(tiny.length).toBeLessThan(2_000);
+    expect(tiny.every((chunk) => chunk.content.length <= CHUNK_MAX)).toBe(true);
+    expect(tiny.reduce((total, chunk) => total + chunk.content.split("# a\nb").length - 1, 0)).toBe(166_000);
+
+    const long = words(150, "long");
+    const listed = chunkDocument(`# Codes\n${Array.from({ length: 20_000 }, (_unused, index) => `## c${index}\nyes\n`).join("")}# Terms\n\n${long}\n\n${long}`, md);
+    expect(listed.length).toBeLessThan(2_000);
+    expect(listed[1]?.headingPath).toEqual(["Codes"]);
+    expect(listed[1]?.content).toMatch(/^## c\d+\nyes\n## c\d+\nyes\n/);
+    // A section that is not small is chunked as in any other document.
+    expect(listed.at(-1)).toMatchObject({ headingPath: ["Terms"] });
+    expect(listed.map((chunk) => chunk.position)).toEqual(listed.map((_chunk, index) => index));
+  });
   it("returns nothing for blank text", () => {
     expect(chunkDocument("  \n\n ", md)).toEqual([]);
   });

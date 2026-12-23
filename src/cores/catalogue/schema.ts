@@ -19,8 +19,7 @@ export const catCatalogues = pgTable(
     version: integer("version").notNull().default(0),
     /**
      * The version whose rows' price, category and searched text the application derived (CAT-D19). Every write of 1.0.6
-     * or later sets it with the version; a write of an older release raises only the version, so the startup job knows
-     * which catalogues to derive again. Existing catalogues start at 0: all of them are derived once.
+     * or later sets it with the version. The startup job of 1.0.6 to 1.1.0 reads it; since 1.1.1 it reads `price_version`.
      */
     derivedVersion: integer("derived_version").notNull().default(0),
     /**
@@ -29,6 +28,12 @@ export const catCatalogues = pgTable(
      * catalogue once (it starts at 0).
      */
     wordsVersion: integer("words_version").notNull().default(0),
+    /**
+     * The version whose rows' derived values were read by the rules for prices of 1.1.1 or later (CAT-D19). Older releases
+     * do not know it, so the startup job derives again what they wrote, and every catalogue once (it starts at 0).
+     * `derived_version` cannot tell, since those releases set it too; it is still written for a rollback to them.
+     */
+    priceVersion: integer("price_version").notNull().default(0),
     agentEnabled: boolean("agent_enabled").notNull().default(true),
     lastImportAt: timestamp("last_import_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

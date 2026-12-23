@@ -443,8 +443,9 @@ function Report({ report, action, locale, texts: all }: { report: ErasureView; a
       </Card>
       <Card title={texts.outsideTitle} aside={texts.outsideMeta}>
         <ul className={styles.facts}>
-          <li>{report.delivered === "" ? texts.noDelivered : fill(texts.delivered, { list: report.delivered })}</li>
+          {report.delivered !== "" && <li>{fill(texts.delivered, { list: report.delivered })}</li>}
           {report.possible !== "" && <li>{fill(texts.possible, { list: report.possible })}</li>}
+          {report.delivered === "" && report.possible === "" && <li>{texts.noDelivered}</li>}
           <li>{report.external === "" ? texts.noExternal : fill(texts.external, { list: report.external })}</li>
           <li>{texts.providers}</li>
           <li>{texts.backups}</li>

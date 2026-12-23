@@ -18,6 +18,13 @@ describe("walkHtml", () => {
     expect(walkHtml(html)).toEqual({ markdown: "Size | Length\nM | 27 cm\n\nNext", tables: 1, images: 0 });
   });
 
+  it("keeps the cells that follow a nested table in the same row", () => {
+    const inner = "<table><tr><td>Cut</td><td>Colour</td></tr></table>";
+    const html = `<table><tr><td><p>Service</p>${inner}<p>after</p></td><td><p>PRICE 49</p></td><td><p>HOURS 9-14</p></td></tr><tr><td>b</td><td>c</td></tr></table><p>Next</p>`;
+    const { markdown, tables } = walkHtml(html);
+    expect(markdown.split("\n").filter(Boolean)).toEqual(["Service", "Cut | Colour", "after", "PRICE 49 | HOURS 9-14", "b | c", "Next"]);
+    expect(tables).toBe(1);
+  });
   it("counts images and keeps no trace of them in the text", () => {
     expect(walkHtml('<p>See <img src="" alt="a > b"> here</p><p><img src=""></p>')).toEqual({ markdown: "See here", tables: 0, images: 2 });
   });

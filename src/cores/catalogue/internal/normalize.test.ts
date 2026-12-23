@@ -29,6 +29,8 @@ describe("foldText", () => {
   });
 });
 
+const plain = (...words: string[]) => words.map((word) => ({ joined: word, split: word }));
+
 describe("queryTerms", () => {
   it("gives a quantity both spellings, whether the query glued it or split it", () => {
     expect(queryTerms("cargador 15w 12v negro")).toEqual([
@@ -41,6 +43,13 @@ describe("queryTerms", () => {
       { joined: "15w", split: "15 w" },
       { joined: "1,5mm", split: "1,5 mm" },
     ]);
+  });
+
+  it("keeps a number and a word that is not a unit as two words", () => {
+    expect(queryTerms("42 azul")).toEqual(plain("42", "azul"));
+    expect(queryTerms("talla 42 rojo")).toEqual(plain("talla", "42", "rojo"));
+    expect(queryTerms("12 vdc")).toEqual([{ joined: "12vdc", split: "12 vdc" }]);
+    expect(queryTerms("2 led 20 kg")).toEqual([...plain("2", "led"), { joined: "20kg", split: "20 kg" }]);
   });
 
   it("leaves references, bare numbers and long words alone", () => {

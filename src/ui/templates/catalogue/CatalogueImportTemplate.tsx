@@ -22,6 +22,7 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
+import { encodeKey } from "./column-field";
 import { optionsKey } from "./import-options-key";
 import { ImportApply, ImportApplyForm, ImportDraft } from "./ImportDraft";
 import { ImportOptions } from "./ImportOptions";
@@ -448,7 +449,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
   const { importId, file, counts, notes, largeDelete, errors, moreErrors, sample, applyAction, fileHref, texts } = props;
   const blocked = errors.length > 0 || props.blockedNotice !== undefined;
   // What the counts were computed with: the server checks them against the prepared import.
-  const applied: Record<string, string> = { importId, refColumn: props.refColumn };
+  const applied: Record<string, string> = { importId, refColumn: encodeKey(props.refColumn) };
   if (props.deleteAbsent) applied.deleteAbsent = "on";
   if (props.removeMissingColumns) applied.removeMissingColumns = "on";
   return (

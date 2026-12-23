@@ -79,7 +79,8 @@ export function walkHtml(html: string): HtmlWalk {
   };
   const closeCell = () => {
     closeBlock();
-    if (cell && row) row.push(cell.join(" "));
+    // A nested table ended the row: the cells that follow it start a new one.
+    if (cell) (row ??= []).push(cell.join(" "));
     cell = null;
   };
   const closeRow = () => {

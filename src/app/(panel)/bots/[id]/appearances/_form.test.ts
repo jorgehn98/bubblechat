@@ -166,6 +166,7 @@ describe("createInput", () => {
       theme: "auto",
       position: "left",
       radius: "md",
+      conversationPersistence: true,
       poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
       proactive: { enabled: true, trigger: "after_delay", delaySeconds: 15 },
       texts: {

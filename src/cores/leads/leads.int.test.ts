@@ -516,8 +516,11 @@ describe("leads: captureLead", () => {
     expect(await row(first.id)).toMatchObject({ revision: 2 });
     await capture(seeded, { ...visitor, email: "ana.perez@example.com" }, conversationId);
     expect(await row(first.id)).toMatchObject({ revision: 2 });
+    // Left out, the phone stays; blank, it goes.
     await capture(seeded, { email: "ana.perez@example.com", name: "Ana" }, conversationId);
-    expect(await row(first.id)).toMatchObject({ revision: 3, phone_norm: null });
+    expect(await row(first.id)).toMatchObject({ revision: 2, phone_norm: "+34600111222" });
+    await capture(seeded, { phone: "" }, conversationId);
+    expect(await row(first.id)).toMatchObject({ revision: 3, phone_norm: null, data: { email: "ana.perez@example.com", name: "Ana" } });
     const audit = (await auditFor({ type: "lead", id: first.id }, { limit: 10 })).items.toReversed();
     expect(audit.map((entry) => [entry.change.action, entry.change.fields])).toEqual([
       ["leads.capture", ["email", "name", "phone"]],
@@ -526,6 +529,35 @@ describe("leads: captureLead", () => {
     ]);
     expect(audit[0]?.actor).toEqual({ type: "system", id: "leads" });
     expect(JSON.stringify(audit)).not.toMatch(/ana|example\.com/i);
+  });
+
+  it("keeps what a correction leaves out, in the lead and in its delivery, and clears an optional field only when it is given blank", async () => {
+    reset();
+    const seeded = await seedBot();
+    const conversationId = await openConversation(seeded);
+    await capture(seeded, { ...visitor, note: "Call me in the morning" }, conversationId);
+    const lead = await leadOf(seeded);
+    const data = async () => (await leadOf(seeded)).data;
+
+    expect(await capture(seeded, { email: "ana2@example.com" }, conversationId)).toEqual({ saved: true, created: false });
+    expect(await data()).toEqual({ email: "ana2@example.com", name: "Ana", phone: "+34600111222", note: "Call me in the morning" });
+    expect(await row(lead.id)).toMatchObject({ revision: 2, email_norm: "ana2@example.com", phone_norm: "+34600111222" });
+
+    // The required email is already saved: a correction of another field does not need it.
+    expect(await capture(seeded, { phone: "+34 600 333 444" }, conversationId)).toEqual({ saved: true, created: false });
+    expect(await capture(seeded, { note: " " }, conversationId)).toEqual({ saved: true, created: false });
+    const corrected = { email: "ana2@example.com", name: "Ana", phone: "+34600333444" };
+    expect(await data()).toEqual(corrected);
+    expect(await row(lead.id)).toMatchObject({ revision: 4, phone_norm: "+34600333444" });
+    await deliver(lead.id);
+    expect(received).toHaveLength(1);
+    expect(received[0]?.body).toHaveProperty("lead.fields", corrected);
+
+    // A required field cannot be cleared, and a refused correction changes nothing.
+    expect(await capture(seeded, { email: "", name: "Ana M." }, conversationId)).toEqual({ saved: false, errors: { email: "required" } });
+    expect(await capture(seeded, { phone: "600 333 444" }, conversationId)).toEqual({ saved: false, errors: { phone: "invalid" } });
+    expect(await data()).toEqual(corrected);
+    expect(await row(lead.id)).toMatchObject({ revision: 4 });
   });
 
   it("queues one delivery with the lead's id alone, after a delay, when the webhook is on", async () => {
@@ -1111,6 +1143,31 @@ describe("leads: captures at the same time", () => {
     const [lead] = page.items;
     expect(await row(lead?.id ?? "")).toMatchObject({ revision: 2, delivery: "pending" });
     expect(await jobsOf(lead?.id ?? "")).toHaveLength(1);
+  });
+
+  it("merges with what the other one saved, whether it was creating the lead or changing it", async () => {
+    const seeded = await seedBot({ webhook: false });
+    const conversationId = await openConversation(seeded);
+    let second: Promise<unknown> | undefined;
+    // Both start with no lead: the second one waits at its insert, and finds the lead of the first.
+    await getDb().transaction(async (tx) => {
+      await tx.execute(sql`
+        insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm)
+        values (${seeded.botId}, ${seeded.clientId}, ${conversationId}, ${seeded.appearanceId}, 'es', '{"email":"ana@example.com","name":"Ana"}'::jsonb, 'ana@example.com')`);
+      second = capture(seeded, { email: "ana2@example.com" }, conversationId);
+      await lockWaiters(1);
+    });
+    expect(await second).toEqual({ saved: true, created: false });
+    expect(await leadOf(seeded)).toMatchObject({ revision: 2, data: { email: "ana2@example.com", name: "Ana" } });
+
+    // With the lead there, the second one waits for its row.
+    await getDb().transaction(async (tx) => {
+      await tx.execute(sql`update led_leads set data = data || '{"note":"Mornings"}'::jsonb where conversation_id = ${conversationId}`);
+      second = capture(seeded, { phone: "+34 600 111 222" }, conversationId);
+      await lockWaiters(1);
+    });
+    expect(await second).toEqual({ saved: true, created: false });
+    expect((await leadOf(seeded)).data).toEqual({ email: "ana2@example.com", name: "Ana", phone: "+34600111222", note: "Mornings" });
   });
 });
 

@@ -4,7 +4,7 @@ import { renderMarkdown } from "./render";
 
 const LINK = 'rel="noopener noreferrer" target="_blank"';
 const ALLOWED_TAGS = new Set(["P", "BR", "STRONG", "EM", "CODE", "PRE", "A", "UL", "OL", "LI", "DIV", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "IMG"]);
-const ALLOWED_ATTRIBUTES = new Set(["A[href]", "A[rel]", "A[target]", "DIV[class]", "TH[data-align]", "TD[data-align]", "IMG[class]", "IMG[loading]", "IMG[referrerpolicy]", "IMG[src]", "IMG[alt]"]);
+const ALLOWED_ATTRIBUTES = new Set(["A[href]", "A[rel]", "A[target]", "OL[start]", "LI[value]", "DIV[class]", "TH[data-align]", "TD[data-align]", "IMG[class]", "IMG[loading]", "IMG[referrerpolicy]", "IMG[src]", "IMG[alt]"]);
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -20,6 +20,8 @@ function expectSafeDom(html: string): void {
   // The only values the renderer writes besides links: fixed words, never input text.
   const fixed = [...root.querySelectorAll("div, th, td")].flatMap((el) => el.getAttributeNames().map((name) => el.getAttribute(name)));
   expect(fixed.filter((value) => !["md-table", "center", "right"].includes(value ?? ""))).toEqual([]);
+  const numbers = [...root.querySelectorAll("ol[start], li[value]")].map((el) => el.getAttribute("start") ?? el.getAttribute("value") ?? "");
+  expect(numbers.filter((number) => !/^\d{1,3}$/.test(number))).toEqual([]);
   const hrefs = [...root.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
   expect(hrefs.filter((href) => !href.startsWith("https://"))).toEqual([]);
   const sources = [...root.querySelectorAll("img")].map((image) => image.getAttribute("src") ?? "");
@@ -48,6 +50,43 @@ describe("renderMarkdown formatting", () => {
     ["", ""],
   ])("%j", (input, expected) => {
     expect(renderMarkdown(input)).toBe(expected);
+  });
+});
+
+describe("renderMarkdown list numbers", () => {
+  it.each([
+    [
+      "1. Open\n   - tap A\n2. Restart\n   - x\n3. End",
+      '<ol><li>Open</li></ol><ul><li>tap A</li></ul><ol start="2"><li>Restart</li></ol><ul><li>x</li></ul><ol start="3"><li>End</li></ol>',
+    ],
+    ["1. Run\n```\nx\n```\n2. Next\n\nNote\n\n3. End", '<ol><li>Run</li></ol><pre><code>x</code></pre><ol start="2"><li>Next</li></ol><p>Note</p><ol start="3"><li>End</li></ol>'],
+    ["Closed:\n24. Dezember\n31. Dezember\n1. Januar", '<p>Closed:</p><ol start="24"><li>Dezember</li><li value="31">Dezember</li><li value="1">Januar</li></ol>'],
+    ["1. a\n   1. b\n   2. c\n2. d", '<ol><li>a</li><li value="1">b</li><li>c</li><li value="2">d</li></ol>'],
+    // The usual shorthand: every item written as "1." counts on.
+    ["1. a\n1. b\n\n1. c", "<ol><li>a</li><li>b</li><li>c</li></ol>"],
+    ["0. a\n1. b", '<ol start="0"><li>a</li><li>b</li></ol>'],
+    // A year or a code is not the number of an item.
+    ["2026. A good year", "<p>2026. A good year</p>"],
+  ])("shows the number written in %j", (input, expected) => {
+    const html = renderMarkdown(input);
+    expect(html).toBe(expected);
+    expectSafeDom(html);
+  });
+});
+
+describe("renderMarkdown code between three backticks on one line", () => {
+  it.each([
+    ["Your code:\n```ABC123```\nUse it before **Friday**.\n\n- one", "<p>Your code:<br><code>ABC123</code><br>Use it before <strong>Friday</strong>.</p><ul><li>one</li></ul>"],
+    ["```ABC``` is your code", "<p><code>ABC</code> is your code</p>"],
+    ["Use ```a`b <i>``` now", "<p>Use <code>a`b &lt;i&gt;</code> now</p>"],
+    ["1. Copy\n   ```ABC```\n2. Paste", "<ol><li>Copy<br><code>ABC</code></li><li>Paste</li></ol>"],
+    // Still arriving, or never closed: the text stays in sight.
+    ["```ABC``", "<p>``<code>ABC</code>`</p>"],
+    ["````md\nx", "<pre><code>x</code></pre>"],
+  ])("%j", (input, expected) => {
+    const html = renderMarkdown(input);
+    expect(html).toBe(expected);
+    expectSafeDom(html);
   });
 });
 
@@ -377,7 +416,7 @@ describe("renderMarkdown performance", () => {
     expectSafeDom(html);
   });
 
-  it.each(["*", "_", "[", "]", "`", "](", "[](", "[x](", "*a ", "a_", "**a", "_a_b ", "[*`"])(
+  it.each(["*", "_", "[", "]", "`", "```", "```a", "](", "[](", "[x](", "*a ", "a_", "**a", "_a_b ", "[*`"])(
     "renders 20 000 repetitions of %j quickly",
     (unit) => {
       const input = unit.repeat(20_000);

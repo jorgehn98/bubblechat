@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { stepCountIs, streamText, type FinishReason } from "ai";
+import { stepCountIs, streamText, wrapLanguageModel, type FinishReason } from "ai";
 
 import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
@@ -12,6 +12,7 @@ import { boundedCost, boundedCount, boundedName, GENERATION_ID, monotonicClock, 
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
 import { providerPreferences } from "./routing";
+import { faithfulToolCalls } from "./tool-call-stream";
 import { createToolRuntime } from "./tools";
 import { transportFor, type Transport } from "./transport";
 
@@ -143,21 +144,24 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     toolRuntime = input.tools?.length ? createToolRuntime(input.tools, turnId, signal) : undefined;
     result = stream({
-      model: openrouter(input.model.primary, {
-        models: input.model.fallbacks,
-        // The data policy and the bot's pinned provider (MDL-D5, MDL-D27).
-        provider: providerPreferences(input.privacy, input.model.provider),
-        // Automatic prompt caching (MDL-D26): Anthropic-style providers cache the conversation up to its last block; the rest ignore it.
-        cache_control: { type: "ephemeral" },
-        // `extraBody` goes into the request as it is, which the SDK's types do not allow for these: its plugins have no
-        // `context-compression`, its `reasoning.effort` no "max" and its chat settings no `session_id`.
-        extraBody: {
-          // A conversation that does not fit the model is OpenRouter's to fit: it removes or truncates from the middle (AGT-D4).
-          plugins: [{ id: "context-compression" }],
-          ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
-          // The conversation is the session OpenRouter's sticky routing keys on: every request of it reaches the provider that holds its cache.
-          ...(input.conversationId === undefined ? {} : { session_id: input.conversationId }),
-        },
+      model: wrapLanguageModel({
+        middleware: faithfulToolCalls,
+        model: openrouter(input.model.primary, {
+          models: input.model.fallbacks,
+          // The data policy and the bot's pinned provider (MDL-D5, MDL-D27).
+          provider: providerPreferences(input.privacy, input.model.provider),
+          // Automatic prompt caching (MDL-D26): Anthropic-style providers cache the conversation up to its last block; the rest ignore it.
+          cache_control: { type: "ephemeral" },
+          // `extraBody` goes into the request as it is, which the SDK's types do not allow for these: its plugins have no
+          // `context-compression`, its `reasoning.effort` no "max" and its chat settings no `session_id`.
+          extraBody: {
+            // A conversation that does not fit the model is OpenRouter's to fit: it removes or truncates from the middle (AGT-D4).
+            plugins: [{ id: "context-compression" }],
+            ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
+            // The conversation is the session OpenRouter's sticky routing keys on: every request of it reaches the provider that holds its cache.
+            ...(input.conversationId === undefined ? {} : { session_id: input.conversationId }),
+          },
+        }),
       }),
       instructions: input.instructions,
       messages: input.messages,
@@ -165,8 +169,9 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
       ...(toolRuntime
         ? {
             tools: toolRuntime.sdkTools,
-            // Without a step cap the loop goes on while the model asks for tools and ends when it answers in text.
-            stopWhen: input.maxSteps === undefined ? [] : stepCountIs(input.maxSteps),
+            // Without a step cap the loop goes on while the model asks for tools and ends when it answers in text. A step the
+            // provider cut (`other` with tool calls, MDL-D24) ends it too: asking again could be cut again, without end.
+            stopWhen: [stepWasCut, ...(input.maxSteps === undefined ? [] : [stepCountIs(input.maxSteps)])],
             prepareStep: async ({ stepNumber, steps }: { stepNumber: number; steps: readonly { providerMetadata?: unknown }[] }) => {
               // Every step has its row before its request (MDL-D2); if this write fails, the step is not made.
               if (stepNumber > 0) {
@@ -330,6 +335,8 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
 
   return { turnId, textStream, done: run() };
 }
+
+const stepWasCut = ({ steps }: { steps: readonly { finishReason: FinishReason }[] }) => steps.at(-1)?.finishReason === "other";
 
 /** Whether the bot's spend cap is reached with the steps already done; a failed check lets the step go on. */
 async function spendCapReached(db: Db, botId: string, steps: readonly { providerMetadata?: unknown }[]): Promise<boolean> {

@@ -124,6 +124,22 @@ describe("findPerson", () => {
     }
   });
 
+  it("finds a phone written with typographic or invisible separators, but does not join digits that words keep apart", async () => {
+    const clientId = await newClient();
+    const digits = `6${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`;
+    const parts = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6)];
+    const written = new Set<string>();
+    // No-break space, narrow no-break space, no-break hyphen, en dash, word joiner.
+    for (const separator of ["\u00a0", "\u202f", "\u2011", "\u2013", "\u2060"]) {
+      written.add(await conversation(clientId, [["user", `mi teléfono es ${parts.join(separator)}, gracias`]]));
+    }
+    await conversation(clientId, [["user", `pedido ${parts.join(" y ")}`]]);
+
+    const found = await findPerson(admin, { phone: digits });
+    expect(new Set(idsOf(found))).toEqual(written);
+    expect(found.truncated).toBe(false);
+  });
+
   it("finds by conversation id, also a session without messages, and says why each one matched", async () => {
     const clientId = await newClient();
     const email = `bea.${tag()}@example.com`;

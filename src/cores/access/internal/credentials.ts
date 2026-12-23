@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { Executor } from "@/platform/db";
 
@@ -17,4 +17,13 @@ export async function setCredential(tx: Executor, userId: string, hash: string):
       target: [accAccount.providerId, accAccount.accountId],
       set: { password: hash, updatedAt: sql`now()` },
     });
+}
+
+/** The password hash of a user's credential account; null without one. */
+export async function getCredential(db: Executor, userId: string): Promise<string | null> {
+  const [account] = await db
+    .select({ password: accAccount.password })
+    .from(accAccount)
+    .where(and(eq(accAccount.providerId, "credential"), eq(accAccount.accountId, userId)));
+  return account?.password ?? null;
 }

@@ -22,8 +22,10 @@ type AppearanceScreenProps = Omit<AppearanceEditorTemplateProps, "action" | "err
 };
 
 /** Creates or saves an appearance (the same editor, the page picks the action). */
-export function AppearanceScreen({ action, tooLarge, refused, ...template }: AppearanceScreenProps) {
+export function AppearanceScreen({ action, tooLarge, refused, version, ...template }: AppearanceScreenProps) {
   const [state, dispatch] = useFormAction(action, {});
+  // Kept with the values the editor holds since it was mounted: a refreshed page brings a newer version, not newer values.
+  const [loaded] = useState(version);
   const [oversized, setOversized] = useState<Partial<Record<(typeof KINDS)[number], string>>>({});
   // Counts the attempts refused with an error in a text, for the editor to reopen the language that has
   // it. A refusal about anything else (domains, an image) leaves the person on the tab they were on.
@@ -41,10 +43,12 @@ export function AppearanceScreen({ action, tooLarge, refused, ...template }: App
   };
 
   // The last result ("saved") is no longer true of a form that was just refused.
-  const notice = Object.keys(oversized).length > 0 ? ({ tone: "danger", text: refused } as const) : state.notice;
+  const tooBig = Object.keys(oversized).length > 0;
+  const notice = tooBig ? ({ tone: "danger", text: refused } as const) : state.notice;
   return (
-    <ResultFocus result={state}>
-      <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} attempt={attempt} notice={notice} />
+    // The save bar is always at hand and the notice is at the top: a refusal has to come into view.
+    <ResultFocus result={tooBig ? oversized : state} reveal>
+      <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} attempt={attempt} notice={notice} version={state.version ?? loaded} />
     </ResultFocus>
   );
 }

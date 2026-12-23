@@ -141,8 +141,9 @@ export interface ErasedLead {
   /** True when the webhook accepted some revision of the lead. */
   delivered: boolean;
   deliveredAt: Date | null;
-  /** Where its delivery stood when it was deleted: `pending` with a recent `lastAttemptAt` is a request that may be on its way. */
+  /** Where its delivery stood when it was deleted. */
   delivery: DeliveryState;
+  /** When a delivery was last attempted; with no `deliveredAt`, the receiver may have the lead without having confirmed it. */
   lastAttemptAt: Date | null;
 }
 

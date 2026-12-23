@@ -29,6 +29,14 @@ describe("rowValues", () => {
     expect(values).toEqual({ referencia: "EBIKE-KIT", "precio.sin.iva": "38,50", notas: "" });
   });
 
+  it("gives the line breaks of a cell back as they are stored, not as a form sends them", () => {
+    expect(rowValues(form([["col.tallas", "S: 10\r\nM: 5\rL: 1\nXL: 0"]]))).toEqual({ tallas: "S: 10\nM: 5\nL: 1\nXL: 0" });
+  });
+
+  it("takes a key that is not encoded as it comes, for the core to accept or refuse", () => {
+    expect(rowValues(form([["col.100% lana", "x"]]))).toEqual({ "100% lana": "x" });
+  });
+
   it("keeps a key such as __proto__ as data, not as a prototype", () => {
     const values = rowValues(form([["col.__proto__", "x"]]));
     expect(Object.getPrototypeOf(values)).toBe(Object.prototype);

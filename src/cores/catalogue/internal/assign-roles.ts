@@ -9,7 +9,9 @@ import { lockBot, readCatalogueRecord, refreshWords, rewriteRows } from "./store
 import { catCatalogues } from "../schema";
 
 export const assignRolesJob = {
-  name: "catalogue.assign-roles",
+  // Not «catalogue.assign-roles», the queue of 1.0.6 to 1.1.0: while a deploy overlaps, the old process still works that
+  // one, and would finish the job without reading the prices by today's rules.
+  name: "catalogue.derive-rows",
   // A bot busy with an import is left for the retry, a few minutes later, and the catalogues done by then are not done
   // again. Rewriting the rows of a large catalogue takes seconds.
   options: { retryLimit: 10, retryDelay: 120, retryBackoff: true, expireInSeconds: 3_600 },
@@ -17,14 +19,13 @@ export const assignRolesJob = {
 
 /**
  * The catalogues whose rows' derived values or words may be wrong: from before 1.0.6 (columns, and none says whether
- * it is listed), written by an older release since a write of this one (a rollback and a roll forward), whose version
- * moved without its derived version or its words version, or whose words were never made (`words_version` starts at 0
- * with 1.0.7). Columns that are not a list of objects are left alone: they cannot be read anyway, and one of them must
- * not stop the others.
+ * it is listed), written by an older release (before the update, or in a rollback), whose version moved without its price
+ * version (1.1.1) or its words version (1.0.7); both start at 0. Columns that are not a list of objects are left alone:
+ * they cannot be read anyway, and one of them must not stop the others.
  */
 const pending = sql`jsonb_typeof(${catCatalogues.columns}) = 'array' and jsonb_array_length(${catCatalogues.columns}) > 0
   and not exists (select 1 from jsonb_array_elements(${catCatalogues.columns}) as c where jsonb_typeof(c) <> 'object')
-  and (${catCatalogues.derivedVersion} <> ${catCatalogues.version}
+  and (${catCatalogues.priceVersion} <> ${catCatalogues.version}
     or ${catCatalogues.wordsVersion} <> ${catCatalogues.version}
     or not exists (select 1 from jsonb_array_elements(${catCatalogues.columns}) as c where c ? 'inList'))`;
 
@@ -32,9 +33,9 @@ const pending = sql`jsonb_typeof(${catCatalogues.columns}) = 'array' and jsonb_a
  * Gives the catalogues from before 1.0.6 the roles and listed columns proposed from their column names, and derives
  * again every row's price, category and searched text of the catalogues that need it (CAT-D19), and the words of the
  * ones whose words are behind (CAT-D9), one catalogue at a time under its bot's lock, in the order of their bots. The version does not rise (confirmed by the owner, 2026-12-12): no
- * value of a row changes, so an import prepared meanwhile is still the same diff; the derived version catches up with
- * it. A bot busy with an import (its lock not free within 5 s) is skipped, and the run fails at the end so that the
- * queue retries it. A job channel: no scope, only counts back, which is also all it logs.
+ * value of a row changes, so an import prepared meanwhile is still the same diff; the derived, price and words versions
+ * catch up with it. A bot busy with an import (its lock not free within 5 s) is skipped, and the run fails at the end so
+ * that the queue retries it. A job channel: no scope, only counts back, which is also all it logs.
  */
 export async function assignRoles(): Promise<{ assigned: number; derived: number; words: number }> {
   const db = getDb();
@@ -50,7 +51,7 @@ export async function assignRoles(): Promise<{ assigned: number; derived: number
         const record = await readCatalogueRecord(tx, botId);
         if (!record || record.refKey === null) return null;
         const proposes = needsRoles(record.columns);
-        const derives = proposes || record.derivedVersion !== record.version;
+        const derives = proposes || record.priceVersion !== record.version;
         if (!derives && record.wordsVersion === record.version) return null;
         const columns = proposes ? proposeRoles(record.columns, record.refKey) : record.columns;
         if (derives) await rewriteRows(tx, botId, columns, new Set());
@@ -58,7 +59,7 @@ export async function assignRoles(): Promise<{ assigned: number; derived: number
         await refreshWords(tx, botId);
         await tx
           .update(catCatalogues)
-          .set({ columns, derivedVersion: record.version, wordsVersion: record.version, updatedAt: sql`now()` })
+          .set({ columns, derivedVersion: record.version, priceVersion: record.version, wordsVersion: record.version, updatedAt: sql`now()` })
           .where(eq(catCatalogues.botId, botId));
         return proposes ? "assigned" : derives ? "derived" : "words";
       });

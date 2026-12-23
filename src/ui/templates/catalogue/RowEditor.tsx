@@ -14,12 +14,13 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import type { CatalogueColumn } from "./column";
+import { encodeKey } from "./column-field";
 import styles from "./catalogue.module.css";
 
 /** A reference up to 200 characters, a cell up to 5,000. */
 const REF_MAX = 200;
 const CELL_MAX = 5000;
-/** Longer values get a text area. */
+/** Longer values get a text area, and so does any with a line break: a one-line input drops it, and the save with it. */
 const LONG = 80;
 
 export type RowEditorTexts = {
@@ -44,7 +45,7 @@ export type RowEditorProps = {
   rowId?: string;
   /** Current values by column key (what the user typed when the server sends errors back). */
   values: Record<string, string>;
-  /** Fields: `rowId` when editing, and `col.<key>` per column. */
+  /** Fields: `rowId` when editing, and `col.<key>` per column, the key as `encodeKey` writes it. */
   action: FormAction;
   /** Only for an existing row, bound to it by the caller. */
   deleteAction?: FormAction;
@@ -88,7 +89,14 @@ export function RowEditor({ columns, refKey, rowId, values, action, deleteAction
         {columns.map((column) => {
           const isRef = column.key === refKey;
           const value = values[column.key] ?? "";
-          const long = !isRef && value.length > LONG;
+          const long = /[\r\n]/.test(value) || (!isRef && value.length > LONG);
+          const field = {
+            name: `col.${encodeKey(column.key)}`,
+            defaultValue: value,
+            required: isRef,
+            maxLength: isRef ? REF_MAX : CELL_MAX,
+            className: cx(isRef && styles.refInput),
+          };
           return (
             <Field
               key={column.key}
@@ -97,20 +105,7 @@ export function RowEditor({ columns, refKey, rowId, values, action, deleteAction
               error={errors?.[column.key]}
               className={cx((isRef || long) && styles.wideField)}
             >
-              {(p) =>
-                long ? (
-                  <Textarea {...p} name={`col.${column.key}`} defaultValue={value} rows={3} maxLength={CELL_MAX} />
-                ) : (
-                  <Input
-                    {...p}
-                    name={`col.${column.key}`}
-                    defaultValue={value}
-                    required={isRef}
-                    maxLength={isRef ? REF_MAX : CELL_MAX}
-                    className={cx(isRef && styles.refInput)}
-                  />
-                )
-              }
+              {(p) => (long ? <Textarea {...p} {...field} rows={3} /> : <Input {...p} {...field} />)}
             </Field>
           );
         })}

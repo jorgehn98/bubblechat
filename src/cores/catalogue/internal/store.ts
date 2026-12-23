@@ -1,4 +1,5 @@
 import { and, asc, count, eq, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { ownerOf } from "@/cores/bots";
 import { containsPattern, safeErrorCode, type Executor } from "@/platform/db";
@@ -165,13 +166,15 @@ export function toCatalogue(botId: string, clientId: string, record: CatalogueRe
   };
 }
 
-/** Raises the version and applies `patch`: the last step of every write. */
+/** A version of the rows' derived data after a write that leaves the other rows alone: it follows the version only if it was up to date. */
+const keepsUp = (column: AnyPgColumn) => sql`case when ${column} = ${catCatalogues.version} then ${catCatalogues.version} + 1 else ${column} end`;
+
 /**
  * Raises the version of a write, once its rows are written, and brings the words up to them. `words`: `"all"` reads them
  * again from every row; `"unchanged"` says no row's searched text changed (columns renamed, hidden or listed in the same
  * searched order); or the rows' texts before and after a write of a few rows. Only `"all"` makes words that were behind
  * current: otherwise they stay current only if they were, and a catalogue the startup job has not reached yet keeps
- * waiting for it.
+ * waiting for it. The prices are the same: a write derives its own rows, and the others may be waiting for that job.
  */
 export async function touchCatalogue(
   tx: Executor,
@@ -181,15 +184,15 @@ export async function touchCatalogue(
 ): Promise<void> {
   await tx
     .update(catCatalogues)
-    // Every write keeps its rows' derived values and words right, so both versions follow the version (CAT-D19, CAT-D9).
     .set({
       ...patch,
+      priceVersion: keepsUp(catCatalogues.priceVersion),
       version: sql`${catCatalogues.version} + 1`,
       derivedVersion: sql`${catCatalogues.version} + 1`,
       wordsVersion:
         words === "all"
           ? sql`${catCatalogues.version} + 1`
-          : sql`case when ${catCatalogues.wordsVersion} = ${catCatalogues.version} then ${catCatalogues.version} + 1 else ${catCatalogues.wordsVersion} end`,
+          : keepsUp(catCatalogues.wordsVersion),
       updatedAt: sql`now()`,
     })
     .where(eq(catCatalogues.botId, botId));

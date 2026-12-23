@@ -13,7 +13,7 @@ import {
   MAX_VISITOR_TEXT_LENGTH,
 } from "@/cores/conversations";
 import { streamChat, type CallOutcome, type CallResult } from "@/cores/models";
-import { publicStatus, type PublicStatus } from "@/cores/publication";
+import { admitPublicTurn, type PublicStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
 import { drainSignal } from "@/platform/http";
@@ -95,18 +95,26 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
 
   const brand = await brandFor(appearanceId, language);
   if (brand === null) return { kind: "unauthorized" };
-  const status = await publicStatus({ appearanceId, language: brand.language });
-  if (status.state !== "active") return { kind: "not_active", status };
+  const { status, reservation } = await admitPublicTurn({ appearanceId, language: brand.language });
+  if (reservation === undefined) return { kind: "not_active", status };
 
   const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId });
-  if (!admission.ok) return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
+  if (!admission.ok) {
+    reservation.release();
+    return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
+  }
 
-  // From here the lock is ours: released in the finally, unless the answer took it over. It is kept while the turn runs.
-  const renewing = setInterval(() => admission.renew(), timing.lockRenewMs);
+  // From here the lock and the place in the bot's spend cap are ours: released in the finally, unless the answer took
+  // them over. Both are kept while the turn runs.
+  const renewing = setInterval(() => {
+    admission.renew();
+    reservation.renew();
+  }, timing.lockRenewMs);
   renewing.unref();
   const release = () => {
     clearInterval(renewing);
     admission.release();
+    reservation.release();
   };
   let handedOver = false;
   try {
@@ -187,6 +195,8 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
+    // The call is recorded by now, so its place in the cap is free: the lock waits for the answer to be stored.
+    void chat.done.then(() => reservation.release());
     const epilogue = input.epilogue === true ? () => (contactCreated?.() === true ? { contact: "created" } : null) : undefined;
     return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended, urls, epilogue });
   } finally {
