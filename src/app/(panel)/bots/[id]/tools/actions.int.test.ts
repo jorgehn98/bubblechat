@@ -158,6 +158,22 @@ describe("saveToolAction", () => {
     expect(replaced?.valueEnc).not.toBe(saved?.valueEnc);
   });
 
+  it("asks again for a secret typed in a refused save, instead of saving with the old one", async () => {
+    const { botId } = await seedBot();
+    const id = await create(botId, tool(secret([["headers.0.value", "Bearer one"]])));
+    const before = await storedHeaders(id);
+
+    const refused = await saveToolAction(botId, id, {}, form(tool([["name", "Not a name"], ...secret([["headers.0.value", "Bearer two"]])])));
+    expect(Object.keys(refused.errors ?? {})).toStrictEqual(["name"]);
+    expect(refused.values?.headers).toStrictEqual([{ name: "Authorization", secret: true, pending: true }]);
+
+    // The editor draws a pending secret as an empty field with no `keep`.
+    const again = await saveToolAction(botId, id, {}, form(tool(secret([["headers.0.value", ""]]))));
+    expect(again.notice?.tone).not.toBe("success");
+    expect(Object.keys(again.errors ?? {})).toStrictEqual(["headers.0.value"]);
+    expect(await storedHeaders(id)).toStrictEqual(before);
+  });
+
   it("asks for the secrets again when the host changes: the refusal sits under the value, the secret comes back pending and nothing changed", async () => {
     const { botId } = await seedBot();
     const id = await create(botId, tool(secret([["headers.0.value", "Bearer one"]])));
