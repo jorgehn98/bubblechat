@@ -74,7 +74,8 @@ export type FeedbackValue = "positive" | "negative";
 /**
  * `complete` is false for an assistant answer stored cut short. `ref` is the opaque reference an assistant
  * answer is rated by (absent for visitor messages, answers stored before the feature, or old servers);
- * `feedback` is the visitor's current rating, when there is one.
+ * `feedback` is the visitor's current rating, when there is one. `sendId` is the send (`TurnRequest`) a question and
+ * its answer belong to, and `attempt`, only on the question, the last one accepted; both are absent for messages sent without them.
  */
 export type HistoryMessage = {
   role: "user" | "assistant";
@@ -83,6 +84,8 @@ export type HistoryMessage = {
   complete: boolean;
   ref?: string;
   feedback?: FeedbackValue;
+  sendId?: string;
+  attempt?: number;
 };
 export type HistoryResponse = { messages: HistoryMessage[]; status: PublicStatus };
 
@@ -92,8 +95,10 @@ export type FeedbackRequest = { ref: string; value: FeedbackValue | null };
 /**
  * `text` is at most 2000 characters after trimming. `epilogue` asks the server to end a completed reply with
  * U+001E and a JSON `TurnEpilogue` when it has something to say; a server that does not know it ignores it.
+ * `sendId` (32 lowercase hexadecimal characters, new for each message of the visitor) and `attempt` (from 1) go together
+ * or not at all: repeating both gets what became of the send, never a second answer; a higher `attempt` asks for another one.
  */
-export type TurnRequest = { text: string; language: string; epilogue?: true };
+export type TurnRequest = { text: string; language: string; epilogue?: true } & ({ sendId: string; attempt: number } | { sendId?: never; attempt?: never });
 /** Keys the widget does not know are ignored, so other features can add theirs. */
 export type TurnEpilogue = { contact?: "created" };
 export const MAX_TURN_CHARS = 2000;
@@ -104,9 +109,20 @@ export type ApiErrorCode =
   | "not_found"
   | "unauthorized"
   | "not_active"
+  | "in_progress"
+  | "retry_required"
+  | "superseded"
   | "rate_limited"
   | "invalid"
   | "internal";
 
-/** Every error response body. `status` is present on `not_active` (409). */
-export type ApiErrorBody = { error: { code: ApiErrorCode; message?: string }; status?: PublicStatus };
+/**
+ * Every error response body. `status` is present on `not_active` (409). On `retry_required` (409), `attempt` is the last
+ * one accepted and `answer` the incomplete answer stored, when there is one.
+ */
+export type ApiErrorBody = {
+  error: { code: ApiErrorCode; message?: string };
+  status?: PublicStatus;
+  attempt?: number;
+  answer?: { text: string; ref?: string };
+};

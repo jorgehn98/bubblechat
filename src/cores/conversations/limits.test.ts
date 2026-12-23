@@ -189,6 +189,26 @@ describe("turn in flight", () => {
     expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "session", retryAfterSeconds: 600 });
   });
 
+  it("lends the lock without counting a turn: nobody else gets one until it is released, and an admission takes it over", async () => {
+    const conversation = randomUUID();
+    await repeat(19, () => finishedTurn("192.0.2.1", conversation));
+    for (let i = 0; i < 5; i++) limiter.lockTurn(conversation)?.release();
+
+    const lock = limiter.lockTurn(conversation);
+    if (!lock) throw new Error("expected the lock");
+    expect(limiter.lockTurn(conversation)).toBeNull();
+    const twentieth = await limiter.admitTurn({ ip: "192.0.2.1", conversationId: conversation, ...bot, lock });
+    if (!twentieth.ok) throw new Error("expected the 20th turn to be admitted");
+    expect(limiter.lockTurn(conversation)).toBeNull();
+    twentieth.release();
+
+    const refused = limiter.lockTurn(conversation);
+    if (!refused) throw new Error("expected the lock");
+    expect(await limiter.admitTurn({ ip: "192.0.2.1", conversationId: conversation, ...bot, lock: refused })).toEqual({ ok: false, limit: "session", retryAfterSeconds: 600 });
+    refused.release();
+    expect(limiter.lockTurn(conversation)).not.toBeNull();
+  });
+
   it("ignores a turn left in flight for more than 5 minutes", async () => {
     const conversation = randomUUID();
     await turn("192.0.2.1", conversation);

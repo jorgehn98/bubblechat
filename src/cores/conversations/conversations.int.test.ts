@@ -9,14 +9,18 @@ import { runMigrations } from "@/platform/db/migrate";
 import { InvalidRecordError } from "@/platform/events";
 
 import {
+  acceptSend,
   appendAssistantMessage,
   appendVisitorMessage,
   authenticate,
+  contactNoticeShown,
   ConversationsStoreError,
   conversationMessages,
   history,
   InvalidMessageError,
+  markContactNotice,
   openSession,
+  sendState,
   setSessionExpiry,
 } from "./index";
 import { cnvBotSettings, cnvConversations, cnvMessages } from "./schema";
@@ -198,7 +202,7 @@ describe("messages", () => {
 
     const rows = await observer.select().from(cnvMessages).where(eq(cnvMessages.conversationId, session.conversationId));
     expect(rows).toEqual([
-      { id: stored.messageId, conversationId: session.conversationId, role: "user", text: "¿Abrís el domingo?", complete: true, at: stored.at, ref: null, feedback: null, feedbackAt: null },
+      { id: stored.messageId, conversationId: session.conversationId, role: "user", text: "¿Abrís el domingo?", complete: true, at: stored.at, ref: null, feedback: null, feedbackAt: null, sendId: null, sendAttempt: null },
     ]);
     expect((await conversationRow(session.conversationId))?.lastMessageAt).toEqual(stored.at);
   });
@@ -278,6 +282,74 @@ describe("messages", () => {
     expect(
       await sqlState(db.insert(cnvMessages).values({ conversationId: session.conversationId, role: "user", text: "x".repeat(2001) })),
     ).toBe("23514");
+  });
+});
+
+describe("sends (CNV-D21)", () => {
+  const sendId = "0123456789abcdef0123456789abcdef";
+  const write = (conversationId: string, text: string, complete: boolean) => appendAssistantMessage({ conversationId, sendId, text, complete }, db);
+
+  it("accepts each attempt once, however many ask for it at the same time, and only forward", async () => {
+    const { conversationId } = await open();
+    const accept = (attempt: number) => acceptSend({ conversationId, sendId, attempt, text: " Hola " }, db);
+    const wins = async (attempt: number) => (await Promise.all(Array.from({ length: 6 }, () => accept(attempt)))).filter(Boolean).length;
+    expect([await wins(1), await wins(2), await wins(1)]).toEqual([1, 1, 0]);
+    expect((await messageRows(conversationId)).map(({ role, text, sendAttempt }) => ({ role, text, sendAttempt }))).toEqual([{ role: "user", text: "Hola", sendAttempt: 2 }]);
+    expect(await sendState({ conversationId, sendId }, db)).toEqual({ text: "Hola", attempt: 2, answer: null, superseded: false });
+    expect(await sendState({ conversationId: (await open()).conversationId, sendId }, db)).toBeNull();
+  });
+
+  it("keeps the whole answer of a send whichever of two writes comes first, and the last of two incomplete ones", async () => {
+    for (const order of [["whole", "cut"], ["cut", "whole"], ["both"]]) {
+      const { conversationId } = await open();
+      await acceptSend({ conversationId, sendId, attempt: 1, text: "Hola" }, db);
+      if (order[0] === "both") await Promise.all([write(conversationId, "whole", true), write(conversationId, "cut", false)]);
+      else for (const text of order) await write(conversationId, text, text === "whole");
+      expect((await messageRows(conversationId)).slice(1).map(({ text, complete }) => [text, complete])).toEqual([["whole", true]]);
+      expect(await write(conversationId, "late", true)).toBeNull();
+      expect((await sendState({ conversationId, sendId }, db))?.answer?.text).toBe("whole");
+    }
+    const { conversationId } = await open();
+    await write(conversationId, "first", false);
+    await write(conversationId, "second", false);
+    expect((await messageRows(conversationId)).map(({ text }) => text)).toEqual(["second"]);
+  });
+
+  it("takes back a contact notice marked since the question, not one from before it", async () => {
+    const { conversationId } = await open();
+    await markContactNotice(conversationId, db);
+    const shown = await contactNoticeShown(conversationId, db);
+    await acceptSend({ conversationId, sendId, attempt: 1, text: "Hola" }, db);
+    await acceptSend({ conversationId, sendId, attempt: 2, text: "Hola" }, db);
+    expect(await contactNoticeShown(conversationId, db)).toEqual(shown);
+    await db.update(cnvConversations).set({ contactNoticeAt: sql`now()` }).where(eq(cnvConversations.id, conversationId));
+    await acceptSend({ conversationId, sendId, attempt: 3, text: "Hola" }, db);
+    expect(await contactNoticeShown(conversationId, db)).toBeNull();
+  });
+
+  it("puts the question in the history when its incomplete answer fills the bounds alone, and only then", async () => {
+    const { conversationId } = await open();
+    await acceptSend({ conversationId, sendId, attempt: 2, text: "Hola" }, db);
+    await appendAssistantMessage({ conversationId, sendId, text: "z".repeat(100), complete: false }, db);
+    const bounded = async () => (await history({ conversationId, maxChars: 50 }, db)).map((message) => [message.role, message.sendId, message.attempt]);
+    expect(await bounded()).toEqual([
+      ["user", sendId, 2],
+      ["assistant", sendId, null],
+    ]);
+    await appendAssistantMessage({ conversationId, sendId, text: "z".repeat(100), complete: true }, db);
+    expect(await bounded()).toEqual([["assistant", sendId, null]]);
+  });
+
+  it("refuses in the database a malformed id, an attempt outside the question and a question without its attempt", async () => {
+    const { conversationId } = await open();
+    const insert = (values: Partial<typeof cnvMessages.$inferInsert>) => sqlState(db.insert(cnvMessages).values({ conversationId, role: "user", text: "Hola", ...values }));
+    expect(await insert({ sendId: "nope", sendAttempt: 1 })).toBe("23514");
+    expect(await insert({ sendId, sendAttempt: 0 })).toBe("23514");
+    expect(await insert({ sendId })).toBe("23514");
+    expect(await insert({ sendAttempt: 1 })).toBe("23514");
+    expect(await insert({ role: "assistant", sendId, sendAttempt: 1 })).toBe("23514");
+    expect(await insert({ sendId, sendAttempt: 1 })).toBe("ok");
+    expect(await insert({ sendId, sendAttempt: 2 })).toBe("23505");
   });
 });
 

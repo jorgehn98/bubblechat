@@ -192,7 +192,7 @@ export interface PersonConversationExport {
 const idsSchema = uuidListSchema(MAX_PERSON_RESULTS);
 
 /**
- * Everything stored of up to 200 conversations, for the person's access request: the conversation,
+ * Everything stored (but the send ids and attempts, CNV-D21) of up to 200 conversations, for the person's access request: the conversation,
  * all its messages and its tool calls, from one snapshot. Admin only. An id that no longer exists is
  * left out, so repeating the call after an erasure answers with what remains.
  */

@@ -178,7 +178,7 @@ export function renderHostPage(
           ${links}
         </ul>
       </div>
-      <p>Chat triggers: /429, /409, /500, /fail, /401, /xss, /image, /contact (ends with a contact-created epilogue, once per conversation), /epilogue (an epilogue key the widget must ignore). Anything else gets a sample Markdown answer.</p>
+      <p>Chat triggers: /429, /409, /500, /fail (cut, whole on retry), /late (the connection drops and the answer is ready 5 s later), /401, /xss, /image, /contact (ends with a contact-created epilogue, once per conversation), /epilogue (an epilogue key the widget must ignore). Anything else gets a sample Markdown answer.</p>
       <button type="button">A host button</button>
       <div class="api">
         <h2>JavaScript API</h2>

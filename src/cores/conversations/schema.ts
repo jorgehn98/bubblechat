@@ -65,6 +65,10 @@ export const cnvMessages = pgTable(
     // The visitor's current rating of an assistant message, and when they gave it.
     feedback: text("feedback", { enum: FEEDBACK_VALUES }),
     feedbackAt: timestamp("feedback_at", { withTimezone: true }),
+    // The send of the widget a question and its answer belong to (CNV-D21); null for older rows and widgets.
+    sendId: text("send_id"),
+    // The last attempt accepted for that send, only on the question.
+    sendAttempt: integer("send_attempt"),
   },
   (table) => [
     check("cnv_messages_role_check", sql`${table.role} in ('user', 'assistant')`),
@@ -83,8 +87,14 @@ export const cnvMessages = pgTable(
       "cnv_messages_feedback_check",
       sql`(${table.feedback} is null) = (${table.feedbackAt} is null) and (${table.feedback} is null or (${table.role} = 'assistant' and ${table.feedback} in ('positive', 'negative')))`,
     ),
+    check("cnv_messages_send_id_check", sql`${table.sendId} is null or ${table.sendId} ~ '^[0-9a-f]{32}$'`),
+    check(
+      "cnv_messages_send_attempt_check",
+      sql`(${table.sendAttempt} is not null) = (${table.role} = 'user' and ${table.sendId} is not null) and (${table.sendAttempt} is null or ${table.sendAttempt} >= 1)`,
+    ),
     index("cnv_messages_conversation_idx").on(table.conversationId, table.id),
     uniqueIndex("cnv_messages_conversation_ref_key").on(table.conversationId, table.ref).where(sql`${table.ref} is not null`),
+    uniqueIndex("cnv_messages_conversation_send_key").on(table.conversationId, table.sendId, table.role).where(sql`${table.sendId} is not null`),
   ],
 );
 

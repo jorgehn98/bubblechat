@@ -3,17 +3,24 @@ import { randomBytes } from "node:crypto";
 import { brandFor } from "@/cores/appearances";
 import { agentConfig, renderSystemPrompt } from "@/cores/bots";
 import {
+  acceptSend,
   admitTurn,
   appendAssistantMessage,
   appendVisitorMessage,
   ConversationsStoreError,
   conversationMessages,
   InvalidMessageError,
+  lockTurn,
   markContactNotice,
+  MAX_SEND_ATTEMPT,
   MAX_VISITOR_TEXT_LENGTH,
+  SEND_ID_PATTERN,
+  sendState,
+  type SendState,
+  type TurnLock,
 } from "@/cores/conversations";
 import { streamChat, type CallOutcome, type CallResult } from "@/cores/models";
-import { admitPublicTurn, type PublicStatus } from "@/cores/publication";
+import { admitPublicTurn, type PublicStatus, type TurnStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
 import { drainSignal } from "@/platform/http";
@@ -40,7 +47,14 @@ export type TurnResult =
   | { kind: "rate_limited"; retryAfterSeconds: number }
   /** An error before any byte was produced; the visitor's message may be stored already. */
   | { kind: "failed" }
-  | { kind: "stream"; stream: ReadableStream<string>; messageRef: string };
+  /** Only for a request with a send (AGT-D22): another turn of the conversation is running, of this send or not. */
+  | { kind: "in_progress" }
+  /** The attempt was accepted before and left no whole answer: only a higher one generates again. */
+  | { kind: "retry_required"; attempt: number; answer?: { text: string; ref: string | null } }
+  /** The send has no whole answer and the visitor has asked something else since. */
+  | { kind: "superseded" }
+  /** The answer as it is generated, or the stored one of a send that has it whole. */
+  | { kind: "stream"; stream: ReadableStream<string>; messageRef: string | null };
 
 export interface TurnInput {
   token: string;
@@ -52,6 +66,9 @@ export interface TurnInput {
   language: unknown;
   /** The widget asks for the epilogue after a whole answer (AGT-D20); anything but true is not asking. */
   epilogue?: boolean;
+  /** The widget's id of the visitor's send and the number of the attempt, both or neither (AGT-D22). */
+  sendId?: unknown;
+  attempt?: unknown;
   signal?: AbortSignal | undefined;
 }
 
@@ -62,6 +79,44 @@ export interface Timing {
 }
 
 const TIMING: Timing = { lockRenewMs: 60_000 };
+
+interface Send {
+  sendId: string;
+  attempt: number;
+}
+
+/** The send of a request: null if it names none, undefined if what it says is malformed. */
+function sendOf({ sendId, attempt }: TurnInput): Send | null | undefined {
+  if (sendId === undefined && attempt === undefined) return null;
+  if (typeof sendId !== "string" || !SEND_ID_PATTERN.test(sendId)) return undefined;
+  if (typeof attempt !== "number" || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_SEND_ATTEMPT) return undefined;
+  return { sendId, attempt };
+}
+
+/**
+ * The text of a send's answer as every body carries it, the original's and its repetitions': without NUL, which is never
+ * stored, nor U+001E, asked for an epilogue or not. So whether it has any text does not depend on which request asks.
+ */
+const sendText = (text: string) => text.replaceAll("\u0000", "").replaceAll(EPILOGUE_SEPARATOR, "");
+
+/** What a send already stored gets instead of a turn, or null when this attempt may generate (AGT-D22). */
+function settledSend(state: SendState | null, attempt: number, text: string): TurnResult | null {
+  if (state === null) return null;
+  if (state.text !== text) return { kind: "invalid" };
+  const answer = state.answer && { text: sendText(state.answer.text), ref: state.answer.ref };
+  if (answer && state.answer?.complete) {
+    const stream = new ReadableStream<string>({
+      start(controller) {
+        controller.enqueue(answer.text);
+        controller.close();
+      },
+    });
+    return { kind: "stream", stream, messageRef: answer.ref };
+  }
+  if (state.superseded) return { kind: "superseded" };
+  if (attempt > state.attempt) return null;
+  return { kind: "retry_required", attempt: state.attempt, ...(answer ? { answer } : {}) };
+}
 
 const milliseconds = (seconds: number | null) => (seconds === null ? undefined : seconds * 1000);
 
@@ -78,6 +133,8 @@ export const runTurn = (input: TurnInput): Promise<TurnResult> => runTurnWith(in
  * Runs one visitor turn. No model call happens unless every step before it passes: the input is
  * valid, the token and origin are bound, the appearance is active and the turn is admitted.
  * After admission the visitor's message is stored first, so a failed turn never loses it.
+ * A request that names its send (AGT-D22) takes the lock first and is told what became of it, before the status, the
+ * spend cap and the counters, which say nothing about an answer that exists; it generates only if its attempt is new.
  * The in-flight lock is released exactly once, when the turn is over: after the answer is stored,
  * or at once if the turn fails before streaming.
  */
@@ -88,43 +145,58 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
   // Everything the visitor's message store would refuse is refused here, before any database access.
   if (trimmed.length === 0 || trimmed.length > MAX_VISITOR_TEXT_LENGTH || language.length > MAX_LANGUAGE_LENGTH) return { kind: "invalid" };
   if (trimmed.includes("\u0000") || !trimmed.isWellFormed()) return { kind: "invalid" };
+  const send = sendOf(input);
+  if (send === undefined) return { kind: "invalid" };
 
   const session = await bindSession({ token: input.token, origin: input.origin, panel: input.panel ?? null });
   if (session === null) return { kind: "unauthorized" };
   const { conversationId, clientId, botId, appearanceId, test } = session;
 
-  const brand = await brandFor(appearanceId, language);
-  if (brand === null) return { kind: "unauthorized" };
-  const { status, reservation } = await admitPublicTurn({ appearanceId, language: brand.language });
-  if (reservation === undefined) return { kind: "not_active", status };
-
-  const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId });
-  if (!admission.ok) {
-    reservation.release();
-    return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
-  }
-
-  // From here the lock and the place in the bot's spend cap are ours: released in the finally, unless the answer took
+  // The lock and the place in the bot's spend cap, once they are ours: released in the finally, unless the answer took
   // them over. Both are kept while the turn runs.
-  const renewing = setInterval(() => {
-    admission.renew();
-    reservation.renew();
-  }, timing.lockRenewMs);
-  renewing.unref();
+  let lock: TurnLock | undefined;
+  let reservation: TurnStatus["reservation"];
+  let renewing: NodeJS.Timeout | undefined;
   const release = () => {
     clearInterval(renewing);
-    admission.release();
-    reservation.release();
+    lock?.release();
+    reservation?.release();
   };
   let handedOver = false;
   try {
+    // From the start: a send holds the lock while it waits for its state and its place, which have no time limit either.
+    renewing = setInterval(() => {
+      lock?.renew();
+      reservation?.renew();
+    }, timing.lockRenewMs);
+    renewing.unref();
+    if (send !== null) {
+      const held = lockTurn(conversationId);
+      if (held === null) return { kind: "in_progress" };
+      lock = held;
+      // With the lock held no turn can start or end between this read and what is done about it.
+      const settled = settledSend(await sendState({ conversationId, sendId: send.sendId }), send.attempt, trimmed);
+      if (settled !== null) return settled;
+    }
+
+    const brand = await brandFor(appearanceId, language);
+    if (brand === null) return { kind: "unauthorized" };
+    const place = await admitPublicTurn({ appearanceId, language: brand.language });
+    reservation = place.reservation;
+    if (reservation === undefined) return { kind: "not_active", status: place.status };
+    const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId, lock });
+    if (!admission.ok) return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
+    lock = admission;
+
     const config = await agentConfig(botId);
     if (config === null) return fail(conversationId, "bot_missing");
     // The bot of the session's appearance must belong to the session's client; never call the model otherwise.
     if (config.clientId !== clientId) return fail(conversationId, "client_mismatch");
 
     try {
-      await appendVisitorMessage({ conversationId, text: trimmed });
+      if (send === null) await appendVisitorMessage({ conversationId, text: trimmed });
+      // Refused under the lock only if another process took the attempt (two versions running during a deploy).
+      else if (!(await acceptSend({ conversationId, ...send, text: trimmed }))) return { kind: "in_progress" };
     } catch (error) {
       return error instanceof InvalidMessageError ? { kind: "invalid" } : fail(conversationId, safeErrorCode(error));
     }
@@ -134,8 +206,9 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     let contactCreated: TurnTools["contactCreated"];
     const urls = createUrlRepair();
     try {
-      // The whole conversation, or the newest messages the bot's window says; if it does not fit the model, OpenRouter shortens it.
-      const messages = (await conversationMessages({ conversationId, ...(config.historyMessages === null ? {} : { last: config.historyMessages }) })).map(
+      // The whole conversation, or the newest messages the bot's window says, without the cut answer this attempt replaces;
+      // if it does not fit the model, OpenRouter shortens it.
+      const messages = (await conversationMessages({ conversationId, last: config.historyMessages ?? undefined, withoutAnswerTo: send?.sendId })).map(
         ({ role, text: content }) => ({ role, content }),
       );
       // Every id of the tools is the session's, and the language the one fitted to the appearance (LED-D16).
@@ -196,9 +269,9 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
 
     handedOver = true;
     // The call is recorded by now, so its place in the cap is free: the lock waits for the answer to be stored.
-    void chat.done.then(() => reservation.release());
+    void chat.done.then(() => reservation?.release());
     const epilogue = input.epilogue === true ? () => (contactCreated?.() === true ? { contact: "created" } : null) : undefined;
-    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended, urls, epilogue });
+    return await openAnswer(chat, { conversationId, clientId, botId, sendId: send?.sendId, model: config.model, release, noticeAppended: notice?.appended, urls, epilogue });
   } finally {
     if (!handedOver) release();
   }
@@ -293,7 +366,8 @@ async function noteRepairs(turn: { conversationId: string; clientId: string; bot
  *
  * With `epilogue` (the widget asked for it), a whole answer is followed by U+001E and the JSON it gives, when it gives
  * one, and the model's own U+001E never reach the body, so the only one there is the epilogue's (AGT-D20). The stored
- * text is not filtered. Without it, the body is the model's text and nothing else.
+ * text is not filtered. The body of a send never has them, epilogue or not, and an answer left with no text is not stored
+ * (AGT-D22). Without either, the body is the model's text and nothing else.
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
@@ -301,6 +375,7 @@ async function openAnswer(
     conversationId: string;
     clientId: string;
     botId: string;
+    sendId: string | undefined;
     model: string;
     release: () => void;
     noticeAppended: NoticeGate["appended"] | undefined;
@@ -313,7 +388,10 @@ async function openAnswer(
   const messageRef = randomBytes(24).toString("base64url");
   // A URL the model miscopied goes out, and is stored, as a tool gave it (AGT-D19).
   const reader = turn.urls.stream(chat.textStream).getReader();
-  const sent = (text: string) => (epilogue === undefined ? text : text.replaceAll(EPILOGUE_SEPARATOR, ""));
+  const sent = (text: string) => {
+    if (turn.sendId !== undefined) return sendText(text);
+    return epilogue === undefined ? text : text.replaceAll(EPILOGUE_SEPARATOR, "");
+  };
 
   let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>
@@ -321,12 +399,14 @@ async function openAnswer(
       try {
         const result = await chat.done;
         // Judged on what the body carries: with the epilogue asked for, an answer of nothing but U+001E reaches the
-        // visitor as no text at all, so it is `empty` (AGT-D20). What is stored is still the model's text.
+        // visitor as no text at all, so it is `empty` (AGT-D20). What is stored, if anything, is still the model's text.
         const seen = { ...result, text: sent(result.text) };
         const answer = answerOutcome(seen);
         if (answer === "cut" || answer === "empty") await noteIncomplete(seen, turn);
         try {
-          const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed", ref: messageRef });
+          // What the body leaves with no text must not replace the cut answer its send already has (AGT-D22).
+          const unseen = turn.sendId !== undefined && seen.text.trim() === "";
+          const stored = unseen ? null : await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed", ref: messageRef, sendId: turn.sendId });
           await noteRepairs(turn);
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
           // checked on the stored text, which the store may have cut.

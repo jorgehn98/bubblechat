@@ -220,14 +220,16 @@ export function createSessionStore(appearanceId: string) {
    * Applies the appearance's public policy after the config loads. When persistence is absent, a
    * stale localStorage entry is retired; when it is present, an invalid or expired local entry is
    * removed at mount (removing does not create an identifier, and keeps the legal text true). A valid
-   * remembered entry stays untouched until the visitor opens the chat.
+   * remembered entry stays untouched until the visitor opens the chat. Returns the token that stops being
+   * remembered because persistence is off: the server still gives it its longer life until it is told.
    */
-  function configure(persistence?: { days: number }): void {
+  function configure(persistence?: { days: number }): string | undefined {
     configured = true;
     persistenceDays = persistence && Number.isInteger(persistence.days) && persistence.days > 0 ? persistence.days : 0;
     if (persistenceDays === 0) {
+      const forgotten = peekFrom("local")?.token;
       removeKey("local");
-      return;
+      return forgotten;
     }
     const raw = rawFrom("local");
     if (raw !== null && raw !== "unavailable") {

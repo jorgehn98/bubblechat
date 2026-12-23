@@ -53,8 +53,8 @@ const patient: Timing = { lockRenewMs: 60_000 };
 async function conversation() {
   const seeded = await seed();
   const { token } = await openSession({ ...seeded, language: "en" });
-  const turn = (text: string, timing: Timing = patient, signal?: AbortSignal) =>
-    runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text, language: "en", signal }, timing);
+  const turn = (text: string, timing: Timing = patient, signal?: AbortSignal, send: { sendId?: string; attempt?: number } = {}) =>
+    runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text, language: "en", signal, ...send }, timing);
   const messages = async () =>
     (
       await rows<{ role: string; text: string; complete: boolean }>(sql`
@@ -273,6 +273,34 @@ describe("the session's lock while a turn with no time limit runs", () => {
 
   it("keeps the lock past its 5 minutes: a second turn is refused while the first still runs", async () => {
     expect(await secondTurnAfter(50)).toMatchObject({ kind: "rate_limited" });
+  });
+
+  it("keeps the lock of a send that waits longer than that for its place in the spend cap: a later attempt does not start beside it", async () => {
+    let clock = Date.UTC(2026, 11, 10, 10, 0, 0);
+    resetLimits({ now: () => clock });
+    const { turn, messages } = await conversation();
+    const sendId = "0123456789abcdef0123456789abcdef";
+    const attempt = (number: number) => turn("Question", { lockRenewMs: 50 }, undefined, { sendId, attempt: number });
+    fake.answer = answerWith(["Once"]);
+    const requests = fake.requests.length;
+    let first!: ReturnType<typeof attempt>;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`lock table mdl_client_accounts in access exclusive mode`);
+      first = attempt(1);
+      await vi.waitFor(async () => expect(await rows(sql`select 1 from pg_locks where relation = 'mdl_client_accounts'::regclass and not granted`)).toHaveLength(1));
+      for (let half = 0; half < 2; half++) {
+        clock += 4 * MINUTE;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      // Raced against a pause: without the lock it would wait for the table like the first.
+      expect(await Promise.race([attempt(2), new Promise((resolve) => setTimeout(resolve, 2_000, "started"))])).toEqual({ kind: "in_progress" });
+    });
+    for await (const part of streamOf(await first)) void part;
+    expect(fake.requests).toHaveLength(requests + 1);
+    expect(await messages()).toEqual([
+      ["user", "Question", true],
+      ["assistant", "Once", true],
+    ]);
   });
 
   it("is what makes the difference: a turn that does not renew loses the lock after 5 minutes", async () => {
