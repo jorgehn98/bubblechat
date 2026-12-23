@@ -19,8 +19,8 @@ export async function namesOf(scope: Scope, bot?: Bot): Promise<Names> {
 }
 
 /**
- * The current form fields of each bot, for their labels, whether the form is on or not: with the types
- * for the admin. A bot the caller cannot see has no fields, and its labels are the keys.
+ * The current form fields of each bot, for their labels, whether the form is on or not. A bot the
+ * caller cannot see has no fields, and its labels are the keys.
  */
 export async function fieldsOf(scope: Scope, botIds: readonly string[]): Promise<Map<string, LabeledField[]>> {
   const found = await formLabelsOfBots(scope, botIds);
@@ -35,7 +35,7 @@ export function mainColumns(forms: readonly (readonly LabeledField[])[], locale:
   const columns = new Map<string, string>();
   for (const form of forms) {
     for (const field of form) {
-      if (field.key !== "email" && field.type !== "textarea" && !columns.has(field.key)) columns.set(field.key, labelOf(field, locale));
+      if (field.key !== "email" && !field.long && !columns.has(field.key)) columns.set(field.key, labelOf(field, locale));
     }
   }
   return [...columns].slice(0, MAIN_COLUMNS).map(([key, label]) => ({ key, label }));

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { getBot } from "@/cores/bots";
+import { defineForm } from "@/cores/leads";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 
 import { admin, seedClient } from "./_test-kit";
@@ -62,6 +63,29 @@ describe("ContactsList", () => {
     expect(html).toContain(">Teléfono<");
     expect(html).not.toContain(">name<");
     expect(html).not.toContain(">phone<");
+  });
+
+  it("gives both roles the same columns: a long text never takes the place of a short field", async () => {
+    const seeded = await seedClient("ana@example.test");
+    await defineForm(admin, seeded.botId, {
+      enabled: true,
+      fields: [
+        { key: "email", labels: { es: "Correo electrónico", en: "Email" }, type: "email", required: true },
+        { key: "message", labels: { es: "Mensaje", en: "Message" }, type: "textarea", required: false },
+        { key: "name", labels: { es: "Nombre", en: "Name" }, type: "text", required: false },
+        { key: "phone", labels: { es: "Teléfono", en: "Phone" }, type: "phone", required: false },
+      ],
+    });
+    const bot = (await getBot(admin, seeded.botId))!;
+    for (const list of [
+      { scope: admin, bot, query: readQuery({}, "admin") },
+      { scope: seeded.client, query: readQuery({}, "client") },
+    ]) {
+      const html = renderToStaticMarkup(await ContactsList(list));
+      expect(html).toContain(">Nombre<");
+      expect(html).toContain(">Teléfono<");
+      expect(html).not.toContain(">Mensaje<");
+    }
   });
 
   it("gives a client user with several bots a bot select, and never lists another client's contacts", async () => {
