@@ -91,6 +91,7 @@ export const en = {
         mixed: "Choose the whole project or single services, not both.",
         too_many: "There are too many links: choose whole projects.",
         kind_not_railway: "To link projects, choose “Railway” as the source.",
+        none_ticked: "Tick at least one project or service, or choose “None” as the source.",
       },
       name: { too_long: "Use at most 120 characters." },
       monthlyUsd: {

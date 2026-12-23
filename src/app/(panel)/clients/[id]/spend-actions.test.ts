@@ -60,6 +60,22 @@ describe("the client's infrastructure source", () => {
     expect(infra.linkClient).not.toHaveBeenCalled();
   });
 
+  it("refuses Railway with nothing ticked, keeping the manual amount or the links the client has", async () => {
+    const manual = { clientId: "c", kind: "manual", manualAmount: "40.00", manualCurrency: "EUR", links: [] };
+    for (const current of [manual, linked]) {
+      infra.sources.mockResolvedValue([current]);
+      for (const links of [[], ["project:"]]) {
+        const state = await run({ intent: "source", kind: "railway", links });
+        expect(state.source).toMatchObject({ kind: "railway", errors: { links: "Marca al menos un proyecto o servicio, o elige «Ninguna» como fuente." } });
+      }
+    }
+    expect(infra.setClientSource).not.toHaveBeenCalled();
+    expect(infra.linkClient).not.toHaveBeenCalled();
+
+    // Removing the source on purpose is still there, with its confirmation.
+    expect((await run({ intent: "source", kind: "none", confirmUnlink: "yes" })).notice?.tone).toBe("success");
+    expect(infra.linkClient).toHaveBeenCalledWith(expect.anything(), { clientId: "c", links: [] });
+  });
   it("keeps the links while Railway is disconnected and its boxes are not on the screen", async () => {
     infra.connection.mockResolvedValue({ connected: false });
     await run({ intent: "source", kind: "railway" });
