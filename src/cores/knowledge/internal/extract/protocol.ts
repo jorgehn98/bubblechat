@@ -5,7 +5,9 @@ export type ExtractedKind = "pdf" | "docx";
 
 export type ChildFailure = "encrypted" | "too_many_pages" | "too_much_text" | "extraction_failed";
 
+export type DocxWarning = "tables_lost" | "images_lost" | "content_lost" | "hidden_text";
+
 export type ChildResult =
   | { ok: true; kind: "pdf"; /** Raw text of each page, in order. */ pages: string[] }
-  | { ok: true; kind: "docx"; markdown: string; warnings: ("tables_lost" | "images_lost")[] }
+  | { ok: true; kind: "docx"; markdown: string; warnings: DocxWarning[] }
   | { ok: false; code: ChildFailure };

@@ -6,11 +6,14 @@
 // source file with Node's type stripping (development, tests). For the second, everything it imports is
 // relative with an explicit .ts extension, uses erasable syntax only, and imports nothing from "@/".
 import mammoth from "mammoth";
+// @ts-expect-error -- mammoth's own zip reader, which it publishes without types.
+import { openZip } from "mammoth/lib/unzip.js";
 import { extractText, getDocumentProxy } from "unpdf";
 
 import { KNOWLEDGE_LIMITS } from "../limits.ts";
+import { hasHiddenText, hiddenStyles } from "./hidden.ts";
 import { walkHtml } from "./html.ts";
-import type { ChildFailure, ChildResult } from "./protocol.ts";
+import type { ChildFailure, ChildResult, DocxWarning } from "./protocol.ts";
 
 const BATCH_PAGES = 50;
 const silent = () => {};
@@ -52,20 +55,47 @@ async function extractPdf(input: Buffer): Promise<ChildResult> {
   return { ok: true, kind: "pdf", pages };
 }
 
+/** What mammoth reads the parts of a DOCX with. */
+interface DocxFile {
+  read(name: string, encoding?: string): Promise<unknown>;
+}
+
+// mammoth drops these elements with the text inside them, and says so in a message. Its other messages (unknown
+// styles, mostly) come with ordinary documents and lose nothing.
+const LOST_CONTENT = /^An unrecognised element was ignored: (?:w:(?:fldSimple|bdo|dir)|\{[^}]*\/math\}oMath(?:Para)?)$/;
+
 async function extractDocx(input: Buffer): Promise<ChildResult> {
+  // mammoth does not say which text is hidden, so its parts are looked at as it reads them: the styles always come
+  // before the bodies that use them, and nothing is unpacked or kept twice. Comments are read but not extracted.
+  const file = (await openZip({ buffer: input })) as DocxFile;
+  let styles: ReadonlySet<string> = new Set();
+  let hidden = false;
+  const watched: DocxFile = {
+    ...file,
+    read: async (name, encoding) => {
+      const content = await file.read(name, encoding);
+      if (typeof content === "string") {
+        if (content.includes("<w:styles")) styles = hiddenStyles(content);
+        else if (/<w:(?:document|footnotes|endnotes)[\s>]/.test(content)) hidden ||= hasHiddenText(content, styles);
+      }
+      return content;
+    },
+  };
   // Images are counted by the HTML walk and never read: the converter only hands back an empty source.
-  const converted = await mammoth.convertToHtml(
-    { buffer: input },
-    { convertImage: mammoth.images.imgElement(async () => ({ src: "" })), externalFileAccess: false },
-  );
+  const converted = await mammoth.convertToHtml({ file: watched } as unknown as Parameters<typeof mammoth.convertToHtml>[0], {
+    convertImage: mammoth.images.imgElement(async () => ({ src: "" })),
+    externalFileAccess: false,
+    // Dropped by default, which joins the words around them.
+    styleMap: ["br[type='page'] => br", "br[type='column'] => br"],
+  });
   const { markdown, tables, images } = walkHtml(converted.value);
   if (markdown.length > KNOWLEDGE_LIMITS.extractedChars) throw new Refused("too_much_text");
-  return {
-    ok: true,
-    kind: "docx",
-    markdown,
-    warnings: [...(tables > 0 ? (["tables_lost"] as const) : []), ...(images > 0 ? (["images_lost"] as const) : [])],
-  };
+  const warnings: DocxWarning[] = [];
+  if (tables > 0) warnings.push("tables_lost");
+  if (images > 0) warnings.push("images_lost");
+  if (converted.messages.some(({ message }) => LOST_CONTENT.test(message))) warnings.push("content_lost");
+  if (hidden) warnings.push("hidden_text");
+  return { ok: true, kind: "docx", markdown, warnings };
 }
 
 async function main(): Promise<ChildResult> {

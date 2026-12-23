@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getEventListeners } from "node:events";
 
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
@@ -334,6 +335,13 @@ describe("search", () => {
     await vi.waitFor(async () =>
       expect(await rows(sql`select outcome from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([{ outcome: "aborted" }]),
     );
+  });
+
+  it("leaves nothing listening on the caller's signal once it has answered", async () => {
+    const { signal } = new AbortController();
+    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: signal })).not.toEqual([]);
+    expect(fake.requests).toHaveLength(1);
+    expect(getEventListeners(signal, "abort")).toEqual([]);
   });
 
   it("trims and caps the query, answers nothing for an empty one, and attributes the embedding to the conversation", async () => {

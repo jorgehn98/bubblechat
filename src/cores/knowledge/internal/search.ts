@@ -174,6 +174,7 @@ export async function search(botId: string, query: string, { conversationId, abo
   const { embedding } = settings;
 
   let vector: number[] | null = null;
+  let giveUp: (() => void) | undefined;
   // Without a chunk of the bot's model (a reindex to a new one is running, KNO-D12) the vector branch can find nothing:
   // the question is not embedded, which saves the call, and the text branch answers alone, matching any of its words
   // as when the embedding fails, since a natural question seldom has a chunk with every one of them.
@@ -181,7 +182,7 @@ export async function search(botId: string, query: string, { conversationId, abo
     try {
       // Raced as well as passed on, so a caller that gives up does not wait for a call that is slow to notice it was aborted.
       const abandoned = new Promise<never>((_resolve, reject) => {
-        const giveUp = () => reject(new ModelCallError("aborted"));
+        giveUp = () => reject(new ModelCallError("aborted"));
         if (abortSignal?.aborted) giveUp();
         else abortSignal?.addEventListener("abort", giveUp, { once: true });
       });
@@ -204,6 +205,9 @@ export async function search(botId: string, query: string, { conversationId, abo
       vector = embeddings[0] ?? null;
     } catch (error) {
       await recordDegraded("knowledge.search_degraded", config.clientId, botId, error);
+    } finally {
+      // The signal can live as long as the process, and would keep this search with it.
+      if (giveUp) abortSignal?.removeEventListener("abort", giveUp);
     }
   }
   // Nobody will read what the text branch finds once the caller has given up.

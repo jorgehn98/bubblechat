@@ -32,7 +32,7 @@ import {
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
 import { QUEUED_PER_USER } from "./internal/limits";
-import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
+import { buildZip, startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 
 const hoisted = vi.hoisted(() => ({
   sent: [] as { name: string; data: unknown; options: unknown }[],
@@ -265,6 +265,19 @@ describe("addFile", () => {
     expect(first?.page).toBe(1);
     expect(await getDocument(admin, docx.id)).toMatchObject({ type: "docx", status: "ready", warnings: expect.arrayContaining(["tables_lost", "images_lost"]) });
     expect((await getDocument(admin, docx.id))?.preview).toContain("# Product guide");
+  });
+
+  it("keeps the warnings of lost content and hidden text with the document", async () => {
+    const { botId } = await seed();
+    const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+    const body = `<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>${"Internal notes about margins. ".repeat(5)}</w:t></w:r><m:oMath/></w:p>`;
+    const bytes = buildZip([
+      { name: "[Content_Types].xml", data: Buffer.from('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>') },
+      { name: "word/document.xml", data: Buffer.from(`<w:document ${ns}><w:body>${body}</w:body></w:document>`) },
+    ]);
+    const added = await addFile(admin, { botId, file: { name: "notes.docx", bytes } });
+    await extract(added.id);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "processing", warnings: ["content_lost", "hidden_text"] });
   });
 
   it("refuses at once what needs no reading to refuse, and stores nothing", async () => {

@@ -98,6 +98,63 @@ describe("extractFile: DOCX", () => {
   });
 });
 
+const paragraph = (runs: string) => `<w:p>${runs}</w:p>`;
+const run = (text: string, properties = "") => `<w:r>${properties && `<w:rPr>${properties}</w:rPr>`}<w:t>${text}</w:t></w:r>`;
+
+describe("extractFile: what a DOCX holds that needs care", () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+  const FILLER = "<w:p><w:r><w:t>A line of useful text about shipping and returns, long enough to be worth indexing when it is repeated. And again: shipping and returns.</w:t></w:r></w:p>";
+  const docx = (body: string, styles = "") =>
+    buildZip([
+      { name: "[Content_Types].xml", data: Buffer.from('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>') },
+      { name: "word/styles.xml", data: Buffer.from(`<w:styles ${W}>${styles}</w:styles>`) },
+      { name: "word/document.xml", data: Buffer.from(`<w:document ${W}><w:body>${FILLER}${body}</w:body></w:document>`) },
+    ]);
+  const extract = (body: string, styles?: string) => extractFile("a.docx", docx(body, styles));
+
+  it.each(["page", "column"])("keeps apart the words around a %s break inside a paragraph", async (type) => {
+    const { text } = await extract(paragraph(`${run("uno")}<w:r><w:br w:type="${type}"/></w:r>${run("dos")}`));
+    expect(text).toMatch(/uno\ndos$/);
+  });
+
+  it.each([
+    ["a simple field", `<w:fldSimple w:instr="AUTHOR">${run("Ana")}</w:fldSimple>`],
+    ["an equation", "<m:oMath><m:r><m:t>x+12</m:t></m:r></m:oMath>"],
+    ["an equation of its own line", "<m:oMathPara><m:oMath><m:r><m:t>x+12</m:t></m:r></m:oMath></m:oMathPara>"],
+    ["text with a forced direction", `<w:bdo w:val="rtl">${run("abc")}</w:bdo>`],
+    ["text with an embedded direction", `<w:dir w:val="rtl">${run("abc")}</w:dir>`],
+  ])("warns that the content of %s was lost", async (_what, element) => {
+    expect((await extract(paragraph(`${run("Precio =")}${element}`))).warnings).toEqual(["content_lost"]);
+  });
+
+  const HIDDEN_STYLE = '<w:style w:type="character" w:styleId="Nota"><w:name w:val="Nota"/><w:rPr><w:vanish/></w:rPr></w:style>';
+  it.each([
+    ["directly", run("interno", "<w:b/><w:vanish/>")],
+    ["by a character style", run("interno", '<w:rStyle w:val="Nota"/>')],
+    ["by a paragraph style", `<w:pPr><w:pStyle w:val="Nota"/></w:pPr>${run("interno")}`],
+  ])("warns of text hidden %s, which is extracted like the rest", async (_how, runs) => {
+    const { text, warnings } = await extract(paragraph(runs), HIDDEN_STYLE);
+    expect(text).toContain("interno");
+    expect(warnings).toEqual(["hidden_text"]);
+  });
+
+  it.each([
+    ["the property is off", run("visible", '<w:vanish w:val="0"/>')],
+    ["the run shows what its style hides", run("visible", '<w:rStyle w:val="Nota"/><w:vanish w:val="false"/>')],
+    ["only the paragraph mark is hidden", `<w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr>${run("visible")}`],
+    ["only a field code is hidden", `<w:r><w:rPr><w:vanish/></w:rPr><w:instrText>XE "visible"</w:instrText></w:r>${run("visible")}`],
+    ["it was hidden before a tracked change", run("visible", '<w:rPrChange w:id="1"><w:rPr><w:vanish/></w:rPr></w:rPrChange>')],
+  ])("does not warn of hidden text when %s", async (_when, runs) => {
+    expect((await extract(paragraph(runs), HIDDEN_STYLE)).warnings).toEqual([]);
+  });
+
+  it("gives every warning at once", async () => {
+    const table = `<w:tbl><w:tr><w:tc>${paragraph(run("celda"))}</w:tc></w:tr></w:tbl>`;
+    const { warnings } = await extract(`${table}${paragraph(`${run("interno", "<w:vanish/>")}<m:oMath/>`)}`);
+    expect(warnings.toSorted()).toEqual(["content_lost", "hidden_text", "tables_lost"]);
+  });
+});
+
 describe("extractFile: text and limits", () => {
   const body = "A line of useful text about shipping and returns. ".repeat(4);
 

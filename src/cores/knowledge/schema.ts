@@ -19,7 +19,7 @@ import { EMBEDDING_DIMENSIONS, KNOWLEDGE_LIMITS } from "./internal/limits";
 export const DOCUMENT_TYPES = ["text", "txt", "md", "pdf", "docx"] as const;
 /** Stored statuses; `replacing` is derived on read. `queued`: a PDF or DOCX waiting for its text to be extracted (KNO-D2). */
 export const STORED_STATUSES = ["queued", "processing", "ready", "failed"] as const;
-export const WARNINGS = ["tables_lost", "images_lost", "truncated"] as const;
+export const WARNINGS = ["tables_lost", "images_lost", "content_lost", "hidden_text", "truncated"] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(", "));
 

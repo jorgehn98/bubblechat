@@ -1133,7 +1133,7 @@ export const en = {
             "Over the limit: 2 MB for TXT and MD, 20 MB for PDF, 10 MB for DOCX and 200,000 characters of pasted text. Split it into parts.",
           too_many_pages: "The PDF has more than 300 pages. Split it and upload the parts separately.",
           encrypted: "The PDF is password-protected. Save it without protection and upload it again.",
-          no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+          no_text: "It has fewer than 100 characters of text. If it is a scanned document, upload a version with text: there is no OCR. If it is a short text, add it as “Pasted text”.",
           too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts.",
           unsupported_type: "That file type is not supported. Upload TXT, MD, PDF or DOCX, or paste the text.",
           docx_rejected:
@@ -1162,6 +1162,8 @@ export const en = {
         warnings: {
           tables_lost: "It had tables: their content was extracted as loose text and may have lost the order of rows and columns.",
           images_lost: "It had images: they were dropped, and any text inside them is missing.",
+          content_lost: "It had equations, certain Word fields or text with a forced direction that cannot be read: their content is missing. If you need it, write it as plain text in the document and upload it again.",
+          hidden_text: "It has text marked as hidden in Word: it was extracted like the rest and the assistant can use it to answer. If nobody should know it, delete it from the document and upload it again.",
           truncated: "The text was longer than the limit and was cut: what remains at the end is not used.",
         },
         queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
@@ -1183,7 +1185,7 @@ export const en = {
             too_large: "It is over the limit: 20 MB for a PDF and 10 MB for a DOCX. Split it into parts and upload it again.",
             too_many_pages: "The PDF has more than 300 pages. Split it into parts and upload them separately.",
             encrypted: "The PDF is password protected. Save it without protection and upload it again.",
-            no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+            no_text: "It has fewer than 100 characters of text. If it is a scanned document, upload a version with text: there is no OCR. If it is a short text, add it as “Pasted text”.",
             too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts and upload it again.",
             unsupported_type: "The file is not of a type that can be read. Upload a PDF or a DOCX, or paste the text.",
             docx_rejected:
