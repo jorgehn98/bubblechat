@@ -259,7 +259,7 @@ export type AppearanceEditorTemplateProps = {
    * an error, even when the person had moved to another tab and the errors are the same as last time.
    */
   attempt?: number;
-  /** Result of the last save. */
+  /** Result of the last save: a refusal is shown above the fields, a confirmation in the save bar. */
   notice?: { tone: "success" | "danger"; text: string };
   texts: AppearanceEditorTexts;
 };
@@ -303,12 +303,20 @@ export function AppearanceEditorTemplate({
   tryIt,
   images,
   action,
-  errors,
+  errors: refused,
   attempt = 0,
   notice,
   texts,
 }: AppearanceEditorTemplateProps) {
   const [values, setValues] = useState(initial);
+  const [domainDraft, setDomainDraft] = useState("");
+  // By language, the attempt whose button errors no longer apply: they go by place, and removing a button moves the rest.
+  const [buttonRemoved, setButtonRemoved] = useState<Record<string, number>>({});
+  // The confirmation stays beside Save, always in view, so it goes with the first change: that one is not saved.
+  const [told, setTold] = useState({ notice, values });
+  if (told.notice !== notice) setTold({ notice, values });
+  const refusal = notice?.tone === "danger" ? notice.text : undefined;
+  const confirmation = notice?.tone === "success" && told.values === values ? notice.text : undefined;
   const [previewCode, setPreviewCode] = useState(locales[0]?.code ?? "");
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewId = useId();
@@ -318,6 +326,23 @@ export function AppearanceEditorTemplate({
   const setCopy = (code: string, patch: Partial<AppearanceLocaleTexts>) =>
     setValues((v) => ({ ...v, texts: { ...v.texts, [code]: { ...v.texts[code]!, ...patch } } }));
 
+  // A domain typed and not added is saved too, as if it had been: the field would go on showing it.
+  const submit: FormAction = (formData) => {
+    const domain = domainDraft.trim().toLowerCase();
+    if (domain && !values.domains.includes(domain)) {
+      formData.append("domains", domain);
+      set("domains", [...values.domains, domain]);
+    }
+    setDomainDraft("");
+    return action(formData);
+  };
+
+  const errors = Object.fromEntries(
+    Object.entries(refused ?? {}).filter(([key]) => {
+      const code = /^texts\.([^.]+)\.buttons\./.exec(key)?.[1];
+      return code === undefined || buttonRemoved[code] !== attempt;
+    }),
+  );
   const shown = values.texts[previewCode];
   const words = (locales.find((l) => l.code === previewCode) ?? locales[0])?.widget;
   // As the widget: only an https link is shown.
@@ -332,10 +357,10 @@ export function AppearanceEditorTemplate({
           label: words?.poweredBy ?? "",
           name: (values.poweredBy.mode === "override" && values.poweredBy.name.trim()) || instanceName,
         };
-  const coatError = parseHexColor(values.coat) === null ? texts.style.coatInvalid : errors?.coat;
+  const coatError = parseHexColor(values.coat) === null ? texts.style.coatInvalid : errors.coat;
   const s = texts.style;
   const p = texts.poweredBy;
-  const errorKeys = Object.keys(errors ?? {});
+  const errorKeys = Object.keys(errors);
   const hasTextError = (code: string) => errorKeys.some((key) => key.startsWith(`texts.${code}.`));
   // Open the first language with an error, so the person sees what to fix.
   const firstWithError = locales.find((l) => hasTextError(l.code) || initial.texts[l.code]?.aiNotice.trim() === "");
@@ -412,20 +437,22 @@ export function AppearanceEditorTemplate({
 
         {/* The server validates and says which field to fix: the browser's own check would block the
             submit with no message when the bad value sits in a hidden language tab. */}
-        <form action={action} onReset={(event) => keepControlledFields(event, { conversationPersistence: values.conversationPersistence, proactiveEnabled: values.proactive.enabled })} noValidate className={styles.form}>
+        <form action={submit} onReset={(event) => keepControlledFields(event, { conversationPersistence: values.conversationPersistence, proactiveEnabled: values.proactive.enabled })} noValidate className={styles.form}>
           {version !== undefined && <input type="hidden" name="version" value={version} />}
-          <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
+          <StatusSlot tone="danger">{refusal}</StatusSlot>
           {!canEditStyle && <InlineAlert tone="info">{texts.readOnly}</InlineAlert>}
 
           <Card title={texts.identity.title}>
             <fieldset disabled={!canEditStyle} className={styles.plain}>
-              <Field label={texts.identity.name} help={texts.identity.nameHelp} error={errors?.name}>
+              <Field label={texts.identity.name} help={texts.identity.nameHelp} error={errors.name}>
                 {(f) => <Input {...f} name="name" value={values.name} onChange={(e) => set("name", e.target.value)} />}
               </Field>
               <Domains
                 domains={values.domains}
                 onChange={(domains) => set("domains", domains)}
-                error={errors?.domains}
+                draft={domainDraft}
+                onDraftChange={setDomainDraft}
+                error={errors.domains}
                 // Only whoever can change the domains is told about them.
                 sharedSuffixes={canEditStyle ? sharedSuffixes : []}
                 texts={texts.identity}
@@ -499,10 +526,10 @@ export function AppearanceEditorTemplate({
                 value={values.proactive.trigger}
                 options={(["after_delay", "idle"] as const).map((v) => ({ value: v, label: texts.proactive.triggers[v] }))}
                 onChange={(trigger) => set("proactive", { ...values.proactive, trigger })}
-                error={errors?.["proactive.trigger"]}
+                error={errors["proactive.trigger"]}
               />
               <p className={styles.help}>{texts.proactive.triggerHelp}</p>
-              <Field label={texts.proactive.delay} help={texts.proactive.delayHelp} error={errors?.["proactive.delaySeconds"]}>
+              <Field label={texts.proactive.delay} help={texts.proactive.delayHelp} error={errors["proactive.delaySeconds"]}>
                 {(f) => (
                   <Input
                     {...f}
@@ -545,6 +572,7 @@ export function AppearanceEditorTemplate({
                     defaults={l.widget}
                     value={values.texts[l.code]!}
                     onChange={(patch) => setCopy(l.code, patch)}
+                    onButtonRemoved={() => setButtonRemoved((r) => ({ ...r, [l.code]: attempt }))}
                     errors={errors}
                     texts={texts.copy}
                   />
@@ -569,7 +597,7 @@ export function AppearanceEditorTemplate({
               )}
               {values.poweredBy.mode === "override" && (
                 <div className={styles.pair}>
-                  <Field label={p.name} error={errors?.["poweredBy.name"]}>
+                  <Field label={p.name} error={errors["poweredBy.name"]}>
                     {(f) => (
                       <Input
                         {...f}
@@ -579,7 +607,7 @@ export function AppearanceEditorTemplate({
                       />
                     )}
                   </Field>
-                  <Field label={p.url} error={errors?.["poweredBy.url"]}>
+                  <Field label={p.url} error={errors["poweredBy.url"]}>
                     {(f) => (
                       <Input
                         {...f}
@@ -599,6 +627,7 @@ export function AppearanceEditorTemplate({
           {snippet !== undefined && <Snippet code={snippet} texts={texts.snippet} />}
 
           <div className={styles.footer}>
+            <StatusSlot className={styles.confirmation}>{confirmation}</StatusSlot>
             <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
           </div>
         </form>
@@ -718,17 +747,21 @@ function ImageField({
 function Domains({
   domains,
   onChange,
+  draft,
+  onDraftChange,
   error,
   sharedSuffixes,
   texts,
 }: {
   domains: string[];
   onChange: (domains: string[]) => void;
+  /** What is typed in the new-domain field. */
+  draft: string;
+  onDraftChange: (draft: string) => void;
   error?: string;
   sharedSuffixes: readonly string[];
   texts: AppearanceEditorTexts["identity"];
 }) {
-  const [draft, setDraft] = useState("");
   const labelId = useId();
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const draftRef = useRef<HTMLInputElement>(null);
@@ -741,7 +774,7 @@ function Domains({
   const add = () => {
     const domain = draft.trim().toLowerCase();
     if (domain && !domains.includes(domain)) onChange([...domains, domain]);
-    setDraft("");
+    onDraftChange("");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Enter adds the domain instead of submitting the whole form.
@@ -798,7 +831,7 @@ function Domains({
               {...f}
               ref={draftRef}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => onDraftChange(e.target.value)}
               onKeyDown={onKeyDown}
               inputMode="url"
               autoComplete="off"
@@ -819,6 +852,7 @@ function LocaleFields({
   defaults,
   value,
   onChange,
+  onButtonRemoved,
   errors,
   texts: t,
 }: {
@@ -827,6 +861,7 @@ function LocaleFields({
   defaults: { launcherLabel: string; inputPlaceholder: string; proactiveMessage: string };
   value: AppearanceLocaleTexts;
   onChange: (patch: Partial<AppearanceLocaleTexts>) => void;
+  onButtonRemoved: () => void;
   errors?: Partial<Record<string, string>>;
   texts: AppearanceEditorTexts["copy"];
 }) {
@@ -861,7 +896,10 @@ function LocaleFields({
   const addButton = useRef<HTMLButtonElement>(null);
   // Rows are keyed by index: after removing row i, the next row is the new row i.
   const removeButton = (i: number) => {
-    flushSync(() => onChange({ buttons: value.buttons.filter((_, j) => j !== i) }));
+    flushSync(() => {
+      onChange({ buttons: value.buttons.filter((_, j) => j !== i) });
+      onButtonRemoved();
+    });
     (i < value.buttons.length - 1 ? removeButtons.current[i] : addButton.current)?.focus();
   };
 

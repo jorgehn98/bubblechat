@@ -2092,6 +2092,8 @@ export const es: Messages = {
     subtitle: "Apariencia de {bot}",
     saved: "Apariencia guardada.",
     saveError: "No se ha guardado: revisa los campos marcados en rojo.",
+    savedPartly: "Solo se ha guardado una parte: corrige los campos marcados en rojo para guardar el resto.",
+    savedPartlyOnly: "Solo se ha guardado una parte.",
     create: { title: "Nueva apariencia", subtitle: "Una apariencia nueva para {bot}", save: "Crear apariencia", saving: "Creando…" },
     try: {
       action: "Probar",

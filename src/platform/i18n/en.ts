@@ -2091,6 +2091,8 @@ export const en = {
     subtitle: "Appearance of {bot}",
     saved: "Appearance saved.",
     saveError: "Not saved: check the fields marked in red.",
+    savedPartly: "Only part was saved: check the fields marked in red to save the rest.",
+    savedPartlyOnly: "Only part was saved.",
     create: { title: "New appearance", subtitle: "A new appearance for {bot}", save: "Create appearance", saving: "Creating…" },
     try: {
       action: "Try",

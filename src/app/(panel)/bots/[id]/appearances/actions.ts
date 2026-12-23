@@ -32,8 +32,8 @@ function refusedDomains(errors: unknown[], formData: FormData): string[] {
     });
 }
 
-/** The state of a failed attempt, from what the core said; any other error is rethrown. */
-function failure(m: Messages, errors: unknown[], formData: FormData): AppearanceFormState {
+/** The state of a failed attempt, from what the core said; any other error is rethrown. `partly`: something else was saved. */
+function failure(m: Messages, errors: unknown[], formData: FormData, partly = false): AppearanceFormState {
   const fields: Partial<Record<string, string>> = {};
   let form: string | undefined;
   for (const error of errors) {
@@ -45,7 +45,10 @@ function failure(m: Messages, errors: unknown[], formData: FormData): Appearance
   const domains = refusedDomains(errors, formData);
   const { invalid, invalidMany } = m.errors.fields.domains;
   if (domains.length > 0) fields.domains = fill(domains.length > 1 ? invalidMany : invalid, { domain: domains.join(", ") });
-  const text = Object.keys(fields).length > 0 ? m.appearances.saveError : (form ?? m.errors.generic);
+  const { saveError, savedPartly, savedPartlyOnly } = m.appearances;
+  const reason = form ?? m.errors.generic;
+  const marked = Object.keys(fields).length > 0;
+  const text = partly ? (marked ? savedPartly : `${savedPartlyOnly} ${reason}`) : marked ? saveError : reason;
   return { errors: fields, notice: { tone: "danger", text } };
 }
 
@@ -70,8 +73,9 @@ export async function createAppearanceAction(botId: unknown, _previous: Appearan
  * Saves an appearance: the patch (texts for a client user, everything for the admin), then each
  * image the form changed. `appearanceId` is bound by the page and only an id: the core answers an
  * unknown, malformed or another client's one with NotFoundError. Every part is tried, so the
- * errors of the patch and of the images come back together. The exception is an appearance that changed
- * after the form was loaded: then nothing is saved, images included (APP-D20).
+ * errors of the patch and of the images come back together, and the notice says when something was
+ * saved. The exception is an appearance that changed after the form was loaded: then nothing is
+ * saved, images included (APP-D20).
  */
 export async function saveAppearanceAction(appearanceId: unknown, _previous: AppearanceFormState, formData: FormData): Promise<AppearanceFormState> {
   const { scope } = await requireScope();
@@ -86,19 +90,25 @@ export async function saveAppearanceAction(appearanceId: unknown, _previous: App
     }
   };
 
-  let version = loadedVersion(formData);
+  const loaded = loadedVersion(formData);
+  let version = loaded;
+  let saved = false;
   await attempt(async () => {
-    version = await updateAppearance(scope, id, appearancePatch(scope.kind, formData), version);
+    version = await updateAppearance(scope, id, appearancePatch(scope.kind, formData), loaded);
+    // The version stays when the patch changed nothing; a form that posts none cannot tell.
+    saved = version !== loaded;
   });
   if (errors[0] instanceof ConflictError) return { ...failure(m, errors, formData), version };
   for (const kind of ["logo", "avatar"] as const) {
     await attempt(async () => {
       const image = await readImage(formData, kind);
-      if (image !== undefined) await setAppearanceImage(scope, id, kind, image);
+      if (image === undefined) return;
+      await setAppearanceImage(scope, id, kind, image);
+      saved = true;
     });
   }
   // What was saved shows even when something else was refused (image versions, thumbnails).
   refresh();
-  if (errors.length > 0) return { ...failure(m, errors, formData), version };
+  if (errors.length > 0) return { ...failure(m, errors, formData, saved), version };
   return { notice: { tone: "success", text: m.appearances.saved }, version };
 }
