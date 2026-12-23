@@ -3,9 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { getBot } from "@/cores/bots";
+import { openSession } from "@/cores/conversations";
+import { captureLead, defineForm } from "@/cores/leads";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 
-import { admin, seedClient } from "./_test-kit";
+import { admin, seedBot, seedClient } from "./_test-kit";
 import { readQuery } from "./_query";
 import { ContactsList } from "./ContactsList";
 
@@ -13,6 +15,13 @@ vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
 
 beforeAll(() => runMigrations(inject("testDatabaseUrl")));
 afterAll(() => closeDb());
+
+const field = (key: string, label: string, type: "email" | "text" | "textarea") => ({ key, labels: { es: label, en: label }, type, required: key === "email" });
+const contact = async (bot: Awaited<ReturnType<typeof seedBot>>, fields: Record<string, string>) => {
+  const { botId, appearanceId, clientId } = bot;
+  const { conversationId } = await openSession({ clientId, botId, appearanceId, language: "es" });
+  await captureLead({ botId, conversationId, appearanceId, language: "es", fields });
+};
 
 describe("ContactsList", () => {
   it("shows the admin one bot's contacts with the form's labels, the delivery state and the error code", async () => {
@@ -74,6 +83,45 @@ describe("ContactsList", () => {
     expect(html).toContain(">Constructora<");
     expect(html).toContain("ana@example.test");
     expect(html).not.toContain("native code");
+  });
+
+  it("gives both roles the same columns: a long text never takes the place of a short field", async () => {
+    const seeded = await seedClient("ana@example.test");
+    await defineForm(admin, seeded.botId, {
+      enabled: true,
+      fields: [
+        { key: "email", labels: { es: "Correo electrónico", en: "Email" }, type: "email", required: true },
+        { key: "message", labels: { es: "Mensaje", en: "Message" }, type: "textarea", required: false },
+        { key: "name", labels: { es: "Nombre", en: "Name" }, type: "text", required: false },
+        { key: "phone", labels: { es: "Teléfono", en: "Phone" }, type: "phone", required: false },
+      ],
+    });
+    const bot = (await getBot(admin, seeded.botId))!;
+    for (const list of [
+      { scope: admin, bot, query: readQuery({}, "admin") },
+      { scope: seeded.client, query: readQuery({}, "client") },
+    ]) {
+      const html = renderToStaticMarkup(await ContactsList(list));
+      expect(html).toContain(">Nombre<");
+      expect(html).toContain(">Teléfono<");
+      expect(html).not.toContain(">Mensaje<");
+    }
+  });
+
+  it("never shows a bot's long text in the column another bot's short field with the same key made", async () => {
+    const short = await seedBot();
+    const long = await seedBot(short.clientId);
+    await defineForm(admin, short.botId, { enabled: true, fields: [field("email", "Correo", "email"), field("info", "Referencia", "text")] });
+    await defineForm(admin, long.botId, { enabled: true, fields: [field("email", "Correo", "email"), field("name", "Nombre", "text"), field("info", "Descripción", "textarea")] });
+    await contact(short, { email: "ana@example.test", info: "DL-100" });
+    await contact(long, { email: "luis@example.test", name: "Luis", info: "Una descripción larga" });
+
+    const html = renderToStaticMarkup(await ContactsList({ scope: short.client, query: readQuery({}, "client") }));
+
+    expect(html).toContain(">Referencia<");
+    expect(html).toContain("DL-100");
+    expect(html).toContain("Luis");
+    expect(html).not.toContain("Una descripción larga");
   });
 
   it("gives a client user with several bots a bot select, and never lists another client's contacts", async () => {

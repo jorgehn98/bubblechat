@@ -30,7 +30,7 @@ export function requestOrigin(request: Request): string | null {
  */
 export async function panelCaller(request: Request, origin: string): Promise<PanelCaller | null> {
   if (origin !== panelOrigin()) return null;
-  const result = await getScope(request.headers);
+  const result = await getScope(request.headers, { renew: true });
   return { scope: result.status === "ok" ? result.scope : null };
 }
 

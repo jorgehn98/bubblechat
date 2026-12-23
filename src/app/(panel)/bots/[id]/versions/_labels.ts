@@ -2,7 +2,7 @@ import { userNames } from "@/cores/access";
 import type { AgentSettings, AgentVersionOrigin } from "@/cores/bots";
 import { safeErrorCode } from "@/platform/db";
 import { isUuid, type Scope } from "@/platform/domain";
-import type { Locale, Messages } from "@/platform/i18n";
+import type { Messages } from "@/platform/i18n";
 
 export type AgentFieldKey = keyof AgentSettings;
 
@@ -106,6 +106,3 @@ export async function actorNames(
     return null;
   }
 }
-
-export const timeFormat = (locale: Locale) =>
-  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });

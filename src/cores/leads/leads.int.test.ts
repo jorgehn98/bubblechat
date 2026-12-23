@@ -1271,18 +1271,18 @@ describe("leads: formLabels", () => {
 });
 
 describe("leads: formLabelsOfBots", () => {
-  it("gives each bot what formLabels gives it, and the admin the types of getForm too", async () => {
+  it("gives each bot what formLabels gives it, marking the long texts, to the admin and to the owning client alike", async () => {
     const withForm = await seedBot({ webhook: false });
     const bare = await seedBot({ form: false });
     const ids = [withForm.botId, bare.botId, randomUUID(), "not-a-uuid"];
 
     const found = await formLabelsOfBots(admin, ids);
     expect(Object.keys(found).toSorted()).toEqual([withForm.botId, bare.botId].toSorted());
-    for (const botId of [withForm.botId, bare.botId]) {
-      expect(found[botId]).toEqual((await getForm(admin, botId)).fields.map(({ key, labels, type }) => ({ key, labels, type })));
-    }
-    const own = await formLabelsOfBots(withForm.client, ids);
-    expect(own).toEqual({ [withForm.botId]: await formLabels(withForm.client, withForm.botId) });
+    const labels = await formLabels(admin, withForm.botId);
+    // The form's one textarea.
+    expect(found[withForm.botId]).toEqual(labels?.map((field) => (field.key === "note" ? { ...field, long: true } : field)));
+    expect(found[bare.botId]).toEqual(await formLabels(admin, bare.botId));
+    expect(await formLabelsOfBots(withForm.client, ids)).toEqual({ [withForm.botId]: found[withForm.botId] });
   });
 
   it("answers nothing for another client's bot or no ids, and refuses more than 200", async () => {

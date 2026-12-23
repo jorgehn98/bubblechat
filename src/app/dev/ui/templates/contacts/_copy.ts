@@ -76,6 +76,7 @@ const es = {
       to: "Hasta",
       delivery: "Envío",
       apply: "Aplicar",
+      daysHelp: "Los días cuentan en UTC.",
       deliveryOptions: {
         admin: { all: "Todos", none: "Sin webhook", pending: "Pendiente", delivered: "Entregado", failed: "Fallido" },
         client: { all: "Todos", delivered: "Entregado", undelivered: "Sin entregar" },
@@ -127,6 +128,7 @@ const en: typeof es = {
       to: "To",
       delivery: "Delivery",
       apply: "Apply",
+      daysHelp: "Days count in UTC.",
       deliveryOptions: {
         admin: { all: "All", none: "No webhook", pending: "Pending", delivered: "Delivered", failed: "Failed" },
         client: { all: "All", delivered: "Delivered", undelivered: "Not delivered" },

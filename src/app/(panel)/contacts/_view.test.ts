@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import type { FormField, Lead } from "@/cores/leads";
+import type { LabeledField, Lead } from "@/cores/leads";
 
 import { dictionary } from "@/platform/i18n";
 import { errorCodeText } from "@/ui/templates/leads/delivery";
 
 import { clip, deleteOn, deliveryDetails, detailFields, mainColumns } from "./_view";
 
-const field = (key: string, type: FormField["type"], es: string, en = es): FormField => ({ key, type, required: false, labels: { es, en } });
-const email = field("email", "email", "Correo", "Email");
-const name = field("name", "text", "Nombre", "Name");
-const phone = field("phone", "phone", "Teléfono", "Phone");
-const note = field("note", "textarea", "Nota", "Note");
+const field = (key: string, es: string, en = es): LabeledField => ({ key, labels: { es, en } });
+const email = field("email", "Correo", "Email");
+const name = field("name", "Nombre", "Name");
+const phone = field("phone", "Teléfono", "Phone");
+const note: LabeledField = { ...field("note", "Nota", "Note"), long: true };
 
 describe("mainColumns", () => {
   it("takes the first two fields after the email that fit a cell, with their labels in the panel's language", () => {
-    expect(mainColumns([[email, note, name, phone, field("city", "text", "Ciudad")]], "en")).toStrictEqual([
+    expect(mainColumns([[email, note, name, phone, field("city", "Ciudad")]], "en")).toStrictEqual([
       { key: "name", label: "Name" },
       { key: "phone", label: "Phone" },
     ]);

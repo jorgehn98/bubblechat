@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { sql } from "drizzle-orm";
 
@@ -6,6 +6,7 @@ import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { listEvents } from "@/platform/events";
 
 import { bootstrapAdmin, getScope, signIn, signOut } from ".";
+import { getAuth } from "./internal/auth";
 
 // The cookies of the Server Action response: signIn and signOut write them through next/headers.
 const jar = vi.hoisted(() => new Map<string, { value: string; options: Record<string, unknown> }>());
@@ -88,6 +89,40 @@ const exhaust = async (address: string) => {
 };
 // The event is written after the answer has left, so it is waited for.
 const recorded = (count: number) => vi.waitFor(async () => expect(await blocked()).toHaveLength(count));
+
+describe("a session more than a day old", () => {
+  it("is extended only with the cookie that carries it: when the caller can write it, never on its own", async () => {
+    await signIn(fromNewAddress(), { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const headers = sessionHeaders();
+    const token = decodeURIComponent((jar.get(SESSION) as { value: string }).value).split(".")[0] as string;
+    const daysLeft = async () => {
+      const [row] = await getDb().execute<{ days: number }>(
+        sql`select round(extract(epoch from expires_at - now()) / 86400)::int as days from acc_session where token = ${token}`,
+      );
+      return row?.days;
+    };
+    await getDb().execute(sql`update acc_session set expires_at = now() + interval '5 days' where token = ${token}`);
+    // The cookies Better Auth answers with, which its nextCookies plugin hands to Next.js.
+    let issued: string[] = [];
+    const { api } = getAuth();
+    const original = api.getSession;
+    const spy = vi.spyOn(api, "getSession").mockImplementation((async (context: { headers: Headers }) => {
+      const result = await original({ ...context, returnHeaders: true });
+      issued = result.headers.getSetCookie();
+      return result.response;
+    }) as typeof original);
+    onTestFinished(() => spy.mockRestore());
+
+    // A page: it cannot set a cookie, so the session stays as it was for the next Server Action to extend.
+    expect(await getScope(headers)).toMatchObject({ status: "password-change-required" });
+    expect(await daysLeft()).toBe(5);
+    expect(issued).toEqual([]);
+
+    expect(await getScope(headers, { renew: true })).toMatchObject({ status: "password-change-required" });
+    expect(await daysLeft()).toBe(7);
+    expect(issued.find((cookie) => cookie.startsWith(`${SESSION}=`))).toMatch(/max-age=604800;.*httponly/i);
+  });
+});
 
 describe("the sign-in limit's security event", () => {
   // Over thirty real sign-ins, each hashing a password.

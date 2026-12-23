@@ -103,7 +103,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   const bots = await botsByClient(scope, [...new Set([...listed, ...(month?.clients.map((c) => c.clientId) ?? [])])]);
   const m = dictionary(locale);
   const c = m.clients;
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const number = new Intl.NumberFormat(locale);
 
   const view = clientsMoneyView({

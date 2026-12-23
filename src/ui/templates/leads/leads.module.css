@@ -1,5 +1,12 @@
 /* Contacts list ------------------------------------------------------- */
 
+/* The form and its note, closer to each other than the gutter between blocks. */
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
 /* Equal filter fields, the button at its own width (as the conversations list). */
 .filterForm {
   display: flex;

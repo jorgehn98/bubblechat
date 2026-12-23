@@ -7,6 +7,8 @@ import { formatMoney, type Currency } from "@/platform/money";
 import { fill } from "@/ui/templates/fill";
 import type { TranscriptCall, TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 
+import { dateTimeFormat } from "../_dates";
+
 /** The tabs that list by what the analysis said; without one the list has every conversation. */
 export type AnalysisTab = "unresolved" | "flagged";
 
@@ -105,7 +107,7 @@ const tokenText = (number: Intl.NumberFormat, tokens: number | null) => (tokens 
  */
 export function callRows(locale: Locale, calls: readonly ConversationCall[], texts: CallTexts & CostPatterns): TranscriptCall[] {
   const number = new Intl.NumberFormat(locale);
-  const at = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const at = dateTimeFormat(locale);
   return calls.map((call, index) => ({
     id: String(index),
     time: at.format(call.at),
@@ -178,6 +180,8 @@ export type ToolSummaryTexts = {
   searchKnowledge: { done: string; failed: string };
   searchCatalogue: { done: string; failed: string };
   getCatalogueItem: { done: string; failed: string };
+  /** The same tool, asked for more than one reference. */
+  getCatalogueItems: { done: string; failed: string };
   beginContact: { done: string; failed: string };
   /** `cancelled`: the turn ended under it, and the contact may have been saved. */
   saveContact: { done: string; notSaved: string; failed: string; cancelled: string };
@@ -190,10 +194,8 @@ export type ToolSummaryTexts = {
 
 const MAX_QUOTED_CHARS = 120;
 
-/** The recorded string under `key`, trimmed and on one line, shortened with an ellipsis; undefined when it is not usable text. */
-function quoted(input: unknown, key: string): string | undefined {
-  if (typeof input !== "object" || input === null) return undefined;
-  const value = (input as Record<string, unknown>)[key];
+/** A recorded value, trimmed and on one line, shortened with an ellipsis; undefined when it is not usable text. */
+function quoted(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   // Line breaks become spaces first; then control and format characters go (the bidi overrides U+202A–U+202E and U+2066–U+2069 would reorder the line of the transcript).
   const text = withoutInvisible(value.replace(/\s+/g, " ")).replace(/ +/g, " ").trim();
@@ -210,18 +212,23 @@ function quoted(input: unknown, key: string): string | undefined {
  */
 export function toolSummary(call: Pick<TranscriptToolCall, "name" | "status" | "code" | "input" | "resultCount">, texts: ToolSummaryTexts): string {
   const failed = call.status !== "ok";
-  const withValue = (line: { done: string; failed: string }, key?: string): string => {
+  const input = (typeof call.input === "object" && call.input !== null ? call.input : {}) as Record<string, unknown>;
+  const withValue = (line: { done: string; failed: string }, recorded?: unknown): string => {
     const action = failed ? line.failed : line.done;
-    const value = key === undefined ? undefined : quoted(call.input, key);
+    const value = quoted(recorded);
     return value === undefined ? action : fill(texts.withValue, { action, value });
   };
   switch (call.name) {
     case "search_knowledge":
-      return withValue(texts.searchKnowledge, "query");
+      return withValue(texts.searchKnowledge, input.query);
     case "search_catalogue":
-      return withValue(texts.searchCatalogue, "query");
-    case "get_catalogue_item":
-      return withValue(texts.getCatalogueItem, "reference");
+      return withValue(texts.searchCatalogue, input.query);
+    case "get_catalogue_item": {
+      // Calls recorded before 1.0.6 carry one `reference`.
+      const recorded: unknown[] = Array.isArray(input.references) ? input.references : [input.reference];
+      const references = recorded.filter((reference) => typeof reference === "string");
+      return withValue(references.length > 1 ? texts.getCatalogueItems : texts.getCatalogueItem, references.join(", "));
+    }
     case "begin_contact":
       return withValue(texts.beginContact);
     case "save_contact":

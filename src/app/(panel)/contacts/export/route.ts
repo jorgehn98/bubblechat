@@ -18,7 +18,7 @@ import { filtersOf, readQuery } from "../_query";
  * The rows are written as they are read, so a large export never sits in memory.
  */
 export async function GET(request: NextRequest): Promise<Response> {
-  const { scope } = await requireScope();
+  const { scope } = await requireScope({ routeHandler: true });
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
   const query = readQuery(Object.fromEntries(request.nextUrl.searchParams), scope.kind);

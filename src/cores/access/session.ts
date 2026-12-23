@@ -38,9 +38,13 @@ export async function handleAuthRequest(request: Request): Promise<Response> {
  * the next request. A user who must change their password gets no scope, only
  * their id for changeOwnPassword. Call it from every panel page, Server Action
  * and route handler.
+ *
+ * `renew` lets a session more than a day old be extended. Only a Server Action or a route
+ * handler may ask for it: a page cannot write the cookie, and extending only the row would
+ * use up the day's renewal and leave the browser's cookie to expire (ACC-D16).
  */
-export async function getScope(headers: Headers): Promise<ScopeResult> {
-  const session = await getAuth().api.getSession({ headers });
+export async function getScope(headers: Headers, { renew = false }: { renew?: boolean } = {}): Promise<ScopeResult> {
+  const session = await getAuth().api.getSession({ headers, query: { disableRefresh: !renew } });
   if (!session) return { status: "anonymous" };
   const [user] = await getDb()
     .select({

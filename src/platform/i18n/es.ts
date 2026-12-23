@@ -906,6 +906,7 @@ export const es: Messages = {
         searchKnowledge: { done: "Consultó el conocimiento", failed: "No pudo consultar el conocimiento" },
         searchCatalogue: { done: "Buscó en el catálogo", failed: "No pudo buscar en el catálogo" },
         getCatalogueItem: { done: "Consultó una referencia del catálogo", failed: "No pudo consultar la referencia del catálogo" },
+        getCatalogueItems: { done: "Consultó varias referencias del catálogo", failed: "No pudo consultar las referencias del catálogo" },
         beginContact: {
           done: "Mostró el aviso de privacidad y pidió los datos de contacto",
           failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",

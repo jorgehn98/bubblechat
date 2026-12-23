@@ -74,6 +74,7 @@ export default async function ConversationsGallery({ searchParams }: { searchPar
           hidden: state === "admin" ? undefined : { state },
           from: range.from,
           to: range.to,
+          dateNote: c.daysHelp,
           // With analytics off the conversations have no status, so there are no tabs.
           status: analyticsOff
             ? undefined

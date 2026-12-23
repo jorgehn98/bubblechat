@@ -28,7 +28,7 @@ export type ConversationFilters = {
   /** `YYYY-MM-DD`, the date inputs' own format. */
   from?: string;
   to?: string;
-  /** What the dates filter by, when it is not what the list shows. */
+  /** What the dates count by: that the days are UTC, and what they filter when it is not what the list shows. */
   dateNote?: string;
   /** Status tabs as links: Todas / Sin resolver / Marcadas. Omit them while conversations have no status. */
   status?: Array<{ key: string; label: string; href: string; current?: boolean }>;
@@ -129,7 +129,14 @@ export function ConversationsListTemplate({
       <PageHeader title={texts.title} subtitle={texts.subtitle} />
       <div className={styles.filters}>
         {filters.status && texts.filters.status && <LinkTabs label={texts.filters.status} tabs={filters.status} />}
-        <form action={filterAction} method="get" className={styles.filterForm} aria-label={texts.filters.label}>
+        <form
+          // The inputs are uncontrolled and a link that takes the filters off keeps the form mounted: other applied filters are another form, so its defaults count again.
+          key={[filters.bot?.value, filters.appearance?.value, filters.from, filters.to].join("|")}
+          action={filterAction}
+          method="get"
+          className={styles.filterForm}
+          aria-label={texts.filters.label}
+        >
           {filters.bot && (
             <Field label={texts.filters.bot}>
               {(p) => (

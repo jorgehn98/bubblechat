@@ -10,9 +10,10 @@ import { fill } from "@/ui/templates/fill";
 import { AgentVersionsListTemplate } from "@/ui/templates/bot/AgentVersionsListTemplate";
 
 import { requireAdmin } from "../../../_auth/access";
+import { dateTimeFormat } from "../../../_dates";
 import { first, type SearchParams } from "../../../_params";
 import { PanelShell } from "../../../_shell/PanelShell";
-import { actorLabel, actorNames, fieldLabel, originLabel, timeFormat } from "./_labels";
+import { actorLabel, actorNames, fieldLabel, originLabel } from "./_labels";
 
 const PAGE_SIZE = 25;
 
@@ -53,7 +54,7 @@ export default async function BotVersionsPage({ params, searchParams }: { params
     scope,
     page.items.map((item) => item.actor),
   );
-  const time = timeFormat(locale);
+  const time = dateTimeFormat(locale);
   const rows = page.items.map((item) => ({
     id: item.id,
     time: time.format(item.createdAt),

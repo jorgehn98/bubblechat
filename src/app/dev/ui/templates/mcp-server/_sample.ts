@@ -157,8 +157,8 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
   ];
 }
 
-const refreshed: ByLang = { es: "9 dic 2026, 10:42", en: "Dec 9, 2026, 10:42" };
-const failedAt: ByLang = { es: "9 dic 2026, 11:15", en: "Dec 9, 2026, 11:15" };
+const refreshed: ByLang = { es: "9 dic 2026, 10:42 UTC", en: "Dec 9, 2026, 10:42 UTC" };
+const failedAt: ByLang = { es: "9 dic 2026, 11:15 UTC", en: "Dec 9, 2026, 11:15 UTC" };
 const downSince: ByLang = { es: "11:20", en: "11:20 AM" };
 const summary: ByLang = { es: "7 herramientas, 2 activas", en: "7 tools, 2 active" };
 

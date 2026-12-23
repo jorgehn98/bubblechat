@@ -10,7 +10,7 @@ const missing = () => new Response(null, { status: 404, headers: { "Cache-Contro
 
 /** `GET /knowledge/catalogue/export?bot=<id>`: the bot's catalogue as a CSV download, for who can see the bot. */
 export async function GET(request: Request): Promise<Response> {
-  const { scope } = await requireScope();
+  const { scope } = await requireScope({ routeHandler: true });
   const bot = new URL(request.url).searchParams.get("bot");
   if (!isUuid(bot)) return missing();
   try {

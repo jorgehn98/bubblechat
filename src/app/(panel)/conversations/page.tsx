@@ -207,7 +207,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
                 }
               : undefined,
           hidden: tab === undefined ? undefined : { tab },
-          dateNote: tab === undefined ? undefined : c.tabs.dateNote,
+          dateNote: tab === undefined ? m.activity.filters.daysHelp : `${c.tabs.dateNote} ${m.activity.filters.daysHelp}`,
           from: query.from,
           to: query.to,
           status: ([undefined, "unresolved", "flagged"] as const).map((key) => ({

@@ -5,6 +5,8 @@ import type { AddDocumentError, AddDocumentErrorCode } from "@/ui/templates/know
 import type { DocumentDetail as DocumentDetailView } from "@/ui/templates/knowledge/DocumentDetailTemplate";
 import type { DocumentRow } from "@/ui/templates/knowledge/KnowledgeDocumentsTemplate";
 
+import { dateTimeFormat } from "../_dates";
+
 type Texts = Messages["knowledge"];
 
 /** The documents page of a bot; `extra` is added to the query. */
@@ -93,7 +95,7 @@ export function rowView(locale: Locale, doc: DocumentSummary, k: Texts): RowView
     chunksPhrase: hasChunks ? plural(locale, k.counts.chunks, doc.chunks) : undefined,
     status: doc.status,
     outdated: doc.outdated,
-    updated: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(doc.updatedAt),
+    updated: dateTimeFormat(locale).format(doc.updatedAt),
   };
 }
 
@@ -151,7 +153,7 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
     chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : plural(locale, k.counts.chunks, doc.chunks),
     // Null while access has no lookup of a name: the page then says only when it was added.
     uploadedBy: doc.createdBy ?? undefined,
-    uploaded: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(doc.createdAt),
+    uploaded: dateTimeFormat(locale, "long").format(doc.createdAt),
     embedding:
       admin && doc.embeddingModel !== null && doc.embeddingDimensions !== null ? `${doc.embeddingModel} · ${doc.embeddingDimensions}` : undefined,
     warnings: doc.warnings,
