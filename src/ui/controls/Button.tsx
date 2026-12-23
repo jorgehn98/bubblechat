@@ -84,20 +84,21 @@ export function Button(props: ButtonProps) {
     ...rest
   } = props;
   const explained = disabled && disabledReason !== undefined;
-  const blocked = explained || loading;
   const describedBy = cx(rest["aria-describedby"], explained && reasonId) || undefined;
 
   return (
     <>
       <button
         {...rest}
-        type={blocked ? "button" : type}
+        // While loading, a submit button stays one and its click is cancelled: without it, the browser would send a form
+        // of a single text field on Enter all the same.
+        type={explained ? "button" : type}
         className={classes}
         disabled={disabled && !explained}
-        aria-disabled={blocked || undefined}
+        aria-disabled={explained || loading || undefined}
         aria-busy={loading || undefined}
         aria-describedby={describedBy}
-        onClick={blocked ? undefined : onClick}
+        onClick={loading ? (event) => event.preventDefault() : explained ? undefined : onClick}
       >
         {loading || loadingLabel !== undefined ? (
           <span className={styles.stack}>
