@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { MAX_TURN_CHARS, type FeedbackValue, type PublicConfig } from "../api/types";
-import type { Chat, ChatItem, Notice } from "../chat/use-chat";
+import { type Chat, type ChatItem, type Notice, type Retry, startFailureText } from "../chat/use-chat";
 import { type Messages, statusMessage } from "../i18n/messages";
 import { renderMarkdown } from "../../../src/markdown/render";
 import { httpsUrl, imageUrl, useFullScreen } from "./appearance";
@@ -18,18 +18,20 @@ type Props = {
   apiOrigin: string;
   chat: Chat;
   t: Messages;
+  /** The message being written: kept by the caller, since the panel goes away each time it closes. */
+  draft: string;
+  setDraft: (draft: string) => void;
   onClose: () => void;
   /** Starts a new conversation (in the language detected again if the visitor had picked one). */
   onRestart: () => Promise<void>;
   onPickLanguage: (language: string) => void;
 };
 
-export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLanguage }: Props) {
+export function Panel({ config, apiOrigin, chat, t, draft, setDraft, onClose, onRestart, onPickLanguage }: Props) {
   const { texts, brand } = config;
   const panelRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLElement>(null);
-  const [draft, setDraft] = useState("");
   const followRef = useRef(true);
   // False once the visitor takes the focus out of the panel: then it is not the panel's to put back.
   const holdsFocusRef = useRef(false);
@@ -87,8 +89,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
   }, [chat.items]);
 
   /** Sends and leaves the focus on `next`: the button used is about to be disabled or removed. */
-  const send = (text: string, retryOf?: number, next: HTMLElement | null = inputRef.current): boolean => {
-    if (!chat.send(text, retryOf)) return false;
+  const send = (text: string, retry?: Retry, next: HTMLElement | null = inputRef.current): boolean => {
+    if (!chat.send(text, retry)) return false;
     followRef.current = true;
     next?.focus();
     return true;
@@ -258,7 +260,7 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                   imageHosts={imageHosts}
                   feedbackEnabled={config.feedbackEnabled === true}
                   t={t}
-                  onRetry={(text) => send(text, item.id)}
+                  onRetry={(retry) => send(retry.text, retry)}
                   onRate={(id, value) => void chat.rate(id, value)}
                 />
               ))}
@@ -266,8 +268,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
             {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
             {chat.phase === "failed" && (
               <div class="w-error">
-                <p>{chat.failure.text}</p>
-                {chat.failure.retry && (
+                <p>{startFailureText(chat.failure, t)}</p>
+                {!chat.failure.wait && (
                   <button type="button" onClick={() => void chat.start()}>
                     {t.retry}
                   </button>
@@ -365,7 +367,7 @@ function Item({
   imageHosts: string[];
   feedbackEnabled: boolean;
   t: Messages;
-  onRetry: (text: string) => void;
+  onRetry: (retry: Retry) => void;
   onRate: (id: number, value: FeedbackValue) => void;
 }) {
   if (item.kind === "user") {
@@ -373,6 +375,7 @@ function Item({
       <p class="msg msg-me">
         <Speaker name={t.you} />
         {item.text}
+        {item.unsent && <span class="w-note">{t.unsent}</span>}
       </p>
     );
   }

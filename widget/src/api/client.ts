@@ -72,8 +72,9 @@ export function createApi(origin: string) {
     async persistence(token: string, request: PersistenceRequest): Promise<PersistenceResponse> {
       return (await call("persistence", json(request), token)).json() as Promise<PersistenceResponse>;
     },
-    async history(token: string): Promise<HistoryResponse> {
-      return (await call("history", {}, token)).json() as Promise<HistoryResponse>;
+    /** `language`: the one its status comes in; without it, the one the conversation was opened in. */
+    async history(token: string, language?: string): Promise<HistoryResponse> {
+      return (await call(language ? `history?${new URLSearchParams({ lang: language })}` : "history", {}, token)).json() as Promise<HistoryResponse>;
     },
     /** Resolves with the reply stream and its message reference (null on an old server); errors before the stream reject with ApiError. */
     async turn(token: string, request: TurnRequest, signal?: AbortSignal): Promise<{ stream: ReadableStream<Uint8Array>; ref: string | null }> {

@@ -55,6 +55,16 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
   // Set when the first open starts the chat: `chat.phase` is still idle until the next render, and the page
   // can open, close and open again before it (`open(); close(); send()`), which would start two sessions.
   const startedRef = useRef(false);
+  // A chat that ended in a status asks again when it is next opened: the bot may be active by then.
+  useLayoutEffect(() => {
+    if (chat.phase === "status") startedRef.current = false;
+  });
+  const startChat = (startLanguage?: string) => {
+    startedRef.current = true;
+    void chat.start(startLanguage);
+  };
+  // Here, not in the panel, so closing the chat does not lose a message half written.
+  const [draft, setDraft] = useState("");
   // Once the visitor opens the chat or dismisses the bubble it never returns in this mounted widget.
   const [bubbleDone, setBubbleDone] = useState(false);
   // A session stored in the tab means the visitor opened the chat there; any new one comes from opening it.
@@ -78,10 +88,7 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
     // Opening the chat, by any way, uses up the bubble for this mounted widget.
     if (next) setBubbleDone(true);
     // Nothing is stored until this first open; before it, only the page load read a conversation already there.
-    if (next && !startedRef.current) {
-      startedRef.current = true;
-      void chat.start();
-    }
+    if (next && !startedRef.current) startChat();
     setOpen(next);
     emit(next ? "opened" : "closed");
   };
@@ -157,6 +164,11 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
     setConfig(next);
     // Apply the appearance's current policy to the store before any language choice or further action.
     chat.applyConfig(next.conversationPersistence);
+    // Open and not started: the chat shows why the bot is not active, and this answer is newer and in the new language.
+    if (openRef.current && !startedRef.current) {
+      if (next.status.state === "active") startChat(next.language);
+      else chat.showStatus(next.status, messagesFor(next.language));
+    }
     return next.language;
   }
 
@@ -227,6 +239,8 @@ export function App({ config: initialConfig, api, apiOrigin, store, page }: Prop
           apiOrigin={apiOrigin}
           chat={chat}
           t={t}
+          draft={draft}
+          setDraft={setDraft}
           onClose={close}
           onRestart={restart}
           onPickLanguage={(next) => void pickLanguage(next)}

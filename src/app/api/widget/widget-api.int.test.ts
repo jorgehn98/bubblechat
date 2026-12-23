@@ -497,6 +497,8 @@ async function conversation() {
   return { ...seeded, token };
 }
 
+const messageOf = async (response: Response) => ((await response.json()) as { status: { message: string } }).status.message;
+
 describe("GET /api/widget/history", () => {
   it("resumes the conversation of the token with its status", async () => {
     const { appearanceId, token } = await conversation();
@@ -522,6 +524,16 @@ describe("GET /api/widget/history", () => {
     const paused = (await (await history(token)).json()) as { messages: unknown[]; status: { state: string } };
     expect(paused.status.state).toBe("paused");
     expect(paused.messages).toHaveLength(2);
+  });
+
+  it("gives the status in the language asked for, or else in the one the conversation was opened in", async () => {
+    const { appearanceId, botId, token } = await conversation();
+    await setAdminStatus(admin, botId, "paused");
+    const resumed = async (query: string) => messageOf(await historyGet(widgetRequest("GET", `history${query}`, { origin: ORIGIN, ip: freshIp(), token })));
+
+    expect(await resumed("?lang=en")).toBe(defaultTexts().en.statusPaused);
+    expect(await resumed("")).toBe(defaultTexts().es.statusPaused);
+    expect(await messageOf(await config(appearanceId, { lang: "en" }))).toBe(defaultTexts().en.statusPaused);
   });
 
   it("marks an answer the provider cut short as incomplete", async () => {
