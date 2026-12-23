@@ -28,7 +28,7 @@ type ButtonAsButton = Common &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "className"> & {
     href?: undefined;
     ref?: Ref<HTMLButtonElement>;
-    /** Shows the spinner and `loadingLabel` in place of the label, without changing the width. */
+    /** Shows the spinner and `loadingLabel` in place of the label, without changing the width. Only from a client component. */
     loading?: boolean;
     loadingLabel?: ReactNode;
     /**

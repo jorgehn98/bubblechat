@@ -97,7 +97,7 @@ const es: ClientsCopy = {
     after: [
       "Añade sus usuarios: cada uno entra con una contraseña temporal y la cambia al entrar.",
       "Crea su bot desde Bots y asígnaselo.",
-      "Puedes renombrarlo o archivarlo cuando quieras. Archivado, nadie de ese cliente puede entrar.",
+      "Puedes renombrarlo o archivarlo cuando quieras. Archivado, nadie de ese cliente puede entrar y sus bots no responden en las webs.",
     ],
   },
   subtitle: "4 clientes activos y 1 archivado · 7 bots",
@@ -176,7 +176,7 @@ const en: ClientsCopy = {
     after: [
       "Add its users: each one signs in with a temporary password and changes it on the way in.",
       "Create its bot from Bots and assign it.",
-      "You can rename or archive it at any time. Once archived, nobody from that client can sign in.",
+      "You can rename or archive it at any time. Once archived, nobody from that client can sign in and its bots do not answer on their websites.",
     ],
   },
   subtitle: "4 active clients and 1 archived · 7 bots",
