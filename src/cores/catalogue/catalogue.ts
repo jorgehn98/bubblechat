@@ -133,16 +133,16 @@ export async function similarRows(scope: Scope, input: { botId: string; search: 
   return rows.map(toRow);
 }
 
-/** One row; null when missing, malformed or not visible. */
-export async function getRow(scope: Scope, rowId: string): Promise<CatalogueRow | null> {
+/** One row, with the hash of its values (`upsertRow`'s `expectedHash`); null when missing, malformed or not visible. */
+export async function getRow(scope: Scope, rowId: string): Promise<(CatalogueRow & { contentHash: string }) | null> {
   if (!isUuid(rowId)) return null;
   // The row's client comes from its catalogue, so the scope is checked in the same query.
   const [row] = await getDb()
-    .select({ id: catRows.id, botId: catRows.botId, ref: catRows.ref, data: catRows.data, updatedAt: catRows.updatedAt })
+    .select({ id: catRows.id, botId: catRows.botId, ref: catRows.ref, data: catRows.data, updatedAt: catRows.updatedAt, contentHash: catRows.contentHash })
     .from(catRows)
     .innerJoin(catCatalogues, eq(catCatalogues.botId, catRows.botId))
     .where(and(eq(catRows.id, rowId), scope.kind === "client" ? eq(catCatalogues.clientId, scope.clientId) : undefined));
-  return row ? toRow(row) : null;
+  return row ? { ...toRow(row), contentHash: row.contentHash } : null;
 }
 
 /** ASCII-safe part of a file name from a bot's name. */
@@ -205,6 +205,7 @@ export async function exportCsv(
 const upsertSchema = z.strictObject({
   botId: z.string().max(128),
   rowId: z.string().max(128).optional(),
+  expectedHash: z.string().max(128).optional(),
   values: z.record(z.string(), z.string()),
 });
 
@@ -214,10 +215,12 @@ const upsertSchema = z.strictObject({
  * (ref > 200 or cell > 5,000), `duplicate_ref` (another row has the same normalised reference).
  * ConflictError("no_columns") before the first import and
  * ConflictError("catalogue_too_large") for a save that grows the data past `maxDataBytes`.
+ * With `expectedHash` (the row's `contentHash` when it was read), ConflictError("row_changed") if its values are
+ * others by now, whoever changed them: `values` replaces the whole row, so it would undo that change (CAT-D5).
  * NotFoundError for an unknown bot or a row of another bot. Saving what is already stored changes and records nothing.
  */
-export async function upsertRow(scope: Scope, input: { botId: string; rowId?: string; values: Record<string, string> }): Promise<{ id: string }> {
-  const { botId, rowId, values } = parseInput(upsertSchema, input);
+export async function upsertRow(scope: Scope, input: { botId: string; rowId?: string; expectedHash?: string; values: Record<string, string> }): Promise<{ id: string }> {
+  const { botId, rowId, expectedHash, values } = parseInput(upsertSchema, input);
   const owner = await visibleOwner(scope, botId);
   if (owner === null || (rowId !== undefined && !isUuid(rowId))) throw new NotFoundError();
   return getDb().transaction(async (tx) => {
@@ -233,6 +236,10 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
     const { data, errors } = checkRowValues(catalogue.columns, catalogue.refKey, values);
     const ref = valueOf(data, catalogue.refKey);
     const refNorm = normalizeRef(ref);
+    const hash = contentHash(data);
+    if (existing && errors.size === 0 && existing.ref === ref && existing.contentHash === hash) return { id: existing.id };
+    // Before any field error: a column that is gone, or a reference taken meanwhile, is part of what changed.
+    if (existing && expectedHash !== undefined && expectedHash !== existing.contentHash) throw new ConflictError("row_changed");
     if (!errors.has(catalogue.refKey)) {
       const [clash] = await tx
         .select({ id: catRows.id })
@@ -242,8 +249,6 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
     }
     if (errors.size > 0) throw new InvalidInputError(Object.fromEntries(errors));
 
-    const hash = contentHash(data);
-    if (existing && existing.ref === ref && existing.contentHash === hash) return { id: existing.id };
     const write = {
       ref,
       refNorm,

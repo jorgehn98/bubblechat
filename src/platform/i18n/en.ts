@@ -67,6 +67,7 @@ export const en = {
       ref_column_invalid: "The reference column is not valid: choose one from the file. If the catalogue already has rows, it cannot be changed.",
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
+      row_changed: "This row changed after you opened it, so nothing was saved. Copy what you want to keep, reload the page and make your changes again.",
       catalogue_busy: "The catalogue is being imported. Try again in a moment.",
       catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
@@ -2311,6 +2312,7 @@ export const en = {
           category: "Category",
           none: "None",
           duplicate: "This column is chosen for two roles: choose another one in one of them.",
+          hidden: "{column} (hidden from the agent)",
         },
         reference: "Reference",
         help: [
@@ -2386,7 +2388,7 @@ export const en = {
           pending: "Reading the file…",
           errors: {
             too_large: "The file is over 20 MB. Split it or remove columns the agent does not need.",
-            too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
+            too_many_columns: "The file, or the catalogue once the file's new columns are added, has more than 60 columns. Remove from the file the ones the agent does not need or, if the catalogue has columns to spare, remove them in “Columns”, on the catalogue page, and upload it again.",
             cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
             bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
             empty_file: "The file is empty.",

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { getCatalogue, listRows } from "@/cores/catalogue";
+import { getCatalogue, getRow, listRows } from "@/cores/catalogue";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
@@ -53,6 +53,19 @@ async function seed() {
   return { botId, clientId, rows: rows.items };
 }
 
+/** What the row editor posts for A-1, with the hash it was opened with. */
+const typed = (contentHash: string | undefined, nombre: string, precio: string) =>
+  form([...(contentHash === undefined ? [] : [["contentHash", contentHash] as [string, string]]), ["col.referencia", "A-1"], ["col.nombre", nombre], ["col.precio", precio]]);
+
+/** A-1 open in the editor. */
+async function openRow() {
+  const { botId, rows } = await seed();
+  const { id } = rows.find((r) => r.ref === "A-1")!;
+  const read = async () => (await getRow(admin, id))!;
+  const save = (data: FormData) => saveRowAction(botId, id, back(botId), {}, data);
+  return { botId, read, save, loaded: (await read()).contentHash };
+}
+
 describe("saveRowAction", () => {
   it("creates a row from the editor's fields and goes back to the table with the notice", async () => {
     const { botId } = await seed();
@@ -69,6 +82,44 @@ describe("saveRowAction", () => {
     const after = (await listRows(admin, { botId, limit: 10 })).items;
     expect(after.find((r) => r.id === a1.id)?.values.nombre).toBe("Uno bis");
     expect(after.find((r) => r.id === b2.id)?.values.nombre).toBe("Dos");
+  });
+
+  describe("over a row that changed after it was opened", () => {
+    it("saves nothing, keeps what was typed and says why, also when trying again", async () => {
+      const { botId, read, save, loaded } = await openRow();
+      await importCsv(admin, botId, "referencia,precio\nA-1,15\n");
+      const refused = {
+        values: { referencia: "A-1", nombre: "Uno bis", precio: "10" },
+        errors: {},
+        formError: "This row changed after you opened it, so nothing was saved. Copy what you want to keep, reload the page and make your changes again.",
+      };
+      expect(await save(typed(loaded, "Uno bis", "10"))).toEqual(refused);
+      expect(await save(typed(loaded, "Uno bis", "10"))).toEqual(refused);
+      expect((await read()).values).toEqual({ referencia: "A-1", nombre: "Uno", precio: "15" });
+    });
+
+    it("says the row changed, and not that a field is wrong, when the change took a column away", async () => {
+      const { botId, save, loaded } = await openRow();
+      await redirectOf(saveColumnsAction(botId, back(botId), {}, form(columns({}, [["remove", "precio"], ["confirmRemove", "on"]]))));
+      expect(await save(typed(loaded, "Uno bis", "10"))).toMatchObject({ errors: {}, formError: expect.stringContaining("This row changed") });
+    });
+
+    it("saves twice in a row, repeats a save whose answer was lost, and is not stopped by a change of another row", async () => {
+      const { botId, read, save, loaded } = await openRow();
+      await importCsv(admin, botId, "referencia,precio\nB-2,25\n");
+      const done = `${back(botId)}&done=row_saved`;
+      expect(await redirectOf(save(typed(loaded, "Uno bis", "10")))).toBe(done);
+      expect(await redirectOf(save(typed(loaded, "Uno bis", "10")))).toBe(done);
+      expect(await redirectOf(save(typed((await read()).contentHash, "Uno ter", "10")))).toBe(done);
+      expect((await read()).values.nombre).toBe("Uno ter");
+    });
+
+    it("saves a form that does not say what it was opened with", async () => {
+      const { botId, read, save } = await openRow();
+      await importCsv(admin, botId, "referencia,precio\nA-1,15\n");
+      await redirectOf(save(typed(undefined, "Uno bis", "10")));
+      expect((await read()).values).toEqual({ referencia: "A-1", nombre: "Uno bis", precio: "10" });
+    });
   });
 
   it("hands back what was typed and says the reference is taken, under its own field", async () => {

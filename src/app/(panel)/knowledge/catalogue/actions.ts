@@ -43,7 +43,8 @@ function backTo(back: unknown): string {
 
 /**
  * Creates or saves a row. `botId`, `rowId` (absent for a new row) and `back` are bound by the page:
- * the editor posts only the cell values, and the scope is the session's.
+ * the editor posts the cell values and the hash of the ones it was opened with, so that a save over a row
+ * that changed meanwhile is refused (CAT-D5). The scope is the session's.
  */
 export async function saveRowAction(
   botId: unknown,
@@ -56,7 +57,9 @@ export async function saveRowAction(
   const m = dictionary(await getLocale());
   const values = rowValues(formData);
   try {
-    await upsertRow(scope, { botId: String(botId), rowId: typeof rowId === "string" ? rowId : undefined, values });
+    // A form that does not say what it was opened with (a page from before the field existed) saves unchecked.
+    const opened = formData.get("contentHash");
+    await upsertRow(scope, { botId: String(botId), rowId: typeof rowId === "string" ? rowId : undefined, expectedHash: typeof opened === "string" ? opened : undefined, values });
   } catch (error) {
     const described = describeKeyedErrors(m, error, new Set(Object.keys(values)));
     if (described === null) throw error;

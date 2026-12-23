@@ -65,6 +65,7 @@ export const es: Messages = {
       ref_column_invalid: "La columna de referencia no es válida: elige una del fichero. Si el catálogo ya tiene filas, no se puede cambiar.",
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
+      row_changed: "Esta fila ha cambiado desde que la abriste, así que no se ha guardado nada. Copia lo que quieras conservar, recarga la página y repite tus cambios.",
       catalogue_busy: "El catálogo se está importando, inténtalo en un momento.",
       catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
@@ -2313,6 +2314,7 @@ export const es: Messages = {
           category: "Categoría",
           none: "Ninguna",
           duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
+          hidden: "{column} (oculta al agente)",
         },
         reference: "Referencia",
         help: [
@@ -2388,7 +2390,7 @@ export const es: Messages = {
           pending: "Leyendo el fichero…",
           errors: {
             too_large: "El fichero pasa de 20 MB. Divídelo o quita columnas que el agente no necesita.",
-            too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
+            too_many_columns: "El fichero, o el catálogo al sumarle las columnas nuevas del fichero, pasa de 60 columnas. Quita del fichero las que el agente no necesita o, si sobran en el catálogo, quítalas en «Columnas», en la página del catálogo, y vuelve a subirlo.",
             cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
             bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
             empty_file: "El fichero está vacío.",

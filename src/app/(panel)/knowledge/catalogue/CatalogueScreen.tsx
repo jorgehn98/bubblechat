@@ -13,7 +13,7 @@ type CatalogueScreenProps = Omit<CatalogueTemplateProps, "columnsForm" | "editor
   saveColumns: (previous: ColumnsFormState, formData: FormData) => Promise<ColumnsFormState>;
   saveRow: (previous: RowFormState, formData: FormData) => Promise<RowFormState>;
   /** The open editor (`?row=`), without its action: that comes from `saveRow`. */
-  editor?: { rowId?: string; values: Record<string, string>; deleteAction?: FormAction; cancelHref: string };
+  editor?: { rowId?: string; contentHash?: string; values: Record<string, string>; deleteAction?: FormAction; cancelHref: string };
 };
 
 /**

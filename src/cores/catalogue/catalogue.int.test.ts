@@ -1100,7 +1100,11 @@ describe("catalogue: words of a query one by one", () => {
       await expect(search(botId, "quokka")).rejects.toThrow(/^Catalogue search failed: 57014$/);
       // The lookup's only transaction is the one that suggests references.
       failing.mockRejectedValueOnce(cancelled());
-      await expect(getByRefs(botId, ["quokka-1"])).rejects.toThrow(/^Catalogue lookup failed: 57014$/);
+      // The rows it had already read are answered, and the missing reference goes without suggestions.
+      expect((await getByRefs(botId, ["quokka-1", "a-1"])).items).toEqual([
+        { reference: "quokka-1", found: false, suggestions: [], containing: [] },
+        { reference: "a-1", found: true, row: { ref: "A-1", values: { sku: "A-1", name: "Taza" } } },
+      ]);
       expect(logged.mock.calls.map(([line]) => String(line))).toEqual([`Catalogue search of bot ${botId} failed: 57014`, `Catalogue lookup of bot ${botId} failed: 57014`]);
     } finally {
       failing.mockRestore();

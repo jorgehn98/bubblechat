@@ -36,7 +36,7 @@ const es = {
       pending: "Leyendo el fichero…",
       errors: {
         too_large: "El fichero pasa de 20 MB. Divídelo o quita columnas que el agente no necesita.",
-        too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
+        too_many_columns: "El fichero, o el catálogo al sumarle las columnas nuevas del fichero, pasa de 60 columnas. Quita del fichero las que el agente no necesita o, si sobran en el catálogo, quítalas en «Columnas», en la página del catálogo, y vuelve a subirlo.",
         cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
         bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
         empty_file: "El fichero está vacío.",
@@ -182,7 +182,7 @@ const en: typeof es = {
       pending: "Reading the file…",
       errors: {
         too_large: "The file is over 20 MB. Split it or remove columns the agent does not need.",
-        too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
+        too_many_columns: "The file, or the catalogue once the file's new columns are added, has more than 60 columns. Remove from the file the ones the agent does not need or, if the catalogue has columns to spare, remove them in “Columns”, on the catalogue page, and upload it again.",
         cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
         bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
         empty_file: "The file is empty.",
