@@ -107,7 +107,7 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
   useLayoutEffect(() => {
     languageRef.current = language;
   }, [language]);
-  // Taken away by the page: the turn stops as when the page closes, and what was on its way does nothing more.
+  // Taken away by the page: the turn stops as when the page closes, and asks the server nothing more.
   useLayoutEffect(
     () => () => {
       epochRef.current += 1;
@@ -164,6 +164,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     // The texts of the language the conversation starts in, not of the render that called it.
     const words = startLanguage === undefined || startLanguage === language ? t : messagesFor(startLanguage);
     setPhase("loading");
+    // What a status left painted may have been refused, or belong to a conversation that is no longer there.
+    setItems([]);
     announce(words.loading);
     try {
       if (fresh || pendingFreshRef.current) {
@@ -204,8 +206,6 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         // No resumable conversation: the retry after a failed creation must not pick up a stored one either.
         pendingFreshRef.current = true;
       }
-      // After a status, what is still painted belongs to a conversation that is no longer there.
-      setItems([]);
       // A new conversation passes its language; otherwise the interface's when asking, so one picked meanwhile counts.
       if (!(await newSession(epochRef.current, startLanguage))) return false;
       pendingFreshRef.current = false;
@@ -561,7 +561,8 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         announce(t.forgotten);
         return;
       }
-      if (epochRef.current !== epoch) return;
+      // By token: taking the widget away does not undo what the visitor asked for this conversation.
+      if (tokenRef.current !== token) return;
       const parsedExpiry = Date.parse(expiresAt);
       if (!Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
         if (tokenRef.current === token) {

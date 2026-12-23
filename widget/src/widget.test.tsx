@@ -349,6 +349,39 @@ describe("taken away by the page", () => {
     expect(callsTo("GET history")).toHaveLength(0);
   });
 
+  it("opens no conversation when the language picked before arrives afterwards", async () => {
+    const pending = deferred();
+    routes["GET config"] = [() => json(makeConfig()), pending.route];
+    routes["POST session"] = [() => noSession({ state: "paused", message: "En pausa." }), () => session("tok_late")];
+    await openWidget();
+    await vi.waitFor(() => expect(text()).toContain("En pausa."));
+    await pickLanguage("English");
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(2));
+
+    document.querySelector(HOST_TAG)?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    pending.resolve(json(makeConfig({ language: "en" })));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(callsTo("POST session")).toHaveLength(1);
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("still remembers the conversation when the server confirms it afterwards", async () => {
+    const pending = deferred();
+    const extended = inDays(30);
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST persistence"] = pending.route;
+    await openWidget();
+    await waitForField();
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(callsTo("POST persistence")).toHaveLength(1));
+
+    document.querySelector(HOST_TAG)?.dispatchEvent(new Event(UNMOUNT_EVENT));
+    pending.resolve(json({ expiresAt: extended }));
+
+    await vi.waitFor(() => expect(localEntry()).toMatchObject({ token: "tok_1", expiresAt: extended }));
+  });
+
   it("mounts nothing when the host was removed while the config loaded", async () => {
     let answer: ((response: Response) => void) | undefined;
     routes["GET config"] = () => new Promise<Response>((resolve) => (answer = resolve));
@@ -986,6 +1019,23 @@ describe("a bot that is not active", () => {
     await waitForField();
     expect(text()).toContain("Claro.");
     expect(callsTo("POST session")).toHaveLength(1);
+  });
+
+  it("does not show a refused message again while the conversation comes back, nor when it cannot", async () => {
+    const pending = deferred();
+    routes["POST turn"] = () => json({ error: { code: "not_active" }, status: paused }, 409);
+    routes["GET history"] = pending.route;
+    await openWidget();
+    await sendMessage("¿Seguimos?");
+    await vi.waitFor(() => expect(text()).toContain(paused.message));
+
+    await reopen();
+    await vi.waitFor(() => expect(callsTo("GET history")).toHaveLength(1));
+    expect(ownMessages()).toEqual([]);
+
+    pending.resolve(json({ error: { code: "internal" } }, 500));
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat."));
+    expect(ownMessages()).toEqual([]);
   });
 
   it("shows nothing of a conversation that expired while the bot was away", async () => {
