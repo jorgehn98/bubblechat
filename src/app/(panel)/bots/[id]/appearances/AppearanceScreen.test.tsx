@@ -339,6 +339,8 @@ describe("AppearanceScreen domain typed and not added", () => {
 });
 
 const value = (i: number) => host.querySelector<HTMLInputElement>(`input[name="texts.es.buttons.${i}.value"]`);
+const marked = () =>
+  [...host.querySelectorAll<HTMLInputElement>('input[name^="texts.es.buttons."][aria-invalid=true]')].map((input) => input.value);
 
 describe("AppearanceScreen welcome button refused", () => {
   const refusal: AppearanceFormState = { errors: { "texts.es.buttons.0.value": "bad link" }, notice: { tone: "danger", text: "x" } };
@@ -373,6 +375,40 @@ describe("AppearanceScreen welcome button refused", () => {
 
     await save({ ...refusal });
     expect(value(0)?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("keeps its error when others are removed, before or after it", async () => {
+    const buttons = ["https://a.example/", "http://bad.example", "https://c.example/"].map((url) => ({ label: url, kind: "link" as const, value: url }));
+    await act(async () => {
+      root.render(
+        <AppearanceScreen
+          key="three-buttons"
+          title="Faro"
+          canEditStyle
+          initial={{ ...appearance, texts: { ...appearance.texts, es: { ...appearance.texts.es!, buttons } } }}
+          sharedSuffixes={[]}
+          locales={c.locales}
+          instanceName="BubbleChat"
+          texts={c.texts}
+          tooLarge="too large"
+          refused="refused"
+          action={async () => next}
+        />,
+      );
+    });
+    const remove = (place: number) =>
+      act(async () => host.querySelector<HTMLElement>(`[aria-label="${c.texts.copy.removeButton} ${place}"]`)?.click());
+    await save({ errors: { "texts.es.buttons.1.value": "bad link" }, notice: { tone: "danger", text: "x" } });
+    expect(marked()).toEqual(["http://bad.example"]);
+
+    await remove(1);
+    expect(marked()).toEqual(["http://bad.example"]);
+    expect(selectedTab()).toContain(c.texts.copy.tabError);
+    await remove(2);
+    expect(marked()).toEqual(["http://bad.example"]);
+    await remove(1);
+    expect(marked()).toEqual([]);
+    expect(selectedTab()).not.toContain(c.texts.copy.tabError);
   });
 });
 

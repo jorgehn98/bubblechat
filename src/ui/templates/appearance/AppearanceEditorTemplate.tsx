@@ -313,8 +313,8 @@ export function AppearanceEditorTemplate({
 }: AppearanceEditorTemplateProps) {
   const [values, setValues] = useState(initial);
   const [domainDraft, setDomainDraft] = useState("");
-  // By language, the attempt whose button errors no longer apply: they go by place, and removing a button moves the rest.
-  const [buttonRemoved, setButtonRemoved] = useState<Record<string, number>>({});
+  // The buttons removed since the attempt was refused, in order: its errors go by place, and removing a button moves the rest.
+  const [removed, setRemoved] = useState<{ attempt: number; buttons: Array<{ code: string; place: number }> }>({ attempt, buttons: [] });
   // The confirmation stays beside Save, always in view, so it is only shown while the editor holds what was sent: it
   // goes with the first change, also one made while the save was on its way.
   const [posted, setPosted] = useState(initial);
@@ -347,9 +347,16 @@ export function AppearanceEditorTemplate({
   };
 
   const errors = Object.fromEntries(
-    Object.entries(refused ?? {}).filter(([key]) => {
-      const code = /^texts\.([^.]+)\.buttons\./.exec(key)?.[1];
-      return code === undefined || buttonRemoved[code] !== attempt;
+    Object.entries(refused ?? {}).flatMap(([key, error]) => {
+      const [, code, at, field] = /^texts\.([^.]+)\.buttons\.(\d+)\.(.+)$/.exec(key) ?? [];
+      if (code === undefined || removed.attempt !== attempt) return [[key, error]];
+      let place = Number(at);
+      for (const button of removed.buttons) {
+        if (button.code !== code || button.place > place) continue;
+        if (button.place === place) return [];
+        place -= 1;
+      }
+      return [[`texts.${code}.buttons.${place}.${field}`, error]];
     }),
   );
   const shown = values.texts[previewCode];
@@ -581,7 +588,9 @@ export function AppearanceEditorTemplate({
                     defaults={l.widget}
                     value={values.texts[l.code]!}
                     onChange={(patch) => setCopy(l.code, patch)}
-                    onButtonRemoved={() => setButtonRemoved((r) => ({ ...r, [l.code]: attempt }))}
+                    onButtonRemoved={(place) =>
+                      setRemoved((r) => ({ attempt, buttons: [...(r.attempt === attempt ? r.buttons : []), { code: l.code, place }] }))
+                    }
                     errors={errors}
                     texts={texts.copy}
                   />
@@ -874,7 +883,7 @@ function LocaleFields({
   defaults: { launcherLabel: string; inputPlaceholder: string; proactiveMessage: string };
   value: AppearanceLocaleTexts;
   onChange: (patch: Partial<AppearanceLocaleTexts>) => void;
-  onButtonRemoved: () => void;
+  onButtonRemoved: (place: number) => void;
   errors?: Partial<Record<string, string>>;
   texts: AppearanceEditorTexts["copy"];
 }) {
@@ -911,7 +920,7 @@ function LocaleFields({
   const removeButton = (i: number) => {
     flushSync(() => {
       onChange({ buttons: value.buttons.filter((_, j) => j !== i) });
-      onButtonRemoved();
+      onButtonRemoved(i);
     });
     (i < value.buttons.length - 1 ? removeButtons.current[i] : addButton.current)?.focus();
   };
