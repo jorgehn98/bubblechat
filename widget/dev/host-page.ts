@@ -157,6 +157,8 @@ export function renderHostPage(
       ul, li { list-style: square; margin: 1em; }
       svg { width: 200px !important; height: 200px !important; }
       img { filter: grayscale(1) blur(2px); }
+      :not(:defined) { display: none; }
+      body > * { position: relative; z-index: 1; opacity: 0.9; }
       /* Undoes the unset above for the API buttons only, so they look like buttons. */
       .api button { border: 1px solid; padding: 0.2em 0.6em; margin: 0.2em; cursor: pointer; }
     </style>

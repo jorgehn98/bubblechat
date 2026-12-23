@@ -440,6 +440,22 @@ describe("an answer the model did not finish", () => {
     fake.answer = answerWith(["ok"]);
     expect((await say(conversation, "Again")).status).toBe(200);
   });
+
+  it("neither stores nor sends back to the model an answer of only spaces", async () => {
+    const conversation = await open();
+    fake.answer = answerWith([" ", "\n\n"]);
+    expect((await readBody(await say(conversation, "First"))).error).toBeDefined();
+    expect(await messages(conversation.appearanceId)).toEqual([["user", "First", true]]);
+
+    // One stored before blank answers were left out.
+    await db.execute(sql`
+      insert into cnv_messages (conversation_id, role, text, complete) values (${await conversationId(conversation.appearanceId)}, 'assistant', ${"\n"}, false)`);
+    fake.answer = answerWith(["ok"]);
+    await readBody(await say(conversation, "Second"));
+
+    const sent = (fake.requests.at(-1)?.body.messages ?? []) as { role: string }[];
+    expect(sent.map(({ role }) => role)).toEqual(["system", "user", "user"]);
+  });
 });
 
 describe("limits", () => {

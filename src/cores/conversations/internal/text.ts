@@ -39,12 +39,12 @@ export function excerpt(text: string | null): string | null {
 }
 
 /**
- * The assistant's answer as stored, or null when there is nothing to store.
+ * The assistant's answer as stored, or null when there is nothing to store: no text, or only spaces.
  * It was already shown to the visitor, so it is repaired, never rejected: NUL
  * is removed and lone surrogates become U+FFFD. A long answer is stored whole: the
  * model's own limit is the only one (CNV-D3).
  */
 export function assistantText(text: string, complete: boolean): { text: string; complete: boolean } | null {
   const clean = text.replaceAll("\u0000", "").toWellFormed();
-  return clean.length === 0 ? null : { text: clean, complete };
+  return clean.trim() === "" ? null : { text: clean, complete };
 }

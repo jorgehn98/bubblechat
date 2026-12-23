@@ -30,7 +30,9 @@ export function GET(request: Request): Promise<Response> {
     const session = await bindSession({ token, origin, panel: await panelCaller(request, origin) });
     if (session === null) return apiError("unauthorized", { cors: origin });
     const messages = await history({ conversationId: session.conversationId, maxMessages: MAX_MESSAGES, maxChars: MAX_CHARS });
-    const status = await publicStatus({ appearanceId: session.appearanceId, language: session.language });
+    // The interface's language now: the visitor may have changed it since the conversation was opened.
+    const language = new URL(request.url).searchParams.get("lang") || session.language;
+    const status = await publicStatus({ appearanceId: session.appearanceId, language });
     return json(
       {
         messages: messages.map(({ role, text, at, complete, ref, feedback }) => ({

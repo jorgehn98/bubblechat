@@ -244,13 +244,15 @@ async function handlePersistence(req: IncomingMessage, origin: string, res: Serv
   sendJson(res, 200, { expiresAt: new Date(session.expiresAt).toISOString() }, headers);
 }
 
-function handleHistory(req: IncomingMessage, origin: string, res: ServerResponse): void {
+function handleHistory(req: IncomingMessage, url: URL, origin: string, res: ServerResponse): void {
   const headers = corsHeaders(origin);
   const auth = authenticate(req);
   if (!auth) return sendError(res, 401, "unauthorized", headers);
   const { appearance, language, messages } = auth.session;
   if (!appearance.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
-  const response: HistoryResponse = { messages, status: publicStatus(appearance, language) };
+  const asked = url.searchParams.get("lang");
+  const status = publicStatus(appearance, asked ? fitLanguage(asked, appearance.languages) : language);
+  const response: HistoryResponse = { messages, status };
   sendJson(res, 200, response, headers);
 }
 
@@ -364,7 +366,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<voi
     case "POST /api/widget/persistence":
       return handlePersistence(req, origin, res);
     case "GET /api/widget/history":
-      return handleHistory(req, origin, res);
+      return handleHistory(req, url, origin, res);
     case "POST /api/widget/turn":
       return handleTurn(req, origin, res);
     case "POST /api/widget/feedback":
