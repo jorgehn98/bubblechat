@@ -130,6 +130,8 @@ export function ConversationsListTemplate({
       <div className={styles.filters}>
         {filters.status && texts.filters.status && <LinkTabs label={texts.filters.status} tabs={filters.status} />}
         <form
+          // The inputs are uncontrolled and a link that takes the filters off keeps the form mounted: other applied filters are another form, so its defaults count again.
+          key={[filters.bot?.value, filters.appearance?.value, filters.from, filters.to].join("|")}
           action={filterAction}
           method="get"
           className={styles.filterForm}

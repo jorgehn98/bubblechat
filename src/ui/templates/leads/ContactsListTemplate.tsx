@@ -254,6 +254,8 @@ export function ContactsListTemplate({
       />
       <div className={styles.filters}>
         <form
+          // The inputs are uncontrolled and a link that takes the filters off keeps the form mounted: other applied filters are another form, so its defaults count again.
+          key={[filters.bot?.value, filters.appearance.value, filters.from, filters.to, filters.delivery].join("|")}
           action={filterAction}
           method="get"
           className={styles.filterForm}
