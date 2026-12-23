@@ -2382,7 +2382,7 @@ export const en = {
           pending: "Reading the file…",
           errors: {
             too_large: "The file is over 20 MB. Split it or remove columns the agent does not need.",
-            too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
+            too_many_columns: "The file, or the catalogue once the file's new columns are added, has more than 60 columns. Remove from the file the ones the agent does not need or, if the catalogue has columns to spare, remove them in “Columns”, on the catalogue page, and upload it again.",
             cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
             bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
             empty_file: "The file is empty.",

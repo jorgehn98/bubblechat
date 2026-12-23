@@ -2384,7 +2384,7 @@ export const es: Messages = {
           pending: "Leyendo el fichero…",
           errors: {
             too_large: "El fichero pasa de 20 MB. Divídelo o quita columnas que el agente no necesita.",
-            too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
+            too_many_columns: "El fichero, o el catálogo al sumarle las columnas nuevas del fichero, pasa de 60 columnas. Quita del fichero las que el agente no necesita o, si sobran en el catálogo, quítalas en «Columnas», en la página del catálogo, y vuelve a subirlo.",
             cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
             bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
             empty_file: "El fichero está vacío.",
