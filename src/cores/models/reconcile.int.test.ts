@@ -333,6 +333,7 @@ describe("reconciliation of a managed account", () => {
     expect(await eventsOf(clientId)).toEqual(events);
     expect(JSON.stringify(logs)).toContain("empty_activity");
   });
+
   it("accepts the day written with a time", async () => {
     const { clientId, hash } = await account();
     const row = activity(YESTERDAY, "openai/gpt-x", 0.1);

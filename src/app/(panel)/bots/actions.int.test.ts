@@ -198,6 +198,7 @@ describe("botAgentAction · spend cap", () => {
       expect(await monthly(id)).toBe(stored);
     }
   });
+
   it("takes the client of the cap from the bot and ignores a clientId in the form", async () => {
     const clientId = await newClient();
     const id = await created(clientId);

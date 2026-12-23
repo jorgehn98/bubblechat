@@ -76,6 +76,7 @@ describe("the client's infrastructure source", () => {
     expect((await run({ intent: "source", kind: "none", confirmUnlink: "yes" })).notice?.tone).toBe("success");
     expect(infra.linkClient).toHaveBeenCalledWith(expect.anything(), { clientId: "c", links: [] });
   });
+
   it("keeps the links while Railway is disconnected and its boxes are not on the screen", async () => {
     infra.connection.mockResolvedValue({ connected: false });
     await run({ intent: "source", kind: "railway" });

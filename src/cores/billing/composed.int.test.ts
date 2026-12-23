@@ -317,6 +317,7 @@ describe("breakdown", () => {
     await restoreClient(admin, c);
     expect((await rowsOf(DEC)).of(c).forecast).toBe("11.32");
   });
+
   it("gives the month so far but no forecast when only the forecast window has an unpriced day", async () => {
     await usage(a, "2001-11-28", "3", "T56_UNPRICED");
     expect((await rowsOf(DEC)).of(a)).toMatchObject({ amounts: { total: "38.92" }, forecast: null, missing: "infra_unpriced" });
