@@ -121,6 +121,28 @@ describe("findPerson", () => {
     expect(found.truncated).toBe(false);
   });
 
+  it("finds a lead by any of the form's emails and phones, and says why", async () => {
+    const bot = await seedBot();
+    await defineForm(admin, bot.botId, {
+      enabled: true,
+      fields: [
+        { key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true },
+        { key: "phone", labels: { es: "Teléfono", en: "Phone" }, type: "phone", required: false },
+        { key: "whatsapp", labels: { es: "WhatsApp", en: "WhatsApp" }, type: "phone", required: false },
+        { key: "billing_email", labels: { es: "Correo de facturación", en: "Billing email" }, type: "email", required: false },
+      ],
+    });
+    const billing = `Billing.${tag()}@Example.com`;
+    const digits = `6${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`;
+    const lead = await capture(bot, { email: `main.${tag()}@example.com`, phone: "+34911111111", whatsapp: `+34 ${digits}`, billing_email: billing });
+    await capture(bot, { email: `other.${tag()}@example.com`, whatsapp: "+34922222222" });
+
+    const reasons = async (query: { email?: string; phone?: string }) => (await findPerson(admin, query)).items.map((item) => [item.id, item.reasons]);
+    expect(await reasons({ email: billing.toUpperCase() })).toEqual([[lead.id, ["email"]]]);
+    expect(await reasons({ phone: `0034 ${digits}` })).toEqual([[lead.id, ["phone"]]]);
+    expect(await reasons({ email: billing, phone: `+34${digits}` })).toEqual([[lead.id, ["email", "phone"]]]);
+  });
+
   it("returns 200 leads at most and says there are more", async () => {
     const bot = await seedBot();
     const email = `many.${tag()}@example.com`;
