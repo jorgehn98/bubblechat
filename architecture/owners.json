@@ -265,6 +265,7 @@
       "tablePrefix": "cnv_",
       "publicSurface": "src/cores/conversations/index.ts",
       "channels": [
+        { "name": "acceptSend", "consumers": ["agent"] },
         "admitRead",
         "admitSession",
         "admitToolCall",
@@ -293,6 +294,7 @@
         "InvalidMessageError",
         "listConversations",
         "markContactNotice",
+        { "name": "MAX_SEND_ATTEMPT", "consumers": ["agent"] },
         "MAX_VISITOR_TEXT_LENGTH",
         "minutesSavedByTools",
         "openSession",
@@ -300,10 +302,13 @@
         "recordToolCall",
         "retentionFor",
         "retentionImpact",
+        { "name": "SEND_ID_PATTERN", "consumers": ["agent"] },
+        { "name": "sendState", "consumers": ["agent"] },
         "setRetention",
         "setSessionExpiry",
         "toolUses",
-        "transcript"
+        "transcript",
+        { "name": "turnInFlight", "consumers": ["agent"] }
       ]
     },
     "leads": {

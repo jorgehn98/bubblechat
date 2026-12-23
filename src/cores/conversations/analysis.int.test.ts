@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import { InvalidInputError } from "@/platform/domain";
 
-import { analysisInput, appendAssistantMessage, appendVisitorMessage, existingIds, idleForAnalysis, openSession } from "./index";
+import { acceptSend, analysisInput, appendAssistantMessage, appendVisitorMessage, existingIds, idleForAnalysis, openSession } from "./index";
 import { cnvConversations } from "./schema";
 
 const url = inject("testDatabaseUrl");
@@ -68,6 +68,24 @@ describe("idleForAnalysis", () => {
     expect(found[1]).toMatchObject({ clientId: client, botId: bot, appearanceId: "app_x", visitorMessages: 2, assistantMessages: 1 });
     // No text, whatever the row carries.
     expect(JSON.stringify(found)).not.toContain("message 0");
+  });
+
+  it("brings back an analysed conversation whose cut answer was replaced (CNV-D21)", async () => {
+    const bot = tag();
+    const { conversationId } = await openSession({ clientId: await newClient(), botId: bot, appearanceId: "app_x", language: "es" }, db);
+    const send = { conversationId, sendId: "0123456789abcdef0123456789abcdef" };
+    await acceptSend({ ...send, attempt: 1, text: "Hola" }, db);
+    await appendAssistantMessage({ ...send, text: "Bue", complete: false }, db);
+    const age = (minutes: number) => db.update(cnvConversations).set({ lastMessageAt: sql`${cnvConversations.lastMessageAt} - make_interval(mins => ${minutes})` }).where(eq(cnvConversations.id, conversationId));
+    await age(120);
+    const analyzed = [{ id: conversationId, analyzedUntil: new Date(Date.now() - 119 * 60_000), runs: 1 }];
+    const candidates = async () => (await idleForAnalysis({ ...base, analyzed })).filter((row) => row.botId === bot).map((row) => row.id);
+    expect(await candidates()).toEqual([]);
+
+    await acceptSend({ ...send, attempt: 2, text: "Hola" }, db);
+    await appendAssistantMessage({ ...send, text: "Buenas", complete: true }, db);
+    await age(31);
+    expect(await candidates()).toEqual([conversationId]);
   });
 
   it("leaves out what analytics says is analysed up to the last message or out of runs, and brings back a resumed one", async () => {

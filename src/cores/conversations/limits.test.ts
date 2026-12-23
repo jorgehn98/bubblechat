@@ -162,7 +162,7 @@ describe("turn in flight", () => {
     const conversation = randomUUID();
     const first = await turn("192.0.2.1", conversation);
     expect(first.ok).toBe(true);
-    expect(await turn("192.0.2.2", conversation)).toEqual({ ok: false, limit: "session", retryAfterSeconds: 2 });
+    expect(await turn("192.0.2.2", conversation)).toEqual({ ok: false, limit: "in_flight", retryAfterSeconds: 2 });
     expect((await finishedTurn("192.0.2.1", randomUUID())).ok).toBe(true);
 
     if (first.ok) first.release();
@@ -189,6 +189,19 @@ describe("turn in flight", () => {
     expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "session", retryAfterSeconds: 600 });
   });
 
+  it("says a turn is in flight before any counter that is also full, records nothing for it, and tells whether one runs", async () => {
+    const conversation = randomUUID();
+    await repeat(19, () => finishedTurn("192.0.2.1", conversation));
+    expect(limiter.turnInFlight(conversation)).toBe(false);
+    const twentieth = await turn("192.0.2.1", conversation);
+    expect(limiter.turnInFlight(conversation)).toBe(true);
+    expect(await turn("192.0.2.1", conversation)).toEqual({ ok: false, limit: "in_flight", retryAfterSeconds: 2 });
+    expect(events).toEqual([]);
+    if (twentieth.ok) twentieth.release();
+    expect(limiter.turnInFlight(conversation)).toBe(false);
+    expect(await turn("192.0.2.1", conversation)).toEqual({ ok: false, limit: "session", retryAfterSeconds: 600 });
+  });
+
   it("ignores a turn left in flight for more than 5 minutes", async () => {
     const conversation = randomUUID();
     await turn("192.0.2.1", conversation);
@@ -203,7 +216,7 @@ describe("turn in flight", () => {
     for (let minute = 0; minute < 30; minute++) {
       clock += MINUTE;
       running.renew();
-      expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "session", retryAfterSeconds: 2 });
+      expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "in_flight", retryAfterSeconds: 2 });
     }
     clock += 5 * MINUTE;
     expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
@@ -245,7 +258,7 @@ describe("turn in flight", () => {
     clock += 5 * MINUTE;
     expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
     if (stale.ok) stale.release();
-    expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "session", retryAfterSeconds: 2 });
+    expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "in_flight", retryAfterSeconds: 2 });
   });
 });
 

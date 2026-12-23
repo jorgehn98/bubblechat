@@ -32,3 +32,9 @@ export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
 
 /** The opaque reference of an assistant message that feedback is sent against (32 base64url characters). */
 export const MESSAGE_REF_PATTERN = /^[A-Za-z0-9_-]{32}$/;
+
+/** The id the widget gives a visitor's send, the same in every repetition of it (32 lowercase hexadecimal characters). */
+export const SEND_ID_PATTERN = /^[0-9a-f]{32}$/;
+
+/** The highest attempt of a send: what the integer column holds. */
+export const MAX_SEND_ATTEMPT = 2_147_483_647;
