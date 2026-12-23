@@ -46,10 +46,15 @@ export const alertBodySchema = z.strictObject({
     .transform((value) => value || null)
     .optional(),
   url: webUrl.optional(),
-  // ISO 8601 with a zone (`Z` or an offset), informative only.
+  // ISO 8601 with a zone (`Z` or an offset), informative only: a year that is no real time (.NET's empty date, say), or
+  // that Postgres refuses, is dropped and the alert stays. The offset can change the year, so it is read in UTC.
   at: z.iso
     .datetime({ offset: true, error: "invalid" })
-    .transform((value) => new Date(value))
+    .transform((value) => {
+      const date = new Date(value);
+      const year = date.getUTCFullYear();
+      return year >= 1970 && year <= 2999 ? date : null;
+    })
     .optional(),
   botId: z.uuid("invalid").optional(),
 });

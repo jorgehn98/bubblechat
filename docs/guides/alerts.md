@@ -36,7 +36,7 @@ Each client has at most one alerts key. The administrator creates, regenerates a
 | `title` | yes | 1 to 200 characters: what failed, **without values that change on every run** |
 | `detail` | no | up to 4,000 characters: a short message |
 | `url` | no | `http` or `https`, up to 2,000 characters: the link to the execution |
-| `at` | no | ISO 8601 with a time zone (`Z` or an offset): when it happened, for information only |
+| `at` | no | ISO 8601 with a time zone (`Z` or an offset): when it happened, for information only. A year outside 1970 to 2999 (in UTC) is ignored and the alert is kept without it |
 | `botId` | no | the id of one of the client's bots, if the failure is about one |
 
 Unknown fields are refused. Control characters other than tab and line feed, and bidirectional controls (which could show a title in another order than it has), are removed and the text is trimmed before the limits are checked. The URL is stored as the URL parser writes it (`HTTPS://Host.example` becomes `https://host.example/`), and the 2,000 characters apply to that form; a URL with a user name or password is refused. Leave out a field you do not have rather than sending an empty string or `null`.

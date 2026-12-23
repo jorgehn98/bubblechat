@@ -19,6 +19,8 @@ function refusal(body: unknown): Record<string, string> | null {
   }
 }
 
+const at = (value: string) => parseInput(alertBodySchema, { ...minimal, at: value }).at;
+
 describe("the body of an alert", () => {
   it("takes the three levels, warning as warn, and every optional field", () => {
     expect(parseInput(alertBodySchema, { ...minimal, level: "warning" }).level).toBe("warn");
@@ -74,6 +76,14 @@ describe("the body of an alert", () => {
     expect(refusal({ ...minimal, title: "t".repeat(201) })).toEqual({ title: "too_long" });
     expect(refusal({ ...minimal, detail: "d".repeat(4001) })).toEqual({ detail: "too_long" });
     expect(refusal({ ...minimal, url: urlOf(2001) })).toEqual({ url: "too_long" });
+  });
+
+  it("takes an alert whose time is outside 1970 to 2999 in UTC, without that time", () => {
+    for (const value of ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00+01:00", "0000-01-01T00:00:00Z", "9999-12-31T23:59:59-05:00", "1970-01-01T00:30:00+01:00", "2999-12-31T23:30:00-01:00"]) {
+      expect(at(value)).toBeNull();
+    }
+    expect(at("1969-12-31T23:30:00-01:00")).toEqual(new Date("1970-01-01T00:30:00Z"));
+    expect(at("3000-01-01T00:30:00+01:00")).toEqual(new Date("2999-12-31T23:30:00Z"));
   });
 
   it("refuses a missing or unknown field, a wrong type, a URL that is not http(s), a date without zone and a malformed bot", () => {
