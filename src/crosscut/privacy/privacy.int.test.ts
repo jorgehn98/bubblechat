@@ -192,6 +192,15 @@ describe("findSubject", () => {
     expect(await findSubject(admin, { conversationId: randomUUID() })).toEqual({ leads: [], conversations: [], truncated: false });
   });
 
+  it("finds a lead by the id of its conversation when the conversation is gone", async () => {
+    const bot = await seedBot();
+    const leadId = await leadWithoutConversation(bot, { email: `goneid.${tag()}@example.com` });
+    const [row] = await db().execute<{ conversation_id: string }>(sql`select conversation_id from led_leads where id = ${leadId}`);
+    const found = await findSubject(admin, { conversationId: (row as { conversation_id: string }).conversation_id });
+    expect(found.leads.map((l) => [l.id, l.reasons])).toEqual([[leadId, ["conversation"]]]);
+    expect(found.conversations).toEqual([]);
+  });
+
   it("refuses an empty query or a bad key, and every call for a client scope", async () => {
     const bot = await seedBot();
     const as = asClient(bot.clientId);
