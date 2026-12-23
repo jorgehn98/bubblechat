@@ -100,11 +100,11 @@ describe("Railway project tokens", () => {
 
   it("after a result, shows one empty token form and one of each card, whatever was typed before", async () => {
     const [first, second] = projectTokens("es", c.sample.railwayError);
-    const el = await mount({ connection: off, projectTokens: { rows: [first!] }, formKey: 1 });
+    const el = await mount({ connection: off, projectTokens: { rows: [first!] }, formKey: { token: 1, connect: 1, price: 1 } });
     const typed = el.querySelector<HTMLInputElement>("input[name=token]")!;
     typed.value = "a-pasted-project-token";
     // A saved token: the screen mounts the forms again with a new key, and the table has one row more.
-    await act(async () => root?.render(<RailwaySettingsTemplate {...base} connection={off} projectTokens={{ rows: [first!, second!] }} formKey={2} />));
+    await act(async () => root?.render(<RailwaySettingsTemplate {...base} connection={off} projectTokens={{ rows: [first!, second!] }} formKey={{ token: 2, connect: 1, price: 1 }} />));
     const tokens = [...el.querySelectorAll<HTMLInputElement>("input[name=token]")];
     expect(tokens).toHaveLength(1);
     expect(tokens[0]?.value).toBe("");
