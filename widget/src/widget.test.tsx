@@ -1004,6 +1004,23 @@ describe("a bot that is not active", () => {
     expect(storedEntry().token).toBe("tok_2");
     expect(text()).not.toContain("Claro.");
   });
+
+  it("shows nothing of a conversation that expired in a turn when the new one had to wait for the bot", async () => {
+    routes["POST turn"] = [textReply("Claro."), () => json({ error: { code: "unauthorized" } }, 401)];
+    routes["POST session"] = [() => session("tok_1"), () => noSession(paused), () => session("tok_2")];
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(text()).toContain("Claro."));
+    await sendMessage("¿Seguimos?");
+    await vi.waitFor(() => expect(text()).toContain(paused.message));
+
+    await reopen();
+
+    await waitForField();
+    expect(storedEntry().token).toBe("tok_2");
+    expect(text()).not.toContain("Claro.");
+    expect(ownMessages()).toEqual([]);
+  });
 });
 
 describe("conversation", () => {
@@ -1352,6 +1369,8 @@ describe("conversation", () => {
     expect(ownMessages()).toEqual(["Tú: Cuéntame más"]);
     expect(buttonNamed("Reintentar")).toBeUndefined();
     await waitForField();
+    // Only the look after the cut: the retry does not read it first.
+    expect(callsTo("GET history")).toHaveLength(1);
   });
 
   it("offers to retry a question the resumed conversation holds without an answer", async () => {

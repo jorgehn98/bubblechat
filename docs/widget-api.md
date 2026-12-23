@@ -8,7 +8,7 @@ The embeddable widget (`/widget.js`) talks to its BubbleChat instance through fi
 <script src="https://<instance>/widget.js" data-appearance="<appearanceId>" async></script>
 ```
 
-The widget derives the API base URL from the origin of its own `<script src>`, so the same snippet works on any instance. It mounts once per page even if the script is included twice, inside a Shadow DOM attached to `document.body`, so the host page's CSS does not reach its contents. Of the `<bubblechat-widget>` element itself, only `display` is left to the page: `bubblechat-widget { display: none }` hides the widget on purpose (on a checkout, for example).
+The widget derives the API base URL from the origin of its own `<script src>`, so the same snippet works on any instance. It mounts once per page even if the script is included twice, inside a Shadow DOM attached to `document.body`, so the host page's CSS does not reach its contents. On the `<bubblechat-widget>` element itself, the widget protects the properties that would break its fixed position or its stacking. It leaves `display` to the page: `bubblechat-widget { display: none }` hides the widget on purpose (on a checkout, for example).
 
 On a page with a nonce-based Content Security Policy, give the script the page's nonce (`<script nonce="…" src=…>`): the widget puts the same nonce on the `<style>` of its shadow root, which such a policy would otherwise block. Without a nonce on the script, the style has none.
 

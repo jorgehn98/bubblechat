@@ -203,9 +203,9 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         }
         // No resumable conversation: the retry after a failed creation must not pick up a stored one either.
         pendingFreshRef.current = true;
-        // After a status, what is still painted belongs to a conversation that is no longer there.
-        setItems([]);
       }
+      // After a status, what is still painted belongs to a conversation that is no longer there.
+      setItems([]);
       // A new conversation passes its language; otherwise the interface's when asking, so one picked meanwhile counts.
       if (!(await newSession(epochRef.current, startLanguage))) return false;
       pendingFreshRef.current = false;

@@ -92,8 +92,8 @@ const MAX_MODEL_CONVERSATION_CHARS = 2_000_000;
  * What the model reads of a conversation, oldest first: the whole conversation, or only the newest `last` messages
  * when the bot sets a window (BOT-D12). It does not open with assistant messages (the conversation the model reads
  * starts with the visitor), and beyond MAX_MODEL_CONVERSATION_CHARS the oldest messages are dropped; the newest
- * message always stays. An answer of only spaces, which older versions stored, is left out. No other bound: a conversation too long for the model is for OpenRouter to compress
- * (AGT-D4). An unknown conversation has no messages.
+ * message always stays. An answer of only spaces, which older versions stored, is left out. No other bound: a
+ * conversation too long for the model is for OpenRouter to compress (AGT-D4). An unknown conversation has no messages.
  */
 export async function conversationMessages(
   input: { conversationId: string; last?: number },
