@@ -56,7 +56,7 @@ services:
     image: ${BUBBLECHAT_IMAGE:?set BUBBLECHAT_IMAGE to ghcr.io/<owner>/bubblechat:<version>}
     build: !reset null
     environment:
-      # No development default in production: compose stops if the password is missing.
+      # Compose stops if a password is missing, but accepts the development defaults of .env.example: replace both.
       DATABASE_URL: postgres://bubblechat:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/bubblechat
   db:
     environment:
@@ -68,7 +68,7 @@ services:
 
 The base file publishes Postgres on `127.0.0.1:55432` for local development and the integration tests, which need that port; a production host does not, and the app does not use it. On an arm64 host, remove the two `app` lines from the override (keep the `db` part), check out the release tag and run `docker compose up -d --build`, which builds the image from the checkout.
 
-Then pass both files on every command, with the version in the environment (or in `.env`):
+Fill in `.env` first, with your own two Postgres passwords ([Configuration](#configuration)). Then pass both files on every command, with the version in the environment (or in `.env`):
 
 ```sh
 export BUBBLECHAT_IMAGE="ghcr.io/<owner>/bubblechat:<version>@sha256:<digest>"
@@ -85,6 +85,8 @@ cp .env.example .env
 chmod 600 .env
 ```
 
+**Replace `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` before the first start.** Unlike the other secrets, they are not empty in the copied file: they hold the public development defaults (`bubblechat` and `postgres`), and nothing stops you from starting with them, not even the production override, which only refuses a missing or empty value.
+
 The server validates this file at start and exits listing the invalid variable names (never their values) if anything is wrong. Generate the secrets on the host:
 
 | Variable | Required | How to fill it |
@@ -94,8 +96,8 @@ The server validates this file at start and exits listing the invalid variable n
 | `BUBBLECHAT_SECRET_KEY` | yes | `openssl rand -base64 32`. It encrypts secrets stored in the database. Keep it as described under [backups](#backups). |
 | `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32` (at least 32 characters). Changing it signs everyone out. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes, at every start | The single admin, created on the first start only; the password is 12 to 128 characters, letters and digits only (`openssl rand -hex 16`), because `$`, `#` and quotes have a special meaning in `.env` and can change it without notice, and the panel asks for a new one at the first sign-in. The server validates both variables on every start, so they cannot be removed. Once the admin exists they are not used for anything: a changed email or password has no effect (recovery is [`reset-admin`](#recovering-the-admin)). After the first sign-in you can replace `ADMIN_PASSWORD` with any other random string of 12 or more characters so the original does not stay in `.env`. If the database is ever empty again, the app creates the admin anew from these values. |
-| `POSTGRES_PASSWORD` | yes, for any deployment reachable by others | Password of the `bubblechat` role the app connects as. `openssl rand -hex 32`: URL-safe characters only, because it becomes part of `DATABASE_URL`. The base file falls back to the development default `bubblechat` when it is missing; the production override below refuses to start instead. Set it before the first `up`. |
-| `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. The base file falls back to the development default `postgres`; the production override refuses to start without it. |
+| `POSTGRES_PASSWORD` | yes, for any deployment reachable by others | Password of the `bubblechat` role the app connects as. `openssl rand -hex 32`: URL-safe characters only, because it becomes part of `DATABASE_URL`. `.env.example` sets the development default `bubblechat`: replace it before the first `up`. If the variable is missing or empty, the base file falls back to that default and the production override above refuses to start. |
+| `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. `.env.example` sets the development default `postgres`: replace it before the first `up`. If it is missing or empty, the same applies as for `POSTGRES_PASSWORD`. |
 | `DATABASE_URL` | yes | Compose overrides it for the app container (`postgres://bubblechat:${POSTGRES_PASSWORD}@db:5432/bubblechat`), so the value in `.env` only matters outside compose. |
 | `DATABASE_POOL_MAX` | no | Connections of the app's own Postgres pool: `10` by default, from `1` to `200`. Raise it if a busy site shows requests waiting for the database. Keep the total under the `max_connections` of your Postgres (`100` by default): the app uses this many, **plus about 10 for the job queue** (pg-boss opens its own pool), and so does each extra worker process if you run one (`BUBBLECHAT_WORKER_ENABLED=false` on the web process and a separate worker). Postgres's own `max_connections` and, in a managed Postgres, its plan are what to raise first. |
 | `OPENROUTER_API_KEY` | no | One OpenRouter key for the instance. |
@@ -245,6 +247,8 @@ docker compose up -d
 
 The volume name is `<project>_db-data`; the compose project is `bubblechat`, but check with `docker volume ls`. The dump restores table ownership to the `bubblechat` role, which the init script creates with the password from your `.env`. `pg_dump` does not carry roles or their passwords: the role gets the `POSTGRES_PASSWORD` that your `.env` has when the init script runs, and the restored database works with it. Start the app only after the restore, with the same `BUBBLECHAT_SECRET_KEY` it had.
 
+**Contacts that were pending in the dump are sent again.** The restored instance starts with its worker on, so a contact that was waiting for delivery when the dump was taken goes to its webhook even if it was delivered afterwards. It carries the same `Idempotency-Key`, so a destination that checks that header can discard the repeat; warn the owners of those that do not.
+
 **Test the restore before you need it**, in a copy that cannot act as production. Use another directory, on this host or another one, with a checkout of the same version (and your `docker-compose.prod.yml`, if you use it) and a copy of the production `.env`. The app reads the `.env` of its own directory, so change these values there **before the copy's first start**, and keep the rest, `BUBBLECHAT_SECRET_KEY` above all:
 
 ```sh
@@ -266,7 +270,7 @@ gpg --decrypt bubblechat-2026-12-09.dump.gpg |
 docker compose -p bubblechat-restore up -d
 ```
 
-With the worker off, `/healthz` answers 503 and Docker ends up showing the app as `unhealthy`: that is expected here, so do not start the app with `--wait`. Open `http://localhost:3001` (from your own machine, through `ssh -L 3001:127.0.0.1:3001 <host>`), sign in with your panel user and check that the address bar still says `localhost:3001`. Then prove the secrets survive: in the panel, open the contact form page of a bot whose webhook has a secret header and use its test send, which works without the worker; if the destination receives the sample lead with that header, the key and the data match. Do this once at set-up and after any change in how you take backups. The test copy holds real personal data: destroy it (`docker compose -p bubblechat-restore down -v`) as soon as the test is done, and in any case within 27 days.
+With the worker off, `/healthz` answers 503 (200 at first if the dump is less than 3 minutes old, until the restored heartbeat expires) and Docker ends up showing the app as `unhealthy`: that is expected here, so do not start the app with `--wait`. Open `http://localhost:3001` (from your own machine, through `ssh -L 3001:127.0.0.1:3001 <host>`), sign in with your panel user and check that the address bar still says `localhost:3001`. Then prove the secrets survive: in the panel, open the contact form page of a bot whose webhook has a secret header and use its test send, which works without the worker; if the destination receives the sample lead with that header, the key and the data match. Do this once at set-up and after any change in how you take backups. The test copy holds real personal data: destroy it (`docker compose -p bubblechat-restore down -v`) as soon as the test is done, and in any case within 27 days.
 
 **Data you removed after the backup date comes back.** A restore returns the database to the dump's moment: conversations or leads purged since, and any person you erased on request after that date, reappear. Before reopening the instance to users, follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. Two daily jobs purge on their own: conversations and leads past each bot's retention period at 03:15 UTC, and events and audit entries older than 12 months at 03:17 UTC. A person is erased from the panel's Privacy page (`/privacy`, admin only).
 
