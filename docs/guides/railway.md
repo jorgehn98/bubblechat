@@ -190,8 +190,10 @@ out=bubblechat-$(date +%F).dump.gpg
 railway ssh --service db -- pg_dump -U postgres -Fc bubblechat |
   gpg --batch --yes --trust-model always --encrypt --recipient backups@example.com -o "$out.tmp"
 mv "$out.tmp" "$out"
-find . -name 'bubblechat-*.dump.gpg' -mtime +26 -delete     # only after a good dump; at least 27 days old
+find . -name 'bubblechat-*.dump.gpg' -mtime +24 -delete     # only after a good dump; at least 25 days old
 ```
+
+Run it once a day and no dump reaches 27 days. If it fails or does not run for some days, nothing is rotated either: delete by hand the dumps that reach the limit.
 
 Railway runs piped commands without a terminal, so the dump arrives clean. If it does not, write the dump to a file inside the container and copy it out with `scp` ([Railway's SSH page](https://docs.railway.com/cli/ssh) describes it), deleting the file in the container afterwards. Do not keep manual Railway backups longer than 27 days either.
 

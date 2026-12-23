@@ -220,10 +220,10 @@ mv "$out.tmp" "$out"
 `-Fc` is the custom format that `pg_restore` reads. The superuser connects over the container's local socket, so no password is needed. A dump taken from a running server is consistent. The plain dump never touches the disk because it goes straight into `gpg`. Save it as a script, run it with `bash` from the compose directory (for example from cron), copy the encrypted file off the host if you want an off-site copy, and **rotate every copy within 27 days**: the privacy texts in [`docs/legal`](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) tell clients that deleted data can stay in backups up to 27 days, and a dump you keep longer breaks that promise. Rotate at the end of the same script, so the old copies go only after a new dump has been written:
 
 ```sh
-find /var/backups/bubblechat -name 'bubblechat-*.dump.gpg' -mtime +26 -delete
+find /var/backups/bubblechat -name 'bubblechat-*.dump.gpg' -mtime +24 -delete
 ```
 
-(`-mtime +26` removes files at least 27 days old.) Do the same on every other place the dumps are copied to. If you decide to keep dumps longer, change the retention wording in the legal templates to match before you do.
+(`-mtime +24` removes files at least 25 days old, so with one run a day none reaches 27 days. If the script fails or does not run for some days, nothing is rotated either: delete by hand the dumps that reach the limit.) Do the same on every other place the dumps are copied to. If you decide to keep dumps longer, change the retention wording in the legal templates to match before you do.
 
 **Keep `BUBBLECHAT_SECRET_KEY` in a password manager, apart from the dumps.** The secret headers of a bot's lead webhook are stored encrypted with it, and so is anything else the app encrypts later. A restored backup without the same key cannot decrypt them (the webhook's test send then fails with `secret_unreadable`), and there is no key rotation in v1. A backup that sits next to the key it needs protects nothing if the disk is stolen, and a backup without the key is incomplete. The same goes for `BETTER_AUTH_SECRET`, though losing it only signs people out. Keep the GPG private key apart from both.
 
