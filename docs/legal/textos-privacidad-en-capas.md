@@ -64,7 +64,7 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 **Decisiones automatizadas.** El asistente genera respuestas con inteligencia artificial, pero no toma decisiones que produzcan efectos jurídicos sobre ti ni te afecten de modo significativo (art. 22 RGPD). Los análisis de la conversación (por ejemplo sentimiento o tema) son informativos, pueden equivocarse y se obtienen solo del texto escrito; no son reconocimiento de emociones a partir de datos biométricos. [BORRAR la frase si no hay analítica.]
 
-**Datos tratados.** El contenido de tus mensajes, los datos de contacto que nos dejes, [BORRAR SI NO HAY ANALÍTICA: los análisis de la conversación,] y registros técnicos con identificadores, sin texto.
+**Datos tratados.** El contenido de tus mensajes, los datos de contacto que nos dejes, [BORRAR SI NO HAY VALORACIONES: tu valoración de las respuestas (útil o no útil),] [BORRAR SI NO HAY ANALÍTICA: los análisis de la conversación,] y registros técnicos con identificadores, sin texto.
 
 **Destinatarios y encargados.** Proveedores que actúan por nuestra cuenta: [OPERADOR] (gestión del asistente), su proveedor de alojamiento (Railway) y los proveedores de modelos de IA a través de OpenRouter, que por defecto no recogen datos [y, si procede: nuestras herramientas, CRM, etc.]. [Otros destinatarios.]
 
