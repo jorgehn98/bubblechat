@@ -37,10 +37,12 @@ To work on the code, see [Development](#development).
 
 **If anyone but you will reach the instance, set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` before the first start**: the defaults are for local use, and both only take effect on an empty volume.
 
+Replace `<version>` with the latest of the [releases](https://github.com/jorgehn98/bubblechat/releases), without the `v`.
+
 ```sh
 git clone https://github.com/jorgehn98/bubblechat.git
 cd bubblechat
-git checkout v1.0.0
+git checkout "v<version>"
 cp .env.example .env     # fill in every empty value, see Configuration
 docker compose up -d --build
 ```
@@ -49,10 +51,10 @@ The panel is on `http://localhost:3000` (published on loopback only). Sign in wi
 
 ### The published image
 
-Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** to your own random values, not the development defaults that `.env.example` ships with (both only take effect on an empty volume; the override refuses to start without them, but it cannot tell a default from a secret) and then:
+Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** to your own random values, not the development defaults that `.env.example` ships with (both only take effect on an empty volume; the override refuses to start without them, but it cannot tell a default from a secret) and then, with the same `<version>`:
 
 ```sh
-export BUBBLECHAT_IMAGE=ghcr.io/jorgehn98/bubblechat:1.0.0
+export BUBBLECHAT_IMAGE="ghcr.io/jorgehn98/bubblechat:<version>"
 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull app
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```
@@ -72,7 +74,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `BETTER_AUTH_SECRET` | yes | Session signing secret, at least 32 characters. |
 | `BETTER_AUTH_URL` | yes | Base URL of the authentication endpoints; same origin as `BUBBLECHAT_PUBLIC_URL`. |
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
-| `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. It only works until the first sign-in, which asks for a new one. |
+| `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. Use letters and digits only (`openssl rand -hex 16`): `$`, `#` and quotes have a special meaning in `.env`. It only works until the first sign-in, which asks for a new one. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. The server starts without it, but then no bot can answer and no document can be indexed (the embeddings go through OpenRouter too): the chat fails and documents end as failed with "no OpenRouter key configured". |
 | `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, each new client gets its own workspace and API key, and its daily cost is checked against what OpenRouter reports; without it, clients use the instance key unless the admin pastes a key for each one. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation). |
 | `OPENROUTER_WORKSPACE_ID` | no | The id of one existing OpenRouter workspace. With the management key, every new client gets its own API key inside it instead of a workspace of its own, so the management key needs no access to workspaces. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation). |
