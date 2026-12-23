@@ -54,6 +54,8 @@ export async function ContactsList({ scope, bot, query }: { scope: Scope; bot?: 
 
   const rows: ContactRow[] = page.items.map((lead) => {
     const appearance = names.appearances.get(lead.appearanceId);
+    // A column is one key over several bots' forms: what is a short field in one can be a long text in this lead's.
+    const longTexts = new Set(forms.get(lead.botId)?.flatMap((field) => (field.long ? [field.key] : [])));
     return {
       id: lead.id,
       href: `/contacts/${lead.id}`,
@@ -62,7 +64,7 @@ export async function ContactsList({ scope, bot, query }: { scope: Scope; bot?: 
       bot: names.bots.get(lead.botId)?.name ?? c.unknownBot,
       appearance: { name: appearance?.name ?? c.unknownAppearance, coat: appearance?.accent ?? "" },
       email: lead.email,
-      fields: Object.fromEntries(columns.map((column) => [column.key, clip(lead.data[column.key])])),
+      fields: Object.fromEntries(columns.map((column) => [column.key, longTexts.has(column.key) ? undefined : clip(lead.data[column.key])])),
       delivery: lead.delivery,
       // A client user's lead never carries the code (the core does not read it).
       deliveryError: admin ? (lead.lastErrorCode ?? undefined) : undefined,

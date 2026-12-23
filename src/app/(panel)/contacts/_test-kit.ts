@@ -16,9 +16,9 @@ export const signedIn = (scope: Scope): ScopeResult => ({ status: "ok", scope, a
 
 const tag = () => randomUUID().slice(0, 8);
 
-/** A client with a bot and an appearance; its contact form is the default one (email only, off). */
-export async function seedBot() {
-  const clientId = (await createClient(admin, { name: `Client ${tag()}` })).id;
+/** A bot with an appearance, of a new client or of the one given; its contact form is the default one (email only, off). */
+export async function seedBot(ownerId?: string) {
+  const clientId = ownerId ?? (await createClient(admin, { name: `Client ${tag()}` })).id;
   const botId = (await createBot(admin, { clientId, name: `Bot ${tag()}`, systemPrompt: "p", model: "openai/gpt-5.5" })).id;
   const appearanceId = (await createAppearance(admin, botId, { name: `Brand ${tag()}`, domains: ["acme.example"], accent: "#5b5bd6", theme: "auto", position: "right" })).id;
   return { clientId, botId, appearanceId, client: asClient(clientId) };

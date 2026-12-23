@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import type * as access from "@/cores/access";
 import type { ScopeResult } from "@/cores/access";
-import { deleteConversation } from "@/cores/conversations";
+import { appendVisitorMessage, deleteConversation } from "@/cores/conversations";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { dictionary } from "@/platform/i18n";
 
@@ -74,6 +74,7 @@ describe.each(["admin", "client"] as const)("/contacts/[id] for the %s", (role) 
   it("links to the conversation only while it exists: the contact outlives it", async () => {
     const seeded = await seedContact();
     current = signedIn(role === "admin" ? admin : seeded.client);
+    await appendVisitorMessage({ conversationId: seeded.conversationId, text: "Hola" });
     const href = `href="/conversations/${seeded.conversationId}"`;
     expect(await render(seeded.leadId)).toContain(href);
     await deleteConversation(admin, seeded.conversationId);
